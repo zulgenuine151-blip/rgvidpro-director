@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { DIR_FIELDS, type Direction } from "@/lib/direction";
 
-type Script = { title: string; story: string; character: string; style: string; lang: string; sceneSec: number; model: string; scenes: { i: number; text: string; line: string; dir?: Direction | null; status: string }[] };
+type Script = { title: string; story: string; character: string; style: string; lang: string; sceneSec: number; model: string; scenes: { i: number; text: string; line: string; dir?: Direction | null; status: string; mute?: boolean }[] };
 const tc = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const ST: Record<string, string> = { done: "✓ done", failed: "✕ failed", submitted: "⏳ generating", pending: "• waiting" };
 
@@ -26,6 +26,12 @@ export function scriptText(s: Script) {
 
 export default function FilmScript({ id }: { id: number }) {
   const [s, setS] = useState<Script | null>(null);
+  const [busy, setBusy] = useState<number | null>(null);
+  async function toggleMute(i: number, mute: boolean) {
+    setBusy(i);
+    const r = await fetch(`/api/film/${id}/mute`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scene: i, mute }) }).then((x) => x.json()).catch(() => ({}));
+    if (r.ok) window.location.reload(); else { setBusy(null); alert(r.error || "Could not change this scene"); }
+  }
   useEffect(() => { fetch(`/api/film/${id}`).then((r) => (r.ok ? r.json() : null)).then(setS).catch(() => {}); }, [id]);
   if (!s) return null;
   const sec = s.sceneSec || 15;
@@ -49,7 +55,16 @@ export default function FilmScript({ id }: { id: number }) {
               <span>{ST[x.status] || x.status}</span>
             </div>
             <p className="mt-1 text-zinc-300">{x.text}</p>
-            {x.line && <p className="mt-1.5 rounded-lg bg-sky-400/[.06] px-2 py-1 text-sky-200">💬 {x.line}</p>}
+            {x.line && (
+              <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                <p className={`flex-1 rounded-lg px-2 py-1 ${x.mute ? "bg-white/[.03] text-zinc-500 line-through" : "bg-sky-400/[.06] text-sky-200"}`}>💬 {x.line}</p>
+                {x.status === "done" && (
+                  <button onClick={() => toggleMute(x.i, !x.mute)} disabled={busy !== null} className="rounded-lg border border-white/10 px-2 py-1 text-xs text-zinc-300 hover:bg-white/5 disabled:opacity-40">
+                    {busy === x.i ? "…" : x.mute ? "🔊 Unmute dialogue" : "🔇 Mute dialogue"}
+                  </button>
+                )}
+              </div>
+            )}
             {x.dir && DIR_FIELDS.some((f) => x.dir![f.key]) && (
               <dl className="mt-2 grid gap-1 rounded-lg bg-white/[.03] p-2 text-xs text-zinc-400">
                 {DIR_FIELDS.filter((f) => x.dir![f.key]).map((f) => <div key={f.key}><dt className="inline font-semibold text-zinc-300">{f.label}: </dt><dd className="inline">{x.dir![f.key]}</dd></div>)}

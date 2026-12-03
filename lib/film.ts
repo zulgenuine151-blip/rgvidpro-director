@@ -19,7 +19,7 @@ const CONCURRENT = 3;
 const MAX_TRIES = 3;
 
 export interface SceneAudio { status: "pending" | "submitted" | "done" | "failed"; prompt: string; statusUrl?: string; tries: number; error?: string; url?: string; fit?: boolean }
-export interface Scene { i: number; text: string; line?: string; dir?: Direction; aud?: SceneAudio; prompt: string; status: "pending" | "submitted" | "done" | "failed"; job?: string; tries: number; error?: string; noLip?: boolean; retry?: number;
+export interface Scene { i: number; text: string; line?: string; dir?: Direction; aud?: SceneAudio; prompt: string; status: "pending" | "submitted" | "done" | "failed"; job?: string; tries: number; error?: string; noLip?: boolean; retry?: number; mute?: boolean;
   lip?: { status: "pending" | "submitted" | "done" | "failed"; statusUrl?: string; tries: number; error?: string } }
 export interface Film {
   id: number; model: string; aspect: string; resolution?: string; duration: number;
@@ -173,9 +173,9 @@ export async function filmTick(id: number) {
     // 3) cantum semua babak
     await updateJob(id, { status: "processing", progress: 92, error: "Stitching all scenes into one film…" });
     const clips = f.scenes.filter((s) => s.status === "done")
-      .map((s) => ({ video: path.join(clipDir(id), `${s.i}.mp4`), audio: path.join(clipDir(id), `${s.i}.mp3`) }))
+      .map((s) => ({ video: path.join(clipDir(id), `${s.i}.mp4`), audio: path.join(clipDir(id), `${s.i}.mp3`), mute: !!s.mute }))
       .filter((c) => existsSync(c.video))
-      .map((c) => ({ video: c.video, audio: f.sound === "nereo" && existsSync(c.audio) ? c.audio : undefined }));
+      .map((c) => ({ video: c.video, mute: c.mute, audio: f.sound === "nereo" && existsSync(c.audio) ? c.audio : undefined }));
     await stitch(clips, path.join(MEDIA_DIR, `${id}.mp4`), path.join(clipDir(id), "norm"));
     f.stage = "done"; await saveFilm(f);
     const bad = f.scenes.filter((s) => s.status === "failed").map((s) => s.i + 1);
@@ -285,6 +285,24 @@ async function lipTick(f: Film): Promise<string> {
   return bad ? ` · ${bad} failed` : "";
 }
 
+// Matikan / hidupkan dialog satu babak, kemudian cantum semula (tanpa jana semula)
+export async function setMute(id: number, i: number, mute: boolean): Promise<boolean> {
+  for (let k = 0; busy.has(id) && k < 50; k++) await new Promise((r) => setTimeout(r, 200));
+  busy.add(id);
+  try {
+    const f = await loadFilm(id);
+    if (!f || f.stage !== "done") return false;
+    const s = f.scenes.find((x) => x.i === i && x.status === "done");
+    if (!s) return false;
+    s.mute = mute;
+    f.stage = "stitching";
+    await saveFilm(f);
+    last.set(id, 0);
+    await updateJob(id, { status: "processing", progress: 92, error: "Re-stitching the film…" });
+    return true;
+  } finally { busy.delete(id); }
+}
+
 const AUD_CONCURRENT = 3;
 export const speakerOf = (line: string) => (/^\s*([^:："]{1,30})\s*[:：]/.exec(line)?.[1] || "").trim().toUpperCase();
 const spokenText = (line: string) => line.replace(/^\s*[^:："]{1,30}\s*[:：]\s*/, "").replace(/["“”]/g, "").trim();
@@ -376,7 +394,7 @@ async function audioTick(f: Film): Promise<string> {
 }
 
 // Seragamkan semua klip (saiz, fps, audio) kemudian cantum tanpa encode semula
-async function stitch(clips: { video: string; audio?: string }[], out: string, work: string) {
+async function stitch(clips: { video: string; audio?: string; mute?: boolean }[], out: string, work: string) {
   if (!clips.length) throw new Error("No scenes to stitch");
   await mkdir(work, { recursive: true });
   const first = await probe(clips[0].video);
@@ -388,7 +406,10 @@ async function stitch(clips: { video: string; audio?: string }[], out: string, w
     const o = path.join(work, `${k}.mp4`);
     const v = `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=24,format=yuv420p`;
     // Bunyi Seed Audio menggantikan audio klip; dipanjangkan dengan senyap jika lebih pendek, dipotong ikut panjang video
-    const args = c.audio
+    // Dialog dimatikan (bibir tak sepadan): klip tanpa bunyi
+    const args = c.mute
+      ? ["-y", "-i", c.video, "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-vf", v, "-map", "0:v", "-map", "1:a", "-t", String(p.duration || 5)]
+      : c.audio
       ? ["-y", "-i", c.video, "-i", c.audio, "-vf", v, "-map", "0:v", "-map", "1:a", "-af", "aresample=44100,apad", "-ac", "2", "-t", String(p.duration || 30)]
       : p.audio
       ? ["-y", "-i", c.video, "-vf", v, "-af", "aresample=44100", "-ac", "2"]
