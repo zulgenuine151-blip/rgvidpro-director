@@ -6,7 +6,7 @@ import RefImages from "@/components/RefImages";
 import { DIR_FIELDS, autoDirect, emptyDir, type Direction } from "@/lib/direction";
 import { FILM_STYLES, MAX_MINUTES, QUESTIONS, SCENE_CHOICES, SCENE_TEXT_MAX, STORY_MAX_CHARS, STORY_MAX_WORDS, clampWords, isFullStory, isLongStory, wordCount, claudeBrief, contextFromAnswers, langOf, missingRequired, parseScript, planFromAnswers, sceneCount, splitStory, wantsDialog } from "@/lib/filmPlan";
 
-type Plan = { balance: number | null; cheapest?: string | null; models: { id: string; name: string; group?: string; credits: number | null; maxSec: number; cost?: Record<string, number | null>; resolutions: string[]; maxImages: number; audio: boolean }[]; error?: string };
+type Plan = { balance: number | null; cheapest?: string | null; models: { id: string; name: string; group?: string; credits: number | null; maxSec: number; cost?: Record<string, number | null>; resolutions: string[]; maxImages: number; audio: boolean; lipsync?: boolean }[]; error?: string };
 const cr = (n: number) => (Math.round(n * 100) / 100).toString();
 
 export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { initialStory?: string; initialMinutes?: number }) {
@@ -83,6 +83,12 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
   }, [pool]);
 
   const chosen = pool.find((m) => m.id === model);
+  // Seed Audio: pilih model termurah yang boleh lip-sync kepada audio (rujukan audio @Audio1)
+  useEffect(() => {
+    if (sound !== "nereo" || !pool.length || chosen?.lipsync) return;
+    const a = pool.filter((m) => m.lipsync).sort((x, y) => (costOf(x) ?? 9e9) - (costOf(y) ?? 9e9))[0];
+    if (a) { setModel(a.id); setResolution(a.resolutions[0] || ""); setAgree(false); }
+  }, [sound, pool]);
   // Bila dialog digunakan, pilih model bersuara yang paling murah
   useEffect(() => {
     if (!dialogOn || sound === "nereo" || !pool.length || chosen?.audio) return;
@@ -319,7 +325,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
                 <select className="input [color-scheme:dark]" value={model} onChange={(e) => { setModel(e.target.value); setResolution(pool.find((m) => m.id === e.target.value)?.resolutions[0] || ""); setAgree(false); }}>
                   {Array.from(new Set(pool.map((m) => m.group || "Model"))).map((g) => (
                     <optgroup key={g} label={g}>
-                      {pool.filter((m) => (m.group || "Model") === g).map((m) => { const c = costOf(m); return <option key={m.id} value={m.id}>{m.name}{m.audio ? " 🔊" : ""}{c != null ? ` · ≈${cr(c)}/scene` : ""}{m.id === cheapest?.id ? " (cheapest)" : ""}</option>; })}
+                      {pool.filter((m) => (m.group || "Model") === g).map((m) => { const c = costOf(m); return <option key={m.id} value={m.id}>{m.name}{sound === "nereo" ? (m.lipsync ? " 👄" : "") : m.audio ? " 🔊" : ""}{c != null ? ` · ≈${cr(c)}/scene` : ""}{m.id === cheapest?.id ? " (cheapest)" : ""}</option>; })}
                     </optgroup>
                   ))}
                 </select>
@@ -349,7 +355,10 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
                 <a href="/kunci" className="block rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-sm text-amber-200">Connect your Nereo API key first in the 🔑 API Key menu →</a>
               ) : (
                 <>
-                  <p className="text-xs text-zinc-400">Each scene: the video is generated first, then Seed Audio 1.5 generates the dialogue (timed), SFX and music from the director notes, and merges them into the clip. Sound estimate: <b className="text-zinc-200">≈USD {((scenes.length || n) * sec * 0.003125).toFixed(2)}</b> from your Nereo balance. Lip movement is not synced.</p>
+                  <p className="text-xs text-zinc-400">Each scene: Seed Audio 1.5 generates the dialogue, SFX and music <b>first</b>, then the video is generated <b>from that audio</b> (@Audio1) so lips, actions and cuts match it, and the same audio becomes the clip's soundtrack. Sound estimate: <b className="text-zinc-200">≈USD {((scenes.length || n) * sec * 0.003125).toFixed(2)}</b> from your Nereo balance.</p>
+                  {chosen && !chosen.lipsync
+                    ? <p className="rounded-lg border border-amber-400/40 bg-amber-400/10 p-2 text-xs text-amber-200">⚠️ {chosen.name} can't take audio as a reference, so lips will NOT match the dialogue. Pick a model marked 👄 (e.g. Seedance 2.x / 2.5, Wan 3.0) for real lip-sync.</p>
+                    : chosen && <p className="text-xs text-emerald-300">👄 Lip-sync on: {chosen.name} animates the characters' mouths to the Seed Audio voices.</p>}
                   <p className="text-xs font-semibold text-zinc-300">Character voice samples (optional, max 6 · MP3/WAV 2–30 sec) — names must match the dialogue (e.g. AMIR, NARRATOR)</p>
                   {voices.map((v, k) => (
                     <div key={k} className="flex flex-wrap items-center gap-2">

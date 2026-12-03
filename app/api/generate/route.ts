@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getTemplate, localizeInputs, MODEL_CHOICES } from "@/lib/templates";
-import { generate, uploadImage, videoModels } from "@/lib/swdbot";
+import { generate, uploadImage, videoModels, audioRefParam } from "@/lib/swdbot";
+import { publicOrigin } from "@/lib/publicAudio";
 import { createJob, updateJob } from "@/lib/db";
 import { allowedChoices, resolveModel } from "@/lib/models";
 import { currentOwner, NO_KEY } from "@/lib/userkey";
@@ -55,17 +56,23 @@ export async function POST(req: Request) {
     try {
       const image_urls = await Promise.all(images.map((img, i) => uploadImage(img, `ref-${job.id}-${i + 1}.jpg`)));
 
-      const { jobId } = await generate({
-        idempotencyKey: `rgvid-${job.id}`,
-        model, prompt, duration, aspect_ratio: aspect, resolution, image_urls,
-        negative_prompt: "blurry, distorted face, extra fingers, watermark, text, logo artifacts, low quality",
-      });
-      await updateJob(job.id, { provider_job_id: jobId, status: "processing" });
+      const gen = { model, prompt, duration, aspect_ratio: aspect, resolution, image_urls,
+        negative_prompt: "blurry, distorted face, extra fingers, watermark, text, logo artifacts, low quality" };
       // Bunyi Seed Audio 1.5 automatik jika kunci Nereo disambung (boleh dimatikan dengan sound:false)
       if (body.sound !== false && nereoKey()) {
         const dialog = typeof body.dialog === "string" ? body.dialog.trim().slice(0, 600) : "";
-        await saveSound(job.id, { status: "pending", tries: 0, ctx: { template: t.slug, prompt, inputs, dialog, lang: "the same language the lines are written in" } }).catch(() => {});
+        const ctx = { template: t.slug, prompt, inputs, dialog, lang: "the same language the lines are written in" };
+        const param = info ? audioRefParam(info) : null;
+        if (param) {
+          // Lip-sync: jana audio DAHULU, video kemudian dijana mengikut audio itu (@Audio1)
+          await saveSound(job.id, { status: "pending", tries: 0, ctx, first: true, gen, param, origin: publicOrigin() });
+          await updateJob(job.id, { status: "processing", progress: 2, error: "Generating Seed Audio 1.5 first so the video can lip-sync to it…" });
+          return NextResponse.json({ id: job.id });
+        }
+        await saveSound(job.id, { status: "pending", tries: 0, ctx }).catch(() => {});
       }
+      const { jobId } = await generate({ idempotencyKey: `rgvid-${job.id}`, ...gen });
+      await updateJob(job.id, { provider_job_id: jobId, status: "processing" });
       return NextResponse.json({ id: job.id });
     } catch (e: any) {
       await updateJob(job.id, { status: "failed", error: String(e.message || e).slice(0, 500) });

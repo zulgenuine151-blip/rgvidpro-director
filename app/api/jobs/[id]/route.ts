@@ -5,7 +5,7 @@ import { saveVideo } from "@/lib/media";
 import { finishEdit } from "@/lib/editing";
 import { currentOwner, owns } from "@/lib/userkey";
 import { filmTick } from "@/lib/film";
-import { loadSound, soundActive, soundTick } from "@/lib/sound";
+import { loadSound, soundActive, soundFirstWaiting, soundTick } from "@/lib/sound";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,6 +26,11 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
   if (job.template === "long-film") {
     if (pending) { await filmTick(id); job = (await getJob(id))!; }
     return NextResponse.json(job);
+  }
+  // Lip-sync: audio Seed Audio dijana dahulu, video belum dihantar
+  if (pending && !job.provider_job_id && job.template !== "edit-slot" && soundFirstWaiting(await loadSound(id))) {
+    await soundTick(id);
+    return NextResponse.json(await getJob(id));
   }
   // Video siap, sedang menunggu bunyi Seed Audio 1.5
   if (pending && job.result_url && job.template !== "edit-slot" && soundActive(await loadSound(id))) {

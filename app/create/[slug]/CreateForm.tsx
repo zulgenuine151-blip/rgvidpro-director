@@ -56,7 +56,7 @@ function buildBrief(tpl: Tpl, vals: Record<string, string>, aspect: string) {
   ].join("\n");
 }
 
-export default function CreateForm({ tpl, models }: { tpl: Tpl; models: { id: string; label: string; group?: string; credits?: number | null; maxImages?: number }[] }) {
+export default function CreateForm({ tpl, models }: { tpl: Tpl; models: { id: string; label: string; group?: string; credits?: number | null; maxImages?: number; lipsync?: boolean }[] }) {
   const router = useRouter();
   const [vals, setVals] = useState<Record<string, string>>(() =>
     Object.fromEntries(tpl.fields.map((f) => [f.key, f.type === "select" ? f.options?.[0] || "" : ""]))
@@ -73,12 +73,19 @@ export default function CreateForm({ tpl, models }: { tpl: Tpl; models: { id: st
   const [copied, setCopied] = useState(false);
   const [images, setImages] = useState<string[]>([]);
   const modelMax = models.find((m) => m.id === model)?.maxImages;
+  const lipOk = !!models.find((m) => m.id === model)?.lipsync;
 
   const set = (k: string, v: string) => setVals((p) => ({ ...p, [k]: v }));
   // Bunyi Seed Audio 1.5 (Nereo): automatik jika kunci Nereo disambung
   const [nereoOn, setNereoOn] = useState<boolean | null>(null);
   const [sound, setSound] = useState(true);
   const [dialog, setDialog] = useState("");
+  // Dialog dengan Seed Audio: tukar ke enjin termurah yang boleh lip-sync
+  useEffect(() => {
+    if (!nereoOn || !sound || !dialog.trim() || lipOk) return;
+    const best = models.filter((m) => m.lipsync).sort((a, b) => (a.credits ?? 9e9) - (b.credits ?? 9e9))[0];
+    if (best) setModel(best.id);
+  }, [nereoOn, sound, dialog, lipOk]);
   useEffect(() => { fetch("/api/key/nereo", { cache: "no-store" }).then((r) => r.json()).then((d) => setNereoOn(!!d.connected)).catch(() => setNereoOn(false)); }, []);
 
   async function submit(e: React.FormEvent) {
@@ -150,7 +157,7 @@ export default function CreateForm({ tpl, models }: { tpl: Tpl; models: { id: st
             <select className="input [color-scheme:dark]" value={model} onChange={(e) => setModel(e.target.value)}>
               {Array.from(new Set(models.map((m) => m.group || "Model"))).map((g) => (
                 <optgroup key={g} label={g}>
-                  {models.filter((m) => (m.group || "Model") === g).map((m) => <option key={m.id} value={m.id}>{m.label}{m.credits != null ? ` · ≈${Number(m.credits.toFixed(2))} credits` : ""}</option>)}
+                  {models.filter((m) => (m.group || "Model") === g).map((m) => <option key={m.id} value={m.id}>{m.label}{nereoOn && m.lipsync ? " 👄" : ""}{m.credits != null ? ` · ≈${Number(m.credits.toFixed(2))} credits` : ""}</option>)}
                 </optgroup>
               ))}
             </select>
@@ -165,7 +172,9 @@ export default function CreateForm({ tpl, models }: { tpl: Tpl; models: { id: st
                 <textarea rows={2} maxLength={600} className="input text-sm" value={dialog} onChange={(e) => setDialog(e.target.value)}
                   placeholder={'Dialogue / voice-over (optional) — e.g. WOMAN: "This hijab never wrinkles!" ; NARRATOR: "Try it today."'} />
               )}
-              <p className="text-[11px] text-zinc-500">Sound is generated after the video is done, then merged straight into it. Lip movement is not synced.</p>
+              {lipOk
+                ? <p className="text-[11px] text-emerald-300">👄 Lip-sync: Seed Audio is generated first, then the video is generated from that audio so lips and actions match it.</p>
+                : <p className="text-[11px] text-amber-200">⚠️ This engine can't follow audio, so lips won't match. Pick an engine marked 👄 (e.g. Seedance) for lip-sync.</p>}
             </div>
           ) : nereoOn === false ? (
             <a href="/kunci" className="block text-xs text-zinc-500 hover:text-zinc-300">🔊 Connect a Nereo key for automatic Seed Audio sound →</a>

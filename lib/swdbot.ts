@@ -145,6 +145,11 @@ export interface VideoModel {
   durations: number[]; resolutions: string[]; aspects: string[]; required: string[];
   pricing?: Record<string, number>; // e.g. {"5": 2.86, "720p:10": 12.22} jika API beri
 }
+// Nama parameter rujukan audio model (cth Seedance 2.x/2.5, Wan 3.0, MAGI-2) — membolehkan lip-sync kepada audio yang diberi
+export function audioRefParam(m: Pick<VideoModel, "params">): string | null {
+  return ["audio_urls", "reference_audio_urls", "reference_audios", "audio_url"].find((k) => m.params.includes(k))
+    || m.params.find((k) => /audio/.test(k) && /url/.test(k)) || null;
+}
 const modelCache = new Map<string, { at: number; list: VideoModel[] }>();
 export async function videoModels(): Promise<VideoModel[]> {
   const ck = ownerOf(key());

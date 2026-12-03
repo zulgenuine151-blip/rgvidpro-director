@@ -9,13 +9,20 @@ import { MEDIA_DIR } from "./media";
 import { probe } from "./editing";
 import { updateJob } from "./db";
 import { nereoKey, submitAudio, audioStatus, downloadAudio, NO_NEREO } from "./nereo";
+import { generate, type GenerateInput } from "./swdbot";
+import { publishAudio, publicOrigin, lipsyncPrompt } from "./publicAudio";
 
 const run = promisify(execFile);
 const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), "storage");
 const MAX_TRIES = 3;
 
 export interface SoundCtx { template: string; prompt: string; inputs: Record<string, string>; dialog?: string; lang?: string }
-export interface SoundState { status: "pending" | "submitted" | "done" | "failed"; ctx: SoundCtx; statusUrl?: string; tries: number; error?: string; voices?: string[] }
+// first: audio dijana DAHULU, kemudian video dijana dengan audio itu sebagai rujukan (@Audio1) supaya lip-sync tepat
+export type GenSpec = Omit<GenerateInput, "idempotencyKey">;
+export interface SoundState {
+  status: "pending" | "submitted" | "video" | "done" | "failed"; ctx: SoundCtx; statusUrl?: string; tries: number; error?: string; voices?: string[];
+  first?: boolean; gen?: GenSpec; param?: string; origin?: string; noLip?: boolean; audioUrl?: string;
+}
 const file = (id: number) => path.join(DATA_DIR, "sound", `${id}.json`);
 
 export async function saveSound(id: number, s: SoundState) {
@@ -26,7 +33,8 @@ export async function saveSound(id: number, s: SoundState) {
 export async function loadSound(id: number): Promise<SoundState | null> {
   try { return JSON.parse(await readFile(file(id), "utf8")); } catch { return null; }
 }
-export const soundActive = (s: SoundState | null) => !!s && (s.status === "pending" || s.status === "submitted");
+export const soundActive = (s: SoundState | null) => !!s && (s.status === "pending" || s.status === "submitted" || s.status === "video");
+export const soundFirstWaiting = (s: SoundState | null) => !!s?.first && (s.status === "pending" || s.status === "submitted");
 
 // Rasa bunyi ikut jenis template
 const LOOK: Record<string, string> = {
@@ -59,7 +67,7 @@ export function soundPrompt(o: { template: string; prompt: string; inputs: Recor
     `Audio for a ${o.seconds}-second video, as one natural mix that follows the on-screen action.`,
     `What the video shows: ${o.prompt.slice(0, 1400)}`,
     `Sound style: ${LOOK[o.template] || "fitting natural ambience, foley synced to the action, and background music matching the mood"}${genre ? `; mood/genre: ${genre}` : ""}.`,
-    speech.length ? `Speech (natural Malaysian pronunciation; say only these lines, music ducked under the voice):\n${speech.join("\n")}` : "No speech or singing — sound effects, ambience and music only.",
+    speech.length ? `Speech (natural native pronunciation for the language; say only these lines, each inside its time window, music ducked under the voice):\n${speech.join("\n")}` : "No speech or singing — sound effects, ambience and music only.",
   ].join("\n").slice(0, 3000);
 }
 
@@ -78,6 +86,7 @@ export async function soundTick(id: number) {
   try {
     const s = await loadSound(id);
     if (!s || !soundActive(s)) return;
+    if (s.first) { await firstTick(id, s); return; }
     const video = path.join(MEDIA_DIR, `${id}.mp4`);
     if (!existsSync(video)) return;
     const key = nereoKey();
@@ -115,5 +124,77 @@ export async function soundTick(id: number) {
     else await updateJob(id, { status: "processing", progress: 95, error: "Video ready · generating Seed Audio 1.5 sound…" });
   } finally {
     busy.delete(id);
+  }
+}
+
+// Hantar video ke Swdbot. Dengan lip-sync, audio Seed Audio dihantar sebagai rujukan @Audio1.
+async function startVideo(id: number, s: SoundState, audioUrl?: string) {
+  const g = s.gen!;
+  const speech = !!s.ctx.dialog?.trim();
+  const tryGen = async (lip: boolean) => generate({
+    ...g, idempotencyKey: `rgvid-${id}${lip ? "-lip" : ""}`,
+    prompt: lip ? lipsyncPrompt(g.prompt, speech) : g.prompt,
+    extra: lip ? { ...(g.extra || {}), generate_audio: true, [s.param!]: s.param === "audio_url" ? audioUrl : [audioUrl] } : g.extra,
+  });
+  let r;
+  if (audioUrl && s.param) {
+    try { r = await tryGen(true); }
+    catch (e: any) {
+      if (/429|concurrent|402|Insufficient|401/i.test(e.message)) throw e;
+      s.noLip = true; r = await tryGen(false); // model tolak rujukan audio: video biasa, audio tetap digabung
+    }
+  } else r = await tryGen(false);
+  await updateJob(id, { provider_job_id: r.jobId, status: "processing", progress: 10, error: audioUrl && !s.noLip ? "Seed Audio ready · generating video lip-synced to it…" : "Generating video…" });
+}
+
+async function firstTick(id: number, s: SoundState) {
+  const mp3 = path.join(MEDIA_DIR, `${id}.audio.mp3`);
+  const video = path.join(MEDIA_DIR, `${id}.mp4`);
+  const seconds = Math.max(1, Math.round(s.gen?.duration || 5));
+  const key = nereoKey();
+  try {
+    if (s.status === "pending" || s.status === "submitted") {
+      if (!key) { await startVideo(id, s); s.status = "failed"; s.error = NO_NEREO; await saveSound(id, s); return; }
+      if (s.status === "pending") {
+        try {
+          s.tries++;
+          const r = await submitAudio(key, { prompt: soundPrompt({ ...s.ctx, seconds }), duration: seconds, reference_audio_urls: s.voices });
+          s.statusUrl = r.statusUrl; s.status = "submitted"; s.error = undefined;
+          await updateJob(id, { status: "processing", progress: 4, error: "Generating Seed Audio 1.5 first (voice, SFX, music) so the video can lip-sync to it…" });
+        } catch (e: any) {
+          s.error = e.message;
+          if (/Insufficient|rejected/i.test(e.message) || s.tries >= MAX_TRIES) { await startVideo(id, s); s.status = "failed"; }
+        }
+      } else if (s.audioUrl) {
+        await startVideo(id, s, s.audioUrl); s.status = "video"; // cuba semula hantar video (cth selepas 429)
+      } else {
+        const st = await audioStatus(key, s.statusUrl!);
+        if (st.state === "completed") {
+          await mkdir(MEDIA_DIR, { recursive: true });
+          await writeFile(mp3, await downloadAudio(key, st.url!));
+          s.audioUrl = await publishAudio(mp3, s.origin || publicOrigin());
+          await saveSound(id, s);
+          await startVideo(id, s, s.audioUrl); s.status = "video";
+        } else if (st.state === "failed") {
+          s.error = st.error;
+          if (s.tries >= MAX_TRIES) { await startVideo(id, s); s.status = "failed"; } else s.status = "pending";
+        }
+      }
+      await saveSound(id, s);
+      if (s.status === "failed") await updateJob(id, { error: `Seed Audio failed (${s.error || "error"}) — generating the video without it` .slice(0, 500) });
+      return;
+    }
+    // status "video": tunggu video siap, kemudian gantikan trek audio dengan audio Seed Audio yang sama (masa 0:00 sepadan)
+    if (!existsSync(video) || !existsSync(mp3)) return;
+    const tmp = path.join(MEDIA_DIR, `${id}.mix.mp4`);
+    const dur = Math.max(1, (await probe(video)).duration || seconds);
+    await run("ffmpeg", ["-y", "-i", video, "-i", mp3, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-af", "aresample=44100,apad", "-c:a", "aac", "-b:a", "160k", "-t", String(dur), "-movflags", "+faststart", tmp], { timeout: 180000 });
+    await rename(tmp, video);
+    await rm(mp3, { force: true });
+    s.status = "done"; await saveSound(id, s);
+    await finish(id, s.noLip ? "This model could not take the audio as a lip-sync reference, so the Seed Audio sound was added afterwards." : null);
+  } catch (e: any) {
+    s.error = e.message; await saveSound(id, s);
+    await updateJob(id, { error: `Temporary error: ${e.message}`.slice(0, 500) });
   }
 }

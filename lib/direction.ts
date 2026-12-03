@@ -184,7 +184,7 @@ export function audioPrompt(o: { sec: number; text: string; line?: string; dir?:
   return [
     `Audio for scene ${o.i + 1} of ${o.n} of a short film, exactly ${o.sec} seconds, as one natural mix.`,
     `Scene: ${o.text.slice(0, 700)}`,
-    speech.length ? `Dialogue (natural Malaysian pronunciation, emotion matching the scene; say only these lines):\n${speech.join("\n")}` : "No speech in this scene.",
+    speech.length ? `Dialogue (natural native pronunciation for the language, emotion matching the scene; say only these lines, each inside its time window):\n${speech.join("\n")}` : "No speech in this scene.",
     o.voiceNotes?.trim() ? `Keep every character's voice identical in all scenes: ${o.voiceNotes.trim().slice(0, 400)}` : "",
     o.dir?.sfx?.trim() ? `Sound effects & ambience: ${o.dir.sfx.trim()}.` : "Subtle natural ambience and foley.",
     o.dir?.music?.trim() ? `Music: ${o.dir.music.trim()}, kept under the dialogue.` : "",

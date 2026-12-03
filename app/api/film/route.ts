@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createJob, updateJob } from "@/lib/db";
-import { uploadImage } from "@/lib/swdbot";
+import { uploadImage, audioRefParam } from "@/lib/swdbot";
+import { publicOrigin } from "@/lib/publicAudio";
 import { audioCapable, filmModels, sceneDuration, saveFilm, filmTick, type Film } from "@/lib/film";
 import { FILM_STYLES, MAX_SCENES, SCENE_TEXT_MAX, STORY_MAX_CHARS, scenePrompt } from "@/lib/filmPlan";
 import { currentOwner, NO_KEY } from "@/lib/userkey";
@@ -55,6 +56,8 @@ export async function POST(req: Request) {
     const film: Film = {
       id: job.id, model: m.id, aspect, resolution, duration: sec, imageUrls, stage: "scenes", created: new Date().toISOString(),
       title, story: String(b.story || "").slice(0, STORY_MAX_CHARS), character, style, lang, audio: sound === "video" && hasDialog, sound, voices, voiceNotes,
+      // Lip-sync: model terima rujukan audio → Seed Audio dijana dahulu dan video dijana mengikut audio itu
+      lipsync: sound === "nereo" ? audioRefParam(m) || undefined : undefined, origin: publicOrigin(),
       scenes: scenes.map((text, i) => ({ i, text, line: lines[i] || undefined, dir: dirs[i], tries: 0,
         aud: sound === "nereo" ? { status: "pending" as const, tries: 0, prompt: audioPrompt({ sec, text, line: lines[i], dir: dirs[i], lang, voices, voiceNotes, i, n: scenes.length }) } : undefined, status: "pending", prompt: scenePrompt({ style, character, scenes, i, refs: imageUrls.length, title, context, line: lines[i], lang, sec, dir: dirs[i], audio: sound === "video" && audioCapable(m) }) })),
     };

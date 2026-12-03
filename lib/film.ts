@@ -6,6 +6,7 @@ import { existsSync } from "fs";
 import path from "path";
 import { MEDIA_DIR } from "./media";
 import { generate, jobStatus, downloadResult, videoModels, type VideoModel } from "./swdbot";
+import { publishAudio, lipsyncPrompt } from "./publicAudio";
 import { updateJob } from "./db";
 import { probe } from "./editing";
 import { SCENE_SEC, LONG_SCENE_SEC } from "./filmPlan";
@@ -17,13 +18,15 @@ const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), "storage");
 const CONCURRENT = 3;
 const MAX_TRIES = 3;
 
-export interface SceneAudio { status: "pending" | "submitted" | "done" | "failed"; prompt: string; statusUrl?: string; tries: number; error?: string }
-export interface Scene { i: number; text: string; line?: string; dir?: Direction; aud?: SceneAudio; prompt: string; status: "pending" | "submitted" | "done" | "failed"; job?: string; tries: number; error?: string }
+export interface SceneAudio { status: "pending" | "submitted" | "done" | "failed"; prompt: string; statusUrl?: string; tries: number; error?: string; url?: string }
+export interface Scene { i: number; text: string; line?: string; dir?: Direction; aud?: SceneAudio; prompt: string; status: "pending" | "submitted" | "done" | "failed"; job?: string; tries: number; error?: string; noLip?: boolean }
 export interface Film {
   id: number; model: string; aspect: string; resolution?: string; duration: number;
   imageUrls: string[]; scenes: Scene[]; stage: "scenes" | "stitching" | "done" | "failed"; created: string;
   title?: string; story?: string; character?: string; style?: string; lang?: string; audio?: boolean;
   sound?: "video" | "nereo"; voices?: { name: string; url: string }[]; voiceNotes?: string; // bunyi oleh Seed Audio 1.5 (Nereo)
+  // Lip-sync: audio Seed Audio dijana DAHULU, kemudian dihantar sebagai rujukan audio (@Audio1) kepada model video
+  lipsync?: string; origin?: string;
 }
 
 const file = (id: number) => path.join(DATA_DIR, "films", `${id}.json`);
@@ -96,6 +99,7 @@ export async function filmTick(id: number) {
           const st = await jobStatus(s.job!);
           if (st.state === "completed") {
             const res = await downloadResult(s.job!, st.mediaPath);
+            // (lip-sync) video dijana daripada audio yang sama, jadi masa bermula 0:00 sepadan
             await mkdir(clipDir(id), { recursive: true });
             await writeFile(path.join(clipDir(id), `${s.i}.mp4`), Buffer.from(await res.arrayBuffer()));
             s.status = "done"; s.error = undefined;
@@ -104,28 +108,36 @@ export async function filmTick(id: number) {
           }
         } catch (e: any) { s.error = e.message; }
       }
-      // 2) hantar babak seterusnya (ikut turutan), maks 3 serentak
+      // 2) Seed Audio 1.5 (Nereo): mod lip-sync jana audio DAHULU; mod biasa jana selepas video siap
+      let audNote = "";
+      if (f.sound === "nereo") audNote = await audioTick(f);
+      // 3) hantar babak seterusnya (ikut turutan), maks 3 serentak
       let active = f.scenes.filter((x) => x.status === "submitted").length;
-      for (const s of f.scenes.filter((x) => x.status === "pending")) {
+      const audioReady = (x: Scene) => !f.lipsync || !x.aud || x.aud.status === "done" || x.aud.status === "failed";
+      for (const s of f.scenes.filter((x) => x.status === "pending" && audioReady(x))) {
         if (active >= CONCURRENT) break;
+        const lip = !!(f.lipsync && s.aud?.url && !s.noLip);
         try {
           s.tries++;
+          const extra: Record<string, unknown> = {};
+          if (f.audio || lip) extra.generate_audio = true;
+          if (lip) extra[f.lipsync!] = f.lipsync === "audio_url" ? s.aud!.url : [s.aud!.url];
           const { jobId } = await generate({
-            idempotencyKey: `rgvid-film-${id}-${s.i}-${s.tries}`, model: f.model, prompt: s.prompt,
+            idempotencyKey: `rgvid-film-${id}-${s.i}-${s.tries}${lip ? "" : "-n"}`, model: f.model,
+            prompt: lip ? lipsyncPrompt(s.prompt, !!s.line?.trim()) : s.prompt,
             duration: f.duration, aspect_ratio: f.aspect, resolution: f.resolution, image_urls: f.imageUrls,
-            extra: f.audio ? { generate_audio: true } : undefined,
+            extra: Object.keys(extra).length ? extra : undefined,
           });
           s.job = jobId; s.status = "submitted"; s.error = undefined; active++;
         } catch (e: any) {
           s.error = e.message;
           if (/429|concurrent/i.test(e.message)) { s.tries--; break; } // cuba lagi kemudian
           if (/402|Insufficient|rejected|401/i.test(e.message)) { s.status = "failed"; break; }
+          // Model menolak rujukan audio: cuba semula tanpa lip-sync (audio masih digabung selepas itu)
+          if (lip && /400|422|audio|image|reference/i.test(e.message)) { s.noLip = true; s.tries--; continue; }
           if (s.tries >= MAX_TRIES) s.status = "failed";
         }
       }
-      // 3) bunyi Seed Audio 1.5 (Nereo) bagi babak yang videonya siap
-      let audNote = "";
-      if (f.sound === "nereo") audNote = await audioTick(f);
       const r = report(f);
       const audioWaiting = f.sound === "nereo" && f.scenes.some((s) => s.status === "done" && s.aud && (s.aud.status === "pending" || s.aud.status === "submitted"));
       if (r.done + r.bad === r.n && !audioWaiting) f.stage = r.done ? "stitching" : "failed";
@@ -163,7 +175,8 @@ const AUD_CONCURRENT = 3;
 // Hantar / semak bunyi Seed Audio bagi setiap babak yang videonya sudah siap
 async function audioTick(f: Film): Promise<string> {
   const key = nereoKey();
-  const ready = f.scenes.filter((s) => s.status === "done" && s.aud);
+  // Mod lip-sync: audio dijana untuk babak yang belum dihantar ke model video; mod biasa: selepas video siap
+  const ready = f.scenes.filter((s) => s.aud && (s.status === "done" || (f.lipsync && s.status === "pending")));
   if (!key) {
     for (const s of ready) if (s.aud!.status === "pending" || s.aud!.status === "submitted") { s.aud!.status = "failed"; s.aud!.error = NO_NEREO; }
     return "";
@@ -174,7 +187,9 @@ async function audioTick(f: Film): Promise<string> {
       const st = await audioStatus(key, a.statusUrl!);
       if (st.state === "completed") {
         await mkdir(clipDir(f.id), { recursive: true });
-        await writeFile(path.join(clipDir(f.id), `${s.i}.mp3`), await downloadAudio(key, st.url!));
+        const mp3 = path.join(clipDir(f.id), `${s.i}.mp3`);
+        await writeFile(mp3, await downloadAudio(key, st.url!));
+        if (f.lipsync) a.url = await publishAudio(mp3, f.origin || "https://director.rgvidpro.com");
         a.status = "done"; a.error = undefined;
       } else if (st.state === "failed") {
         a.error = st.error; a.status = a.tries >= MAX_TRIES ? "failed" : "pending";
