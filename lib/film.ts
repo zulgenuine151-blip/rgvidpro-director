@@ -28,6 +28,8 @@ export interface Film {
   sound?: "video" | "nereo"; voices?: { name: string; url: string }[]; voiceNotes?: string; // bunyi oleh Seed Audio 1.5 (Nereo)
   // Lip-sync: audio Seed Audio dijana DAHULU, kemudian dihantar sebagai rujukan audio (@Audio1) kepada model video
   lipsync?: string; origin?: string;
+  // Mod "shots": satu ayat satu shot; suara bersih ayat demi ayat, suara watak diambil daripada ayat pertama watak itu
+  mode?: "shots"; autoVoice?: Record<string, string>;
 }
 
 const file = (id: number) => path.join(DATA_DIR, "films", `${id}.json`);
@@ -284,11 +286,40 @@ async function lipTick(f: Film): Promise<string> {
 }
 
 const AUD_CONCURRENT = 3;
+export const speakerOf = (line: string) => (/^\s*([^:："]{1,30})\s*[:：]/.exec(line)?.[1] || "").trim().toUpperCase();
+const spokenText = (line: string) => line.replace(/^\s*[^:："]{1,30}\s*[:：]\s*/, "").replace(/["“”]/g, "").trim();
+
+// Suara bersih satu ayat (tanpa muzik/SFX) — untuk lip-sync shot demi shot
+export function cleanSpeechPrompt(line: string, lang: string | undefined, hasVoice: boolean, notes: string | undefined, sec: number) {
+  const who = speakerOf(line), text = spokenText(line);
+  const narr = /NARRATOR|NARATOR/.test(who);
+  const words = text.split(/\s+/).length;
+  const end = Math.min(sec - 0.4, 0.3 + words / 2.4 + 0.6);
+  return [
+    `Dry, clean dialogue recording only: ONE voice, no music, no sound effects, no ambience, no reverb.`,
+    `${narr ? "An adult narrator (calm, warm voice-over)" : who || "The character"}${hasVoice ? " — use exactly the same voice as @audio1" : ""} says the following line in ${lang || "Malay (Bahasa Melayu)"}, clearly and completely, every word, natural emotion, starting at 0.3s and finishing by about ${end.toFixed(1)}s, then silence:`,
+    `"${text}"`,
+    notes?.trim() ? `Voice description: ${notes.trim().slice(0, 300)}` : "",
+  ].filter(Boolean).join("\n");
+}
+
+// Ukur tempoh suara sebenar (bukan senyap) dalam fail audio
+async function speechCheck(file: string, line: string): Promise<{ speech: number; expected: number }> {
+  const words = spokenText(line).split(/\s+/).filter(Boolean).length;
+  const expected = Math.max(0.8, words / 2.6);
+  try {
+    const { stderr } = await run("ffmpeg", ["-i", file, "-af", "silencedetect=noise=-35dB:d=0.35", "-f", "null", "-"], { timeout: 60000 });
+    const total = (await probe(file)).duration || 0;
+    const silent = [...stderr.matchAll(/silence_duration: ([\d.]+)/g)].reduce((x, m) => x + Number(m[1]), 0);
+    const open = /silence_start: [\d.]+\s*$/.test(stderr.trim()) ? 0 : 0;
+    return { speech: Math.max(0, total - silent - open), expected };
+  } catch { return { speech: expected, expected }; }
+}
 // Hantar / semak bunyi Seed Audio bagi setiap babak yang videonya sudah siap
 async function audioTick(f: Film): Promise<string> {
   const key = nereoKey();
   // Mod lip-sync: audio dijana untuk babak yang belum dihantar ke model video; mod biasa: selepas video siap
-  const ready = f.scenes.filter((s) => s.aud && (s.status === "done" || (f.lipsync && s.status === "pending")));
+  const ready = f.scenes.filter((s) => s.aud && (s.status === "done" || ((f.lipsync || f.mode === "shots") && s.status === "pending")));
   if (!key) {
     for (const s of ready) if (s.aud!.status === "pending" || s.aud!.status === "submitted") { s.aud!.status = "failed"; s.aud!.error = NO_NEREO; }
     return "";
@@ -301,6 +332,14 @@ async function audioTick(f: Film): Promise<string> {
         await mkdir(clipDir(f.id), { recursive: true });
         const mp3 = path.join(clipDir(f.id), `${s.i}.mp3`);
         await writeFile(mp3, await downloadAudio(key, st.url!));
+        if (f.mode === "shots") {
+          // Pastikan ayat disebut penuh: panjang suara sebenar mesti munasabah berbanding bilangan perkataan
+          const { speech, expected } = await speechCheck(mp3, s.line || "");
+          if (speech < expected * 0.6 && a.tries < MAX_TRIES) { a.status = "pending"; a.error = `Speech too short (${speech.toFixed(1)}s of ~${expected.toFixed(1)}s) — regenerating`; continue; }
+          const who = speakerOf(s.line || "");
+          f.autoVoice = f.autoVoice || {};
+          if (who && !f.autoVoice[who] && !/NARRATOR|NARATOR/.test(who)) f.autoVoice[who] = await publishAudio(mp3, f.origin || "https://director.rgvidpro.com", 8);
+        }
         if (f.lipsync) { a.url = await publishAudio(mp3, f.origin || "https://director.rgvidpro.com", f.duration); a.fit = true; }
         a.status = "done"; a.error = undefined;
       } else if (st.state === "failed") {
@@ -312,9 +351,19 @@ async function audioTick(f: Film): Promise<string> {
   for (const s of ready.filter((x) => x.aud!.status === "pending")) {
     if (active >= AUD_CONCURRENT) break;
     const a = s.aud!;
+    let prompt = a.prompt, refs = (f.voices || []).map((v) => v.url);
+    if (f.mode === "shots") {
+      // Suara watak konsisten: ayat pertama watak menetapkan suaranya, ayat lain menunggu dan guna suara itu (@audio1)
+      const who = speakerOf(s.line || "");
+      const voice = (f.voices || []).find((v) => v.name.toUpperCase() === who)?.url || f.autoVoice?.[who];
+      const earlier = f.scenes.some((x) => x.i < s.i && x.aud && speakerOf(x.line || "") === who && x.aud.status !== "failed" && !(x.aud.status === "done"));
+      if (!voice && earlier) continue;
+      refs = voice ? [voice] : [];
+      prompt = cleanSpeechPrompt(s.line || "", f.lang, !!voice, f.voiceNotes, f.duration);
+    }
     try {
       a.tries++;
-      const { statusUrl } = await submitAudio(key, { prompt: a.prompt, duration: f.duration, reference_audio_urls: (f.voices || []).map((v) => v.url) });
+      const { statusUrl } = await submitAudio(key, { prompt, duration: f.duration, reference_audio_urls: refs });
       a.statusUrl = statusUrl; a.status = "submitted"; a.error = undefined; active++;
     } catch (e: any) {
       a.error = e.message;
