@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { cn } from "@/lib/cn";
 import RefImages from "@/components/RefImages";
 import { DIR_FIELDS, autoDirect, emptyDir, type Direction } from "@/lib/direction";
-import { FILM_STYLES, MAX_MINUTES, QUESTIONS, SCENE_CHOICES, SCENE_TEXT_MAX, STORY_MAX_CHARS, STORY_MAX_WORDS, clampWords, isFullStory, wordCount, claudeBrief, contextFromAnswers, langOf, missingRequired, parseScript, planFromAnswers, sceneCount, splitStory, wantsDialog } from "@/lib/filmPlan";
+import { FILM_STYLES, MAX_MINUTES, QUESTIONS, SCENE_CHOICES, SCENE_TEXT_MAX, STORY_MAX_CHARS, STORY_MAX_WORDS, clampWords, isFullStory, isLongStory, wordCount, claudeBrief, contextFromAnswers, langOf, missingRequired, parseScript, planFromAnswers, sceneCount, splitStory, wantsDialog } from "@/lib/filmPlan";
 
 type Plan = { balance: number | null; cheapest?: string | null; models: { id: string; name: string; group?: string; credits: number | null; maxSec: number; cost?: Record<string, number | null>; resolutions: string[]; maxImages: number; audio: boolean }[]; error?: string };
 const cr = (n: number) => (Math.round(n * 100) / 100).toString();
@@ -15,6 +15,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
   const [story, setStory] = useState("");
   const [answers, setAnswers] = useState<Record<string, string>>(() => ({ idea: initialStory, transition: "Kamera bersambung" }));
   const [step, setStep] = useState(0); // soalan semasa dalam temu bual
+  const [allQ, setAllQ] = useState(false); // cerita panjang: tunjuk semua soalan jika pengguna mahu
   const [freeMode, setFreeMode] = useState(false);
   const setA = (k: string, v: string) => { setAnswers((p) => ({ ...p, [k]: v })); setAgree(false); };
   const missing = missingRequired(answers);
@@ -145,7 +146,26 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
           </div>
         ) : (
           <>
-            <p className="text-sm text-zinc-400">Jawab soalan di bawah supaya jalan cerita tersusun dan setiap babak bersambung dengan lancar. Soalan bertanda * wajib.</p>
+            {isLongStory(answers) && !allQ ? (
+              <div className="space-y-4 rounded-2xl border border-sky-400/30 bg-sky-400/[.04] p-4">
+                <div>
+                  <p className="font-semibold text-sky-200">📖 Cerita panjang dikesan ({wordCount(answers.idea || "").toLocaleString("ms-MY")} patah perkataan) — tiada soalan wajib</p>
+                  <p className="mt-1 text-xs text-zinc-400">Babak akan dipecahkan terus dari cerita anda, ikut susunan asal. Pilihan di bawah tidak wajib, tetapi membantu arahan pengarah, cahaya dan bunyi.</p>
+                </div>
+                <textarea rows={6} className="input min-h-[160px] text-sm" maxLength={STORY_MAX_CHARS} value={answers.idea || ""} onChange={(e) => setA("idea", clampWords(e.target.value))} />
+                <WordCount text={answers.idea || ""} />
+                {QUESTIONS.filter((q) => ["genre", "time", "music", "dialog"].includes(q.key)).map((q) => (
+                  <div key={q.key}>
+                    <p className="field-label">{q.label} <span className="font-normal text-zinc-500">(pilihan)</span></p>
+                    <div className="flex flex-wrap gap-2">
+                      {q.options!.map((o) => <button key={o} type="button" className={chip(answers[q.key] === o)} onClick={() => setA(q.key, answers[q.key] === o ? "" : o)}>{o}</button>)}
+                    </div>
+                  </div>
+                ))}
+                <p className="text-xs text-zinc-500">Untuk rupa watak yang sama di setiap babak, isi bahagian "2 · Watak" di bawah atau muat naik gambar rujukan. <button type="button" onClick={() => setAllQ(true)} className="text-brand">Jawab semua soalan (pilihan) →</button></p>
+              </div>
+            ) : (<>
+            <p className="text-sm text-zinc-400">Jawab soalan di bawah supaya jalan cerita tersusun dan setiap babak bersambung dengan lancar. Soalan bertanda * wajib.{isLongStory(answers) && <> <button type="button" onClick={() => setAllQ(false)} className="text-brand">← Kembali ke mod cerita panjang</button></>}</p>
             <div className="flex flex-wrap gap-1.5">
               {QUESTIONS.map((q, i) => {
                 const done = !!(answers[q.key] || "").trim();
@@ -178,6 +198,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
                 </div>
               );
             })()}
+            </>)}
             {missing.length > 0 && <p className="text-xs text-amber-200">Belum dijawab (wajib): {missing.map((q) => q.label.split(" (")[0]).join(" · ")}</p>}
           </>
         )}

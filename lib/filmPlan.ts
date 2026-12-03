@@ -9,6 +9,7 @@ export const STORY_MAX_WORDS = 5000; // ringkasan/cerita penuh sehingga 5000 pat
 export const STORY_MAX_CHARS = 60000;
 export const SCENE_TEXT_MAX = 1500; // aksara setiap babak
 export const LONG_STORY_WORDS = 150; // idea sepanjang ini dianggap cerita penuh
+export const SKIP_QUESTIONS_WORDS = 3000; // cerita sepanjang ini: tiada soalan wajib, terus bina babak
 export const wordCount = (s: string) => (s.trim() ? s.trim().split(/\s+/).length : 0);
 // Potong kepada had perkataan & aksara tanpa merosakkan baris
 export function clampWords(s: string, max = STORY_MAX_WORDS) {
@@ -173,8 +174,9 @@ export const QUESTIONS: Question[] = [
 // Jika idea sudah cerita penuh (≥150 patah perkataan), soalan jalan cerita jadi pilihan
 const PLOT_KEYS = ["opening", "conflict", "climax", "ending"];
 export const isFullStory = (a: Partial<Record<string, string>>) => wordCount(a.idea || "") >= LONG_STORY_WORDS;
+export const isLongStory = (a: Partial<Record<string, string>>) => wordCount(a.idea || "") >= SKIP_QUESTIONS_WORDS;
 export const missingRequired = (a: Partial<Record<string, string>>) =>
-  QUESTIONS.filter((q) => q.required && !(a[q.key] || "").trim() && !(isFullStory(a) && PLOT_KEYS.includes(q.key)));
+  isLongStory(a) ? [] : QUESTIONS.filter((q) => q.required && !(a[q.key] || "").trim() && !(isFullStory(a) && PLOT_KEYS.includes(q.key)));
 
 const TRANSITIONS: Record<string, string> = {
   "Kamera bersambung": "kamera terus bergerak tanpa putus ke babak seterusnya",
