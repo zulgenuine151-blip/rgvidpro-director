@@ -172,7 +172,7 @@ async function firstTick(id: number, s: SoundState) {
         if (st.state === "completed") {
           await mkdir(MEDIA_DIR, { recursive: true });
           await writeFile(mp3, await downloadAudio(key, st.url!));
-          s.audioUrl = await publishAudio(mp3, s.origin || publicOrigin());
+          s.audioUrl = await publishAudio(mp3, s.origin || publicOrigin(), seconds);
           await saveSound(id, s);
           await startVideo(id, s, s.audioUrl); s.status = "video";
         } else if (st.state === "failed") {

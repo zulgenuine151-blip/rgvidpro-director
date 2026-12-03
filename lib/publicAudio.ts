@@ -1,6 +1,8 @@
 // Simpan audio Seed Audio sebagai URL awam rawak (laluan /api/voice/<token>) supaya model video boleh membacanya
 // sebagai rujukan audio untuk lip-sync.
-import { mkdir, copyFile } from "fs/promises";
+import { mkdir } from "fs/promises";
+import { execFile } from "child_process";
+import { promisify } from "util";
 import { randomBytes } from "crypto";
 import path from "path";
 import { headers } from "next/headers";
@@ -16,11 +18,15 @@ export function publicOrigin(): string {
   return "https://director.rgvidpro.com";
 }
 
-export async function publishAudio(file: string, origin: string): Promise<string> {
+const run = promisify(execFile);
+// Model video hadkan rujukan audio (cth Seedance: ≤ 30 saat, mesti ada tempoh yang sah), jadi audio dipotong
+// sedikit di bawah panjang babak dan dikod semula sebagai MP3 yang bersih.
+export async function publishAudio(file: string, origin: string, maxSec?: number): Promise<string> {
   const dir = path.join(MEDIA_DIR, "voices");
   await mkdir(dir, { recursive: true });
   const token = randomBytes(16).toString("hex");
-  await copyFile(file, path.join(dir, `${token}.mp3`));
+  const lim = Math.max(1, Math.min(30, maxSec || 30) - 0.25);
+  await run("ffmpeg", ["-y", "-i", file, "-vn", "-t", lim.toFixed(2), "-ac", "2", "-ar", "44100", "-c:a", "libmp3lame", "-b:a", "192k", path.join(dir, `${token}.mp3`)], { timeout: 120000 });
   return `${origin.replace(/\/$/, "")}/api/voice/${token}`;
 }
 

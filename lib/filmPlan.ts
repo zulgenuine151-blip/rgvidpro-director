@@ -235,3 +235,15 @@ export function contextFromAnswers(a: Partial<Record<string, string>>) {
   const t = (k: string) => (a[k] || "").trim();
   return [t("genre") && `genre ${t("genre")}`, t("setting") && `setting ${t("setting")}`, t("time") && `time of day ${t("time")}`, t("message") && `theme ${t("message")}`].filter(Boolean).join("; ");
 }
+
+// Ambil dialog "NAMA: \"ayat\"" daripada teks babak bila medan dialog kosong, dan muatkan dalam masa babak (~2.2 patah perkataan/saat)
+export function extractDialog(text: string, sec: number): string {
+  const re = /(^|[\s.!?…"”])([A-Z][A-Z' ]{1,24})\s*:\s*["“]([^"”]{1,300})["”]/g;
+  const out: string[] = []; let words = 0; const budget = Math.max(8, Math.floor(sec * 2.2) - 4);
+  for (let m; (m = re.exec(text)); ) {
+    const w = m[3].trim().split(/\s+/).length;
+    if (words + w > budget) { if (out.length) break; else continue; }
+    out.push(`${m[2].trim()}: "${m[3].trim()}"`); words += w;
+  }
+  return out.join(" ; ");
+}

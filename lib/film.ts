@@ -18,7 +18,7 @@ const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), "storage");
 const CONCURRENT = 3;
 const MAX_TRIES = 3;
 
-export interface SceneAudio { status: "pending" | "submitted" | "done" | "failed"; prompt: string; statusUrl?: string; tries: number; error?: string; url?: string }
+export interface SceneAudio { status: "pending" | "submitted" | "done" | "failed"; prompt: string; statusUrl?: string; tries: number; error?: string; url?: string; fit?: boolean }
 export interface Scene { i: number; text: string; line?: string; dir?: Direction; aud?: SceneAudio; prompt: string; status: "pending" | "submitted" | "done" | "failed"; job?: string; tries: number; error?: string; noLip?: boolean }
 export interface Film {
   id: number; model: string; aspect: string; resolution?: string; duration: number;
@@ -118,6 +118,9 @@ export async function filmTick(id: number) {
         if (active >= CONCURRENT) break;
         const lip = !!(f.lipsync && s.aud?.url && !s.noLip);
         try {
+          // Audio lama (sebelum had 30 saat dikuatkuasa): terbit semula versi yang dipotong
+          const mp3 = path.join(clipDir(id), `${s.i}.mp3`);
+          if (lip && !s.aud!.fit && existsSync(mp3)) { s.aud!.url = await publishAudio(mp3, f.origin || "https://director.rgvidpro.com", f.duration); s.aud!.fit = true; }
           s.tries++;
           const extra: Record<string, unknown> = {};
           if (f.audio || lip) extra.generate_audio = true;
@@ -189,7 +192,7 @@ async function audioTick(f: Film): Promise<string> {
         await mkdir(clipDir(f.id), { recursive: true });
         const mp3 = path.join(clipDir(f.id), `${s.i}.mp3`);
         await writeFile(mp3, await downloadAudio(key, st.url!));
-        if (f.lipsync) a.url = await publishAudio(mp3, f.origin || "https://director.rgvidpro.com");
+        if (f.lipsync) { a.url = await publishAudio(mp3, f.origin || "https://director.rgvidpro.com", f.duration); a.fit = true; }
         a.status = "done"; a.error = undefined;
       } else if (st.state === "failed") {
         a.error = st.error; a.status = a.tries >= MAX_TRIES ? "failed" : "pending";

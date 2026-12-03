@@ -3,7 +3,7 @@ import { createJob, updateJob } from "@/lib/db";
 import { uploadImage, audioRefParam } from "@/lib/swdbot";
 import { publicOrigin } from "@/lib/publicAudio";
 import { audioCapable, filmModels, sceneDuration, saveFilm, filmTick, type Film } from "@/lib/film";
-import { FILM_STYLES, MAX_SCENES, SCENE_TEXT_MAX, STORY_MAX_CHARS, scenePrompt } from "@/lib/filmPlan";
+import { FILM_STYLES, MAX_SCENES, SCENE_TEXT_MAX, STORY_MAX_CHARS, scenePrompt, extractDialog } from "@/lib/filmPlan";
 import { currentOwner, NO_KEY } from "@/lib/userkey";
 import { audioPrompt, cleanDir } from "@/lib/direction";
 import { nereoKey, NO_NEREO } from "@/lib/nereo";
@@ -25,7 +25,9 @@ export async function POST(req: Request) {
   const character = String(b.character || "").trim().slice(0, 1500);
   const context = String(b.context || "").trim().slice(0, 800);
   const lang = String(b.lang || "").trim().slice(0, 60) || "the same language the lines are written in";
-  const lines: string[] = scenes.map((_, i) => String((Array.isArray(b.lines) ? b.lines[i] : "") || "").trim().slice(0, 400));
+  const want = Number(b.sceneSec) === 30 ? 30 : 15;
+  // Dialog kosong tetapi teks babak mengandungi NAMA: "ayat" → ambil dialog itu supaya Seed Audio menyuarakannya
+  const lines: string[] = scenes.map((t, i) => (String((Array.isArray(b.lines) ? b.lines[i] : "") || "").trim() || extractDialog(t, want)).slice(0, 400));
   const hasDialog = lines.some(Boolean);
   const dirs = scenes.map((_, i) => cleanDir(Array.isArray(b.dirs) ? b.dirs[i] : null));
   // Bunyi oleh Seed Audio 1.5 (Nereo): suara watak dari contoh suara yang dimuat naik (@audio1…@audio6)
