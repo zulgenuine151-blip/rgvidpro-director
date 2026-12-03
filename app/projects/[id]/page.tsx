@@ -62,6 +62,7 @@ export default function JobPage({ params }: { params: { id: string } }) {
             <p className="font-display text-lg font-bold">✨ Video ready!</p>
             <a className="block rounded-xl bg-gradient-to-r from-brand to-brand-2 px-4 py-3 text-center font-bold text-white" href={job.result_url} target="_blank" rel="noreferrer" download>⬇️ Download</a>
             <Link className="btn-ghost w-full" href={`/edit?job=${job.id}`}>✂️ Fix one part</Link>
+            <Link className="btn-ghost w-full" href={`/edit?mode=cut&job=${job.id}`}>🗑️ Remove / mute shots</Link>
             {job.template === "long-film" && (lipEst?.scenes ? (
               <div className="space-y-2 rounded-xl border border-white/10 p-3 text-xs text-zinc-300">
                 <p>Re-sync the lips of {lipEst.scenes} scene(s) to the Seed Audio dialogue with Nereo video lip sync. Estimated cost: <b>{lipEst.usd != null ? `≈USD ${lipEst.usd}` : "shown in your Nereo account"}</b> from your Nereo balance (refunded if it fails).</p>
@@ -76,7 +77,7 @@ export default function JobPage({ params }: { params: { id: string } }) {
             {job.template === "long-film" && /failed/i.test(job.error || "") && (
               <button onClick={retry} disabled={retrying} className="btn-ghost w-full">{retrying ? "Starting…" : "🔁 Retry failed scenes"}</button>
             )}
-            {job.template !== "edit-slot" && <Link className="btn-ghost w-full" href={job.template === "long-film" ? (job.inputs?.tpl ? `/create/${job.inputs.tpl}` : "/filem") : `/create/${job.template}`}>Make another</Link>}
+            {job.template !== "edit-slot" && job.template !== "edit-cut" && <Link className="btn-ghost w-full" href={job.template === "long-film" ? (job.inputs?.tpl ? `/create/${job.inputs.tpl}` : "/filem") : `/create/${job.template}`}>Make another</Link>}
             {job.error && <p className="text-xs text-amber-300">{job.error}</p>}
           </div>
         </div>
@@ -84,7 +85,7 @@ export default function JobPage({ params }: { params: { id: string } }) {
         <div className="mt-6 rounded-3xl border border-red-500/30 bg-red-500/5 p-10 text-center">
           <p className="text-4xl">😕</p>
           <p className="mt-3 font-semibold text-red-300">Failed: {job.error || "unknown error"}</p>
-          <Link href={job.template === "edit-slot" ? "/edit" : job.template === "long-film" ? (job.inputs?.tpl ? `/create/${job.inputs.tpl}` : "/filem") : `/create/${job.template}`} className="btn-ghost mt-6">Try again</Link>
+          <Link href={job.template === "edit-slot" ? "/edit" : job.template === "edit-cut" ? "/edit?mode=cut" : job.template === "long-film" ? (job.inputs?.tpl ? `/create/${job.inputs.tpl}` : "/filem") : `/create/${job.template}`} className="btn-ghost mt-6">Try again</Link>
         </div>
       ) : (
         <div className="relative mt-6 overflow-hidden rounded-3xl border border-line bg-panel px-6 py-20 text-center">

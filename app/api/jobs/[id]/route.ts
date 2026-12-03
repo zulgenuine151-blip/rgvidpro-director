@@ -22,6 +22,8 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
   if (!job || !owns(job, currentOwner())) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const pending = job.status === "queued" || job.status === "processing";
+  // Potong & bersih: diproses terus di server (ffmpeg)
+  if (job.template === "edit-cut") return NextResponse.json(job);
   // Filem panjang: enjin babak sendiri
   if (job.template === "long-film") {
     if (pending) { await filmTick(id); job = (await getJob(id))!; }
