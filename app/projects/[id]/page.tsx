@@ -7,6 +7,13 @@ import FilmScript from "@/components/FilmScript";
 
 export default function JobPage({ params }: { params: { id: string } }) {
   const [job, setJob] = useState<any>(null);
+  const [round, setRound] = useState(0);
+  const [retrying, setRetrying] = useState(false);
+  async function retry() {
+    setRetrying(true);
+    try { const r = await fetch(`/api/film/${params.id}/retry`, { method: "POST" }); const d = await r.json(); if (d.retried) setRound((x) => x + 1); }
+    finally { setRetrying(false); }
+  }
 
   useEffect(() => {
     let stop = false;
@@ -20,7 +27,7 @@ export default function JobPage({ params }: { params: { id: string } }) {
     };
     tick();
     return () => { stop = true; };
-  }, [params.id]);
+  }, [params.id, round]);
 
   if (!job) return <div className="py-32 text-center text-muted">Loading…</div>;
   if (!job.status) return (
@@ -42,7 +49,10 @@ export default function JobPage({ params }: { params: { id: string } }) {
           <div className="glass space-y-3 rounded-3xl p-5">
             <p className="font-display text-lg font-bold">✨ Video ready!</p>
             <a className="block rounded-xl bg-gradient-to-r from-brand to-brand-2 px-4 py-3 text-center font-bold text-white" href={job.result_url} target="_blank" rel="noreferrer" download>⬇️ Download</a>
-            <Link className="btn-ghost w-full" href={`/edit?job=${job.id}`}>✂️ Betulkan satu bahagian</Link>
+            <Link className="btn-ghost w-full" href={`/edit?job=${job.id}`}>✂️ Fix one part</Link>
+            {job.template === "long-film" && /failed/i.test(job.error || "") && (
+              <button onClick={retry} disabled={retrying} className="btn-ghost w-full">{retrying ? "Starting…" : "🔁 Retry failed scenes"}</button>
+            )}
             {job.template !== "edit-slot" && <Link className="btn-ghost w-full" href={job.template === "long-film" ? "/filem" : `/create/${job.template}`}>Make another</Link>}
             {job.error && <p className="text-xs text-amber-300">{job.error}</p>}
           </div>

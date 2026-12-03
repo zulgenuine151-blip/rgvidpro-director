@@ -19,7 +19,7 @@ const CONCURRENT = 3;
 const MAX_TRIES = 3;
 
 export interface SceneAudio { status: "pending" | "submitted" | "done" | "failed"; prompt: string; statusUrl?: string; tries: number; error?: string; url?: string; fit?: boolean }
-export interface Scene { i: number; text: string; line?: string; dir?: Direction; aud?: SceneAudio; prompt: string; status: "pending" | "submitted" | "done" | "failed"; job?: string; tries: number; error?: string; noLip?: boolean }
+export interface Scene { i: number; text: string; line?: string; dir?: Direction; aud?: SceneAudio; prompt: string; status: "pending" | "submitted" | "done" | "failed"; job?: string; tries: number; error?: string; noLip?: boolean; retry?: number }
 export interface Film {
   id: number; model: string; aspect: string; resolution?: string; duration: number;
   imageUrls: string[]; scenes: Scene[]; stage: "scenes" | "stitching" | "done" | "failed"; created: string;
@@ -126,7 +126,7 @@ export async function filmTick(id: number) {
           if (f.audio || lip) extra.generate_audio = true;
           if (lip) extra[f.lipsync!] = f.lipsync === "audio_url" ? s.aud!.url : [s.aud!.url];
           const { jobId } = await generate({
-            idempotencyKey: `rgvid-film-${id}-${s.i}-${s.tries}${lip ? "" : "-n"}`, model: f.model,
+            idempotencyKey: `rgvid-film-${id}-${s.i}-${s.tries}${lip ? "" : "-n"}${s.retry ? `-r${s.retry}` : ""}`, model: f.model,
             prompt: lip ? lipsyncPrompt(s.prompt, !!s.line?.trim()) : s.prompt,
             duration: f.duration, aspect_ratio: f.aspect, resolution: f.resolution, image_urls: f.imageUrls,
             extra: Object.keys(extra).length ? extra : undefined,
@@ -172,6 +172,28 @@ export async function filmTick(id: number) {
   } finally {
     busy.delete(id);
   }
+}
+
+// Cuba semula babak yang gagal (kunci idempotensi baharu), kemudian filem dicantum semula
+export async function retryFailed(id: number): Promise<number> {
+  for (let k = 0; busy.has(id) && k < 50; k++) await new Promise((r) => setTimeout(r, 200));
+  busy.add(id);
+  try {
+    const f = await loadFilm(id);
+    if (!f) return 0;
+    let n = 0;
+    for (const s of f.scenes) {
+      if (s.status !== "failed") continue;
+      s.status = "pending"; s.tries = 0; s.retry = (s.retry || 0) + 1; s.error = undefined; s.noLip = false; n++;
+      if (s.aud && s.aud.status === "failed") { s.aud.status = "pending"; s.aud.tries = 0; s.aud.error = undefined; }
+    }
+    if (!n) return 0;
+    f.stage = "scenes";
+    await saveFilm(f);
+    last.set(id, 0);
+    await updateJob(id, { status: "processing", progress: 50, error: `Retrying ${n} failed scene(s)…` });
+    return n;
+  } finally { busy.delete(id); }
 }
 
 const AUD_CONCURRENT = 3;
