@@ -31,7 +31,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
   const [nereoOn, setNereoOn] = useState<boolean | null>(null);
   const [voices, setVoices] = useState<{ name: string; url?: string; seconds?: number; busy?: boolean; error?: string }[]>([{ name: "" }]);
   const [voiceNotes, setVoiceNotes] = useState("");
-  useEffect(() => { fetch("/api/key/nereo", { cache: "no-store" }).then((r) => r.json()).then((d) => setNereoOn(!!d.connected)).catch(() => setNereoOn(false)); }, []);
+  useEffect(() => { fetch("/api/key/nereo", { cache: "no-store" }).then((r) => r.json()).then((d) => { setNereoOn(!!d.connected); if (d.connected) setSound("nereo"); }).catch(() => setNereoOn(false)); }, []);
   const setVoice = (k: number, v: Partial<{ name: string; url?: string; seconds?: number; busy?: boolean; error?: string }>) => setVoices((p) => p.map((x, j) => (j === k ? { ...x, ...v } : x)));
   async function uploadVoice(k: number, file?: File) {
     if (!file) return;

@@ -5,6 +5,7 @@ import { saveVideo } from "@/lib/media";
 import { finishEdit } from "@/lib/editing";
 import { currentOwner, owns } from "@/lib/userkey";
 import { filmTick } from "@/lib/film";
+import { loadSound, soundActive, soundTick } from "@/lib/sound";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,6 +27,11 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
     if (pending) { await filmTick(id); job = (await getJob(id))!; }
     return NextResponse.json(job);
   }
+  // Video siap, sedang menunggu bunyi Seed Audio 1.5
+  if (pending && job.result_url && job.template !== "edit-slot" && soundActive(await loadSound(id))) {
+    await soundTick(id);
+    return NextResponse.json(await getJob(id));
+  }
   const recently = Date.now() - (lastCheck.get(id) || 0) < 12000; // Swdbot syorkan poll 15–30s
   if (job.provider_job_id && pending && !recently && !busy.has(id)) {
     busy.add(id);
@@ -38,6 +44,10 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
         try { patch.result_url = await saveVideo(id, job.provider_job_id, s.mediaPath); patch.error = null; }
         catch (e: any) { patch.status = "processing"; patch.error = e.message; } // cuba lagi pada poll seterusnya
         // Slot Editing: cantum klip baru ke dalam video asal
+        // Bunyi automatik: tahan status "processing" sehingga Seed Audio siap digabung
+        if (patch.result_url && job.template !== "edit-slot" && soundActive(await loadSound(id))) {
+          patch.status = "processing"; patch.progress = 95; patch.error = "Video siap · menjana bunyi Seed Audio 1.5…";
+        }
         if (patch.result_url && job.template === "edit-slot") {
           try { await finishEdit(id, job.inputs); }
           catch (e: any) { patch.error = `Klip baru siap tetapi gagal dicantum: ${e.message}`.slice(0, 500); }

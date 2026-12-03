@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Field } from "@/lib/templates";
 import { cn } from "@/lib/cn";
@@ -75,6 +75,11 @@ export default function CreateForm({ tpl, models }: { tpl: Tpl; models: { id: st
   const modelMax = models.find((m) => m.id === model)?.maxImages;
 
   const set = (k: string, v: string) => setVals((p) => ({ ...p, [k]: v }));
+  // Bunyi Seed Audio 1.5 (Nereo): automatik jika kunci Nereo disambung
+  const [nereoOn, setNereoOn] = useState<boolean | null>(null);
+  const [sound, setSound] = useState(true);
+  const [dialog, setDialog] = useState("");
+  useEffect(() => { fetch("/api/key/nereo", { cache: "no-store" }).then((r) => r.json()).then((d) => setNereoOn(!!d.connected)).catch(() => setNereoOn(false)); }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -83,7 +88,7 @@ export default function CreateForm({ tpl, models }: { tpl: Tpl; models: { id: st
       const r = await fetch("/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ template: tpl.slug, inputs: vals, images, model, aspect, duration }),
+        body: JSON.stringify({ template: tpl.slug, inputs: vals, images, model, aspect, duration, sound: !!nereoOn && sound, dialog: sound ? dialog : "" }),
       });
       const d = await r.json();
       if (d.id) router.push(`/projects/${d.id}`);
@@ -150,6 +155,21 @@ export default function CreateForm({ tpl, models }: { tpl: Tpl; models: { id: st
               ))}
             </select>
           </div>
+          {nereoOn ? (
+            <div className="space-y-2 rounded-2xl border border-white/10 bg-white/[.02] p-3">
+              <label className="flex items-center gap-2 text-sm font-semibold">
+                <input type="checkbox" checked={sound} onChange={(e) => setSound(e.target.checked)} />
+                🔊 Bunyi Seed Audio 1.5 — SFX, ambien &amp; muzik (≈USD {(duration * 0.003125).toFixed(3)})
+              </label>
+              {sound && (
+                <textarea rows={2} maxLength={600} className="input text-sm" value={dialog} onChange={(e) => setDialog(e.target.value)}
+                  placeholder={'Dialog / suara latar (pilihan) — cth: WANITA: "Tudung ni langsung tak berkedut!" ; NARATOR: "Cuba hari ini."'} />
+              )}
+              <p className="text-[11px] text-zinc-500">Bunyi dijana selepas video siap, kemudian digabung terus ke dalam video. Gerak bibir tidak disegerakkan.</p>
+            </div>
+          ) : nereoOn === false ? (
+            <a href="/kunci" className="block text-xs text-zinc-500 hover:text-zinc-300">🔊 Sambung kunci Nereo untuk bunyi Seed Audio automatik →</a>
+          ) : null}
           {err && <p className="rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-300">{err}</p>}
           <ShimmerButton disabled={busy}>{busy ? "Menghantar…" : "🎬 Jana Video"}</ShimmerButton>
         </div>

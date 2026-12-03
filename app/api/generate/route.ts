@@ -4,6 +4,8 @@ import { generate, uploadImage, videoModels } from "@/lib/swdbot";
 import { createJob, updateJob } from "@/lib/db";
 import { allowedChoices, resolveModel } from "@/lib/models";
 import { currentOwner, NO_KEY } from "@/lib/userkey";
+import { nereoKey } from "@/lib/nereo";
+import { saveSound } from "@/lib/sound";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -59,6 +61,11 @@ export async function POST(req: Request) {
         negative_prompt: "blurry, distorted face, extra fingers, watermark, text, logo artifacts, low quality",
       });
       await updateJob(job.id, { provider_job_id: jobId, status: "processing" });
+      // Bunyi Seed Audio 1.5 automatik jika kunci Nereo disambung (boleh dimatikan dengan sound:false)
+      if (body.sound !== false && nereoKey()) {
+        const dialog = typeof body.dialog === "string" ? body.dialog.trim().slice(0, 600) : "";
+        await saveSound(job.id, { status: "pending", tries: 0, ctx: { template: t.slug, prompt, inputs, dialog, lang: "Malay (Bahasa Melayu)" } }).catch(() => {});
+      }
       return NextResponse.json({ id: job.id });
     } catch (e: any) {
       await updateJob(job.id, { status: "failed", error: String(e.message || e).slice(0, 500) });
