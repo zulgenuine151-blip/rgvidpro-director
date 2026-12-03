@@ -1,0 +1,20 @@
+import { NextResponse } from "next/server";
+import { getJob } from "@/lib/db";
+import { loadFilm } from "@/lib/film";
+import { currentOwner, owns } from "@/lib/userkey";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+// Skrip filem: babak, dialog, status — hanya untuk pemilik
+export async function GET(_: Request, { params }: { params: { id: string } }) {
+  const id = Number(params.id);
+  if (!owns(await getJob(id), currentOwner())) return NextResponse.json({ error: "Tidak dijumpai" }, { status: 404 });
+  const f = await loadFilm(id);
+  if (!f) return NextResponse.json({ error: "Skrip tiada" }, { status: 404 });
+  return NextResponse.json({
+    title: f.title || "", story: f.story || "", character: f.character || "", style: f.style || "", lang: f.lang || "",
+    sceneSec: f.duration, model: f.model,
+    scenes: f.scenes.map((s) => ({ i: s.i, text: s.text, line: s.line || "", dir: s.dir || null, status: s.status })),
+  });
+}

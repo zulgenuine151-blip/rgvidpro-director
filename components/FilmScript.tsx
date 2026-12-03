@@ -1,0 +1,63 @@
+"use client";
+import { useEffect, useState } from "react";
+import { DIR_FIELDS, type Direction } from "@/lib/direction";
+
+type Script = { title: string; story: string; character: string; style: string; lang: string; sceneSec: number; model: string; scenes: { i: number; text: string; line: string; dir?: Direction | null; status: string }[] };
+const tc = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+const ST: Record<string, string> = { done: "✓ siap", failed: "✕ gagal", submitted: "⏳ dijana", pending: "• menunggu" };
+
+export function scriptText(s: Script) {
+  const sec = s.sceneSec || 15;
+  return [
+    `SKRIP FILEM: ${s.title || "Tanpa tajuk"}`,
+    `Gaya: ${s.style} · Model: ${s.model} · ${s.scenes.length} babak × ${sec} saat${s.lang ? ` · Bahasa dialog: ${s.lang}` : ""}`,
+    "",
+    s.story ? `SINOPSIS\n${s.story}\n` : "",
+    s.character ? `WATAK\n${s.character}\n` : "",
+    "BABAK",
+    ...s.scenes.map((x) => [
+      `\nBABAK ${x.i + 1}  [${tc(x.i * sec)}–${tc((x.i + 1) * sec)}]`,
+      x.text,
+      x.line ? `DIALOG/NARATIF: ${x.line}` : "",
+      ...DIR_FIELDS.filter((f) => x.dir?.[f.key]).map((f) => `${f.label.replace(/^\S+\s/, "").toUpperCase()}: ${x.dir![f.key]}`),
+    ].filter(Boolean).join("\n")),
+  ].filter((x) => x !== "").join("\n");
+}
+
+export default function FilmScript({ id }: { id: number }) {
+  const [s, setS] = useState<Script | null>(null);
+  useEffect(() => { fetch(`/api/film/${id}`).then((r) => (r.ok ? r.json() : null)).then(setS).catch(() => {}); }, [id]);
+  if (!s) return null;
+  const sec = s.sceneSec || 15;
+  function download() {
+    const blob = new Blob([scriptText(s!)], { type: "text/plain;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = `skrip-${(s!.title || "filem").replace(/[^\w-]+/g, "-").toLowerCase()}-${id}.txt`; a.click();
+  }
+  return (
+    <section className="mt-6 rounded-3xl border border-line bg-panel/60 p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-display text-lg font-bold">📜 Skrip{s.title ? `: ${s.title}` : ""}</h3>
+        <button onClick={download} className="btn-ghost text-sm">⬇️ Muat turun skrip (.txt)</button>
+      </div>
+      {s.character && <p className="mt-2 text-sm text-zinc-400"><b className="text-zinc-200">Watak:</b> {s.character}</p>}
+      <ol className="mt-4 space-y-3">
+        {s.scenes.map((x) => (
+          <li key={x.i} className="rounded-2xl border border-white/5 bg-white/[.02] p-3 text-sm">
+            <div className="flex justify-between text-xs text-zinc-500">
+              <span className="font-bold text-zinc-300">Babak {x.i + 1} · {tc(x.i * sec)}–{tc((x.i + 1) * sec)}</span>
+              <span>{ST[x.status] || x.status}</span>
+            </div>
+            <p className="mt-1 text-zinc-300">{x.text}</p>
+            {x.line && <p className="mt-1.5 rounded-lg bg-sky-400/[.06] px-2 py-1 text-sky-200">💬 {x.line}</p>}
+            {x.dir && DIR_FIELDS.some((f) => x.dir![f.key]) && (
+              <dl className="mt-2 grid gap-1 rounded-lg bg-white/[.03] p-2 text-xs text-zinc-400">
+                {DIR_FIELDS.filter((f) => x.dir![f.key]).map((f) => <div key={f.key}><dt className="inline font-semibold text-zinc-300">{f.label}: </dt><dd className="inline">{x.dir![f.key]}</dd></div>)}
+              </dl>
+            )}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}

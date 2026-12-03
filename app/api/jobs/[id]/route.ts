@@ -1,0 +1,56 @@
+import { NextResponse } from "next/server";
+import { getJob, updateJob } from "@/lib/db";
+import { jobStatus } from "@/lib/swdbot";
+import { saveVideo } from "@/lib/media";
+import { finishEdit } from "@/lib/editing";
+import { currentOwner, owns } from "@/lib/userkey";
+import { filmTick } from "@/lib/film";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export const maxDuration = 600;
+
+// Elak semakan/muat turun berganda untuk job yang sama dalam proses ini
+const g = globalThis as any;
+const busy: Set<number> = g.__rgBusy || (g.__rgBusy = new Set());
+const lastCheck: Map<number, number> = g.__rgLast || (g.__rgLast = new Map());
+
+export async function GET(_: Request, { params }: { params: { id: string } }) {
+  const id = Number(params.id);
+  let job = await getJob(id);
+  if (!job || !owns(job, currentOwner())) return NextResponse.json({ error: "Tidak dijumpai" }, { status: 404 });
+
+  const pending = job.status === "queued" || job.status === "processing";
+  // Filem panjang: enjin babak sendiri
+  if (job.template === "long-film") {
+    if (pending) { await filmTick(id); job = (await getJob(id))!; }
+    return NextResponse.json(job);
+  }
+  const recently = Date.now() - (lastCheck.get(id) || 0) < 12000; // Swdbot syorkan poll 15–30s
+  if (job.provider_job_id && pending && !recently && !busy.has(id)) {
+    busy.add(id);
+    lastCheck.set(id, Date.now());
+    try {
+      const s = await jobStatus(job.provider_job_id);
+      const patch: any = { status: s.state === "queued" ? "processing" : s.state };
+      if (s.progress != null) patch.progress = s.progress;
+      if (s.state === "completed") {
+        try { patch.result_url = await saveVideo(id, job.provider_job_id, s.mediaPath); patch.error = null; }
+        catch (e: any) { patch.status = "processing"; patch.error = e.message; } // cuba lagi pada poll seterusnya
+        // Slot Editing: cantum klip baru ke dalam video asal
+        if (patch.result_url && job.template === "edit-slot") {
+          try { await finishEdit(id, job.inputs); }
+          catch (e: any) { patch.error = `Klip baru siap tetapi gagal dicantum: ${e.message}`.slice(0, 500); }
+        }
+      }
+      if (s.error) patch.error = String(s.error).slice(0, 500);
+      await updateJob(id, patch);
+      job = (await getJob(id))!;
+    } catch (e: any) {
+      return NextResponse.json({ ...job, warning: e.message });
+    } finally {
+      busy.delete(id);
+    }
+  }
+  return NextResponse.json(job);
+}

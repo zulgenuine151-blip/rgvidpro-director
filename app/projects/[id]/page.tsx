@@ -1,0 +1,86 @@
+"use client";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import NumberTicker from "@/components/magic/NumberTicker";
+import RetroGrid from "@/components/magic/RetroGrid";
+import FilmScript from "@/components/FilmScript";
+
+export default function JobPage({ params }: { params: { id: string } }) {
+  const [job, setJob] = useState<any>(null);
+
+  useEffect(() => {
+    let stop = false;
+    const tick = async () => {
+      try {
+        const r = await fetch(`/api/jobs/${params.id}`, { cache: "no-store" });
+        const d = await r.json();
+        if (!stop) setJob(d);
+        if (!stop && (d.status === "processing" || d.status === "queued")) setTimeout(tick, 15000);
+      } catch { if (!stop) setTimeout(tick, 8000); }
+    };
+    tick();
+    return () => { stop = true; };
+  }, [params.id]);
+
+  if (!job) return <div className="py-32 text-center text-muted">Memuatkan…</div>;
+  if (!job.status) return (
+    <div className="py-32 text-center text-muted">
+      Projek tidak dijumpai, atau ia dijana dengan kunci API lain. <Link href="/kunci" className="text-brand">Semak kunci API →</Link>
+    </div>
+  );
+  const vertical = job.aspect === "9:16";
+
+  return (
+    <div className="mx-auto mt-8 max-w-4xl">
+      <Link href="/projects" className="text-sm text-muted hover:text-white">← Projek Saya</Link>
+
+      {job.status === "completed" && job.result_url ? (
+        <div className="mt-6 grid items-start gap-6 md:grid-cols-[1fr_260px]">
+          <div className="relative overflow-hidden rounded-3xl border border-line bg-black shadow-[0_30px_80px_-30px_rgba(255,77,109,.5)]">
+            <video className={vertical ? "mx-auto max-h-[75vh]" : "w-full"} src={job.result_url} controls autoPlay loop playsInline />
+          </div>
+          <div className="glass space-y-3 rounded-3xl p-5">
+            <p className="font-display text-lg font-bold">✨ Video siap!</p>
+            <a className="block rounded-xl bg-gradient-to-r from-brand to-brand-2 px-4 py-3 text-center font-bold text-white" href={job.result_url} target="_blank" rel="noreferrer" download>⬇️ Muat turun</a>
+            <Link className="btn-ghost w-full" href={`/edit?job=${job.id}`}>✂️ Betulkan satu bahagian</Link>
+            {job.template !== "edit-slot" && <Link className="btn-ghost w-full" href={job.template === "long-film" ? "/filem" : `/create/${job.template}`}>Buat lagi</Link>}
+            {job.error && <p className="text-xs text-amber-300">{job.error}</p>}
+          </div>
+        </div>
+      ) : job.status === "failed" ? (
+        <div className="mt-6 rounded-3xl border border-red-500/30 bg-red-500/5 p-10 text-center">
+          <p className="text-4xl">😕</p>
+          <p className="mt-3 font-semibold text-red-300">Gagal: {job.error || "ralat tidak diketahui"}</p>
+          <Link href={job.template === "edit-slot" ? "/edit" : job.template === "long-film" ? "/filem" : `/create/${job.template}`} className="btn-ghost mt-6">Cuba semula</Link>
+        </div>
+      ) : (
+        <div className="relative mt-6 overflow-hidden rounded-3xl border border-line bg-panel px-6 py-20 text-center">
+          <RetroGrid />
+          <div className="relative">
+            <div className="mx-auto h-16 w-16 animate-spin rounded-full border-4 border-white/10 border-t-brand" />
+            <p className="mt-6 font-display text-5xl font-extrabold"><NumberTicker value={job.progress || 0} suffix="%" /></p>
+            <h2 className="mt-2 text-lg font-semibold">{job.template === "long-film" ? "Filem sedang dijana…" : "Video sedang dijana…"}</h2>
+            {job.template === "long-film" ? (
+              <>
+                {job.error && <p className="mx-auto mt-2 max-w-md text-sm font-semibold text-white">{job.error}</p>}
+                <p className="mx-auto mt-2 max-w-md text-sm text-muted">Setiap babak mengambil 1–2 minit (3 babak serentak). Biarkan halaman ini terbuka; jika ditutup, proses bersambung bila anda buka semula.</p>
+              </>
+            ) : (
+              <p className="mx-auto mt-2 max-w-md text-sm text-muted">Biasanya 1–5 minit. Anda boleh tutup halaman ini; video akan ada di Projek Saya.</p>
+            )}
+            <div className="mx-auto mt-6 h-2 max-w-sm overflow-hidden rounded-full bg-white/10">
+              <div className="h-full rounded-full bg-gradient-to-r from-brand to-brand-2 transition-all duration-700" style={{ width: `${job.progress || 3}%` }} />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {job.template === "long-film" && <FilmScript id={job.id} />}
+
+      <details className="mt-6 rounded-2xl border border-line bg-panel/60 p-4">
+        <summary className="cursor-pointer text-sm text-muted">Lihat prompt yang dibina</summary>
+        <pre className="mt-3 whitespace-pre-wrap text-sm text-zinc-400">{job.prompt}</pre>
+      </details>
+    </div>
+  );
+}

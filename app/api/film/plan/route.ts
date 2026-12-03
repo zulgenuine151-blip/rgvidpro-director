@@ -1,0 +1,26 @@
+import { NextResponse } from "next/server";
+import { audioCapable, filmModels, maxSceneSec, sceneCost } from "@/lib/film";
+import { credits } from "@/lib/swdbot";
+import { groupOf, sortModels } from "@/lib/models";
+import { currentOwner, NO_KEY } from "@/lib/userkey";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+// Model yang boleh jana babak 15 saat (termurah dahulu) + baki kredit pengguna
+export async function GET() {
+  if (!currentOwner()) return NextResponse.json({ error: NO_KEY, needKey: true }, { status: 401 });
+  try {
+    const list = await filmModels();
+    let balance: number | null = null;
+    try { balance = await credits(); } catch {}
+    return NextResponse.json({
+      balance,
+      cheapest: list[0]?.id ?? null,
+      models: sortModels(list).map((m) => ({ id: m.id, name: m.name, group: groupOf(m.id), credits: m.credits, maxSec: maxSceneSec(m),
+        cost: Object.fromEntries([15, 30].flatMap((s) => m.resolutions.map((r) => [`${r}:${s}`, sceneCost(m, s, r)]))), resolutions: m.resolutions, maxImages: m.maxImages, audio: audioCapable(m) })),
+    });
+  } catch (e: any) {
+    return NextResponse.json({ error: e.message }, { status: 502 });
+  }
+}

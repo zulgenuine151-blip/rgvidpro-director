@@ -1,0 +1,47 @@
+import { videoModels, type VideoModel } from "./swdbot";
+import { MODEL_CHOICES } from "./templates";
+
+export type Choice = { id: string; label: string; group: string; credits: number | null; maxImages?: number };
+
+// Model khas (avatar, tukar gerakan, face swap, lip-sync) tidak sesuai untuk template biasa
+const SKIP = /motion|avatar|swap|omnihuman|lipsync|lip-sync/;
+const norm = (id: string) => id.toLowerCase().replace(/\./g, "-");
+
+// Kumpulan paparan: Seedance 2.5 dahulu, kemudian Seedance lain, kemudian keluarga lain
+export function groupOf(id: string): string {
+  const n = norm(id);
+  if (n.startsWith("seedance-2-5")) return "Seedance 2.5";
+  if (n.startsWith("seedance-2")) return "Seedance 2.0";
+  if (n.startsWith("seedance")) return "Seedance (lama)";
+  if (n.startsWith("kling")) return "Kling";
+  if (n.startsWith("veo") || n.startsWith("gemini")) return "Google Veo / Gemini";
+  if (n.startsWith("minimax") || n.startsWith("hailuo")) return "MiniMax / Hailuo";
+  if (n.startsWith("wan")) return "Wan";
+  if (n.startsWith("grok")) return "Grok Imagine";
+  return "Lain-lain";
+}
+const ORDER = ["Seedance 2.5", "Seedance 2.0", "Seedance (lama)", "Kling", "Google Veo / Gemini", "MiniMax / Hailuo", "Wan", "Grok Imagine", "Lain-lain"];
+
+export function sortModels<T extends { id: string; credits: number | null }>(list: T[]): T[] {
+  return list.slice().sort((a, b) => ORDER.indexOf(groupOf(a.id)) - ORDER.indexOf(groupOf(b.id)) || (a.credits ?? 9e9) - (b.credits ?? 9e9));
+}
+
+function usable(m: VideoModel) {
+  return m.params.includes("prompt") && !SKIP.test(m.id) && !m.required.some((r) => /video|audio/.test(r));
+}
+
+// Semua model video yang boleh dipilih untuk kunci API ini (termasuk semua varian Seedance 2.5)
+export async function allowedChoices(): Promise<Choice[]> {
+  let list: VideoModel[] = [];
+  try { list = await videoModels(); } catch {}
+  if (!list.length) return MODEL_CHOICES.map((m) => ({ ...m, group: groupOf(m.id), credits: null }));
+  return sortModels(list.filter(usable)).map((m) => ({ id: m.id, label: m.name, group: groupOf(m.id), credits: m.credits, maxImages: m.maxImages }));
+}
+
+// Model lalai template (cth "seedance-2-0-fast") dipadankan dengan id katalog semasa (cth "seedance-2.0-fast-pe")
+export function resolveModel(wanted: string | undefined, choices: { id: string }[]): string | undefined {
+  if (!wanted || !choices.length) return choices[0]?.id;
+  if (choices.some((c) => c.id === wanted)) return wanted;
+  const w = norm(wanted);
+  return choices.find((c) => norm(c.id).startsWith(w))?.id || choices[0].id;
+}

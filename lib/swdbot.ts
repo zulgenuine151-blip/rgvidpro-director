@@ -1,0 +1,178 @@
+// Adapter REST SWD BOT API — https://api.swdbot.io/docs
+// Base: https://api.swdbot.io/api/v1 · Auth: Authorization: Bearer swd_xxx (backend sahaja)
+
+const ORIGIN = "https://api.swdbot.io";
+const BASE = (process.env.SWDBOT_API_BASE || `${ORIGIN}/api/v1`).replace(/\/$/, "");
+const UA = "RGVidPro-Director/1.0";
+
+import { userKey, NO_KEY, ownerOf } from "./userkey";
+
+// Setiap panggilan guna kunci API pengguna yang sedang log masuk (kredit mereka sendiri)
+function key() {
+  const k = userKey();
+  if (!k) throw new Error(NO_KEY);
+  return k;
+}
+
+async function call(path: string, init: RequestInit & { headers?: Record<string, string> } = {}) {
+  const res = await fetch(BASE + path, {
+    ...init,
+    cache: "no-store",
+    signal: AbortSignal.timeout(30000),
+    headers: { Authorization: `Bearer ${key()}`, Accept: "application/json", "User-Agent": UA, ...(init.headers || {}) },
+  });
+  const text = await res.text();
+  let data: any;
+  try { data = JSON.parse(text); } catch { data = { raw: text.slice(0, 300) }; }
+  if (!res.ok) {
+    const msg: Record<number, string> = {
+      401: "Kunci API Swdbot anda ditolak — semak semula di menu 🔑 Kunci API", 402: "Kredit Swdbot anda tidak mencukupi — tambah kredit di akaun Swdbot anda",
+      429: "Terlalu banyak permintaan / job serentak — cuba sebentar lagi", 502: "Swdbot sibuk, cuba lagi", 503: "Swdbot sibuk, cuba lagi",
+    };
+    throw new Error(`${msg[res.status] || "Ralat Swdbot"} (${res.status}${data?.error ? ": " + data.error : ""})`);
+  }
+  return data;
+}
+
+export interface GenerateInput {
+  idempotencyKey: string;
+  model: string;
+  prompt: string;
+  duration?: number;
+  aspect_ratio?: string;
+  resolution?: string;
+  image_urls?: string[]; // gambar rujukan (sehingga 9), ikut had model
+  negative_prompt?: string;
+  extra?: Record<string, unknown>; // parameter tambahan (cth video_urls) — ditapis ikut input_schema
+}
+
+// POST /videos — body mesti TEPAT {model, parameters}
+export async function generate(input: GenerateInput): Promise<{ jobId: string; raw: any }> {
+  const { idempotencyKey, model, image_urls, extra, ...p } = input;
+  // Hanya hantar parameter yang wujud dalam input_schema model (Swdbot tolak parameter asing)
+  let allowed: string[] | null = null;
+  let info: VideoModel | undefined;
+  try { info = (await videoModels()).find((m) => m.id === model); allowed = info?.params || null; } catch {}
+  const parameters: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(p)) if (v !== undefined && v !== "" && (!allowed || allowed.includes(k))) parameters[k] = v;
+  for (const [k, v] of Object.entries(extra || {})) if (v !== undefined && (!allowed || allowed.includes(k))) parameters[k] = v;
+  const imgs = (image_urls || []).filter(Boolean);
+  if (imgs.length && !Object.keys(extra || {}).some((k) => k.includes("image"))) {
+    const has = (k: string) => !allowed || allowed.includes(k);
+    const cap = (k: string) => info?.imageMax[k] ?? 9;
+    if (has("image_urls")) parameters.image_urls = imgs.slice(0, cap("image_urls"));
+    else if (has("reference_image_urls")) parameters.reference_image_urls = imgs.slice(0, cap("reference_image_urls"));
+    else {
+      // Model satu gambar sahaja (bingkai pertama)
+      const single = ["start_image_url", "start_frame_url", "image_url"].find(has);
+      if (single) parameters[single] = imgs[0];
+    }
+  }
+  const data = await call("/videos", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+    body: JSON.stringify({ model, parameters }),
+  });
+  const jobId = data?.id ?? data?.job?.id ?? data?.job_id;
+  if (!jobId) throw new Error("Swdbot tidak pulangkan id job");
+  return { jobId: String(jobId), raw: data };
+}
+
+export type JobState = "queued" | "processing" | "completed" | "failed";
+
+// GET /jobs/{id} — status: submitting | processing | review | completed | failed
+export async function jobStatus(jobId: string): Promise<{ state: JobState; progress?: number; mediaPath?: string; error?: string; eta?: number }> {
+  const j = await call(`/jobs/${encodeURIComponent(jobId)}`);
+  const s = String(j?.status || "").toLowerCase();
+  const state: JobState = s === "completed" ? "completed" : s === "failed" ? "failed" : s === "submitting" ? "queued" : "processing";
+  const first = Array.isArray(j?.result_urls) ? j.result_urls[0] : undefined;
+  return {
+    state,
+    progress: typeof j?.progress === "number" ? Math.round(j.progress) : undefined,
+    eta: typeof j?.eta_seconds === "number" ? j.eta_seconds : undefined,
+    mediaPath: typeof first === "string" ? first : first?.url,
+    error: state === "failed" ? String(j?.error || "Gagal dijana (kredit dipulangkan)") : undefined,
+  };
+}
+
+// Muat turun hasil: laluan relatif + kunci API (hanya ke origin Swdbot)
+export async function downloadResult(jobId: string, mediaPath?: string): Promise<Response> {
+  const url = new URL(mediaPath || `/api/v1/jobs/${encodeURIComponent(jobId)}/media/0`, ORIGIN);
+  const sameOrigin = url.origin === ORIGIN;
+  const res = await fetch(url, {
+    signal: AbortSignal.timeout(180000),
+    headers: sameOrigin ? { Authorization: `Bearer ${key()}`, "User-Agent": UA } : { "User-Agent": UA },
+  });
+  if (!res.ok) throw new Error(`Muat turun video gagal (${res.status})`);
+  return res;
+}
+
+// POST /uploads?kind=image — body bait mentah (bukan multipart)
+export async function uploadImage(dataUri: string, filename: string): Promise<string> {
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(dataUri);
+  if (!m) throw new Error("Format gambar tidak disokong (guna JPG/PNG/WEBP)");
+  const bytes = Buffer.from(m[2], "base64");
+  if (bytes.length > 10 * 1024 * 1024) throw new Error("Gambar melebihi 10 MB");
+  const data = await call("/uploads?kind=image", {
+    method: "POST",
+    headers: { "Content-Type": m[1], "X-Filename": encodeURIComponent(filename) },
+    body: bytes,
+  });
+  if (!data?.url) throw new Error("Upload gagal: tiada URL");
+  return String(data.url);
+}
+
+// POST /uploads?kind=video|image — bait mentah; URL tamat tempoh selepas 7 hari
+export async function uploadFile(bytes: Buffer, contentType: string, kind: "video" | "image", filename: string): Promise<string> {
+  const data = await call(`/uploads?kind=${kind}`, {
+    method: "POST",
+    headers: { "Content-Type": contentType, "X-Filename": encodeURIComponent(filename) },
+    body: new Uint8Array(bytes),
+  });
+  if (!data?.url) throw new Error("Upload gagal: tiada URL");
+  return String(data.url);
+}
+
+export async function credits(): Promise<number> {
+  const d = await call("/credits");
+  return Number(d?.credits ?? 0);
+}
+
+// Senarai model video yang dibenarkan untuk kunci API ini (cache 10 minit)
+export interface VideoModel {
+  id: string; name: string; params: string[]; credits: number | null;
+  imageMax: Record<string, number>; maxImages: number; // had gambar rujukan ikut input_schema
+  durations: number[]; resolutions: string[]; aspects: string[]; required: string[];
+  pricing?: Record<string, number>; // cth {"5": 2.86, "720p:10": 12.22} jika API beri
+}
+const modelCache = new Map<string, { at: number; list: VideoModel[] }>();
+export async function videoModels(): Promise<VideoModel[]> {
+  const ck = ownerOf(key());
+  const hit = modelCache.get(ck);
+  if (hit && Date.now() - hit.at < 600000) return hit.list;
+  const d = await call("/models");
+  const list: VideoModel[] = (Array.isArray(d?.models) ? d.models : [])
+    .filter((m: any) => String(m?.type || "").includes("video"))
+    .map((m: any) => {
+      const props = m?.input_schema?.properties || {};
+      const dur = props.duration || {};
+      let durations: number[] = Array.isArray(dur.enum) ? dur.enum.map(Number).filter((n: number) => n > 0) : [];
+      if (!durations.length && typeof dur.minimum === "number" && typeof dur.maximum === "number")
+        for (let n = Math.ceil(dur.minimum); n <= dur.maximum; n++) durations.push(n);
+      const en = (k: string) => (Array.isArray(props[k]?.enum) ? props[k].enum.map(String) : []);
+      const rc = Number(m?.reserved_credits);
+      const imageMax: Record<string, number> = {};
+      for (const [k, v] of Object.entries<any>(props)) if (/image_url/.test(k)) imageMax[k] = k.endsWith("urls") ? Math.min(9, Number(v?.maxItems) || 9) : 1;
+      const maxImages = imageMax.image_urls ?? imageMax.reference_image_urls ?? (Object.keys(imageMax).length ? 1 : 0);
+      return {
+        id: String(m.id), name: String(m.name || m.id), params: Object.keys(props),
+        credits: Number.isFinite(rc) ? rc : null, imageMax, maxImages, durations, resolutions: en("resolution"), aspects: en("aspect_ratio"),
+        required: Array.isArray(m?.input_schema?.required) ? m.input_schema.required.map(String) : [],
+        pricing: m?.pricing && typeof m.pricing === "object"
+          ? Object.fromEntries(Object.entries<any>(m.pricing).map(([k, v]) => [k, Number(v)]).filter(([, v]) => Number.isFinite(v)))
+          : undefined,
+      };
+    });
+  modelCache.set(ck, { at: Date.now(), list });
+  return list;
+}

@@ -1,0 +1,69 @@
+import { NextResponse } from "next/server";
+import { createJob, updateJob } from "@/lib/db";
+import { uploadImage } from "@/lib/swdbot";
+import { audioCapable, filmModels, sceneDuration, saveFilm, filmTick, type Film } from "@/lib/film";
+import { FILM_STYLES, MAX_SCENES, SCENE_TEXT_MAX, STORY_MAX_CHARS, scenePrompt } from "@/lib/filmPlan";
+import { currentOwner, NO_KEY } from "@/lib/userkey";
+import { audioPrompt, cleanDir } from "@/lib/direction";
+import { nereoKey, NO_NEREO } from "@/lib/nereo";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export const maxDuration = 120;
+
+// Body: { title, story, character, style, aspect, model, resolution, scenes: string[], images: string[], confirm: true }
+export async function POST(req: Request) {
+  const owner = currentOwner();
+  if (!owner) return NextResponse.json({ error: NO_KEY, needKey: true }, { status: 401 });
+  const b = await req.json().catch(() => ({}));
+  if (b.confirm !== true) return NextResponse.json({ error: "Sila sahkan babak dan kos dahulu" }, { status: 400 });
+
+  const scenes: string[] = (Array.isArray(b.scenes) ? b.scenes : []).map((s: unknown) => String(s || "").trim().slice(0, SCENE_TEXT_MAX)).filter(Boolean).slice(0, MAX_SCENES);
+  if (scenes.length < 2) return NextResponse.json({ error: "Filem perlukan sekurang-kurangnya 2 babak" }, { status: 400 });
+  const title = String(b.title || "").trim().slice(0, 100);
+  const character = String(b.character || "").trim().slice(0, 1500);
+  const context = String(b.context || "").trim().slice(0, 800);
+  const lang = String(b.lang || "").trim().slice(0, 60) || "Malay (Bahasa Melayu)";
+  const lines: string[] = scenes.map((_, i) => String((Array.isArray(b.lines) ? b.lines[i] : "") || "").trim().slice(0, 400));
+  const hasDialog = lines.some(Boolean);
+  const dirs = scenes.map((_, i) => cleanDir(Array.isArray(b.dirs) ? b.dirs[i] : null));
+  // Bunyi oleh Seed Audio 1.5 (Nereo): suara watak dari contoh suara yang dimuat naik (@audio1…@audio6)
+  const sound: "video" | "nereo" = b.sound === "nereo" ? "nereo" : "video";
+  if (sound === "nereo" && !nereoKey()) return NextResponse.json({ error: NO_NEREO, needNereo: true }, { status: 400 });
+  const voices = (Array.isArray(b.voices) ? b.voices : [])
+    .map((v: any) => ({ name: String(v?.name || "").trim().slice(0, 30), url: String(v?.url || "") }))
+    .filter((v: { name: string; url: string }) => v.name && /^https:\/\/[^/]+\/api\/voice\/[a-f0-9]{32}$/.test(v.url))
+    .slice(0, 6);
+  const voiceNotes = String(b.voiceNotes || "").trim().slice(0, 400);
+  const style = FILM_STYLES[b.style] ? String(b.style) : "Sinematik";
+  const aspect = ["16:9", "9:16", "1:1"].includes(b.aspect) ? String(b.aspect) : "16:9";
+  const images: string[] = (Array.isArray(b.images) ? b.images : []).filter((x: unknown): x is string => typeof x === "string" && x.startsWith("data:image/")).slice(0, 9);
+
+  const models = await filmModels().catch(() => []);
+  const m = models.find((x) => x.id === b.model) || models[0];
+  if (!m) return NextResponse.json({ error: "Tiada model yang boleh jana babak filem untuk kunci API anda" }, { status: 502 });
+  const resolution = m.resolutions.includes(b.resolution) ? String(b.resolution) : m.resolutions[0];
+  const sec = sceneDuration(m, Number(b.sceneSec) === 30 ? 30 : 15);
+
+  const job = await createJob({
+    template: "long-film", model: m.id, aspect, owner,
+    prompt: `${title ? title + " — " : ""}${String(b.story || "").slice(0, 3000)}`,
+    inputs: { title, style, scenes: String(scenes.length), character: character.slice(0, 500) },
+  });
+  try {
+    const imageUrls = await Promise.all(images.slice(0, Math.max(0, m.maxImages || 0)).map((img, i) => uploadImage(img, `film-${job.id}-ref-${i + 1}.jpg`)));
+    const film: Film = {
+      id: job.id, model: m.id, aspect, resolution, duration: sec, imageUrls, stage: "scenes", created: new Date().toISOString(),
+      title, story: String(b.story || "").slice(0, STORY_MAX_CHARS), character, style, lang, audio: sound === "video" && hasDialog, sound, voices, voiceNotes,
+      scenes: scenes.map((text, i) => ({ i, text, line: lines[i] || undefined, dir: dirs[i], tries: 0,
+        aud: sound === "nereo" ? { status: "pending" as const, tries: 0, prompt: audioPrompt({ sec, text, line: lines[i], dir: dirs[i], lang, voices, voiceNotes, i, n: scenes.length }) } : undefined, status: "pending", prompt: scenePrompt({ style, character, scenes, i, refs: imageUrls.length, title, context, line: lines[i], lang, sec, dir: dirs[i], audio: sound === "video" && audioCapable(m) }) })),
+    };
+    await saveFilm(film);
+    await updateJob(job.id, { status: "processing", progress: 1, error: `Babak 0/${scenes.length} siap · memulakan…` });
+    await filmTick(job.id); // hantar 3 babak pertama terus
+    return NextResponse.json({ id: job.id });
+  } catch (e: any) {
+    await updateJob(job.id, { status: "failed", error: String(e.message || e).slice(0, 500) });
+    return NextResponse.json({ id: job.id, error: e.message }, { status: 502 });
+  }
+}
