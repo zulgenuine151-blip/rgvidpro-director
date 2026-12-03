@@ -394,6 +394,40 @@ async function audioTick(f: Film): Promise<string> {
 }
 
 // Seragamkan semua klip (saiz, fps, audio) kemudian cantum tanpa encode semula
+// ===== Penyelarasan masa: bandingkan audio asal klip (yang bibirnya dijana ikut audio itu) dengan audio Seed Audio =====
+const execBuf = (args: string[]) => new Promise<Buffer>((res, rej) =>
+  execFile("ffmpeg", args, { encoding: "buffer", maxBuffer: 64 * 1024 * 1024, timeout: 60000 }, (e, out) => (e ? rej(e) : res(out as Buffer))));
+async function envelope(file: string, from = "0:a:0"): Promise<number[]> {
+  const raw = await execBuf(["-v", "error", "-i", file, "-map", from, "-ac", "1", "-ar", "8000", "-f", "s16le", "-"]);
+  const n = Math.floor(raw.length / 2), hop = 80, env: number[] = []; // 10 ms
+  for (let i = 0; i + hop <= n; i += hop) {
+    let e = 0;
+    for (let k = i; k < i + hop; k++) { const v = raw.readInt16LE(k * 2) / 32768; e += v * v; }
+    env.push(Math.log10(e / hop + 1e-9));
+  }
+  // buang purata & normalkan; hanya tenaga di atas paras senyap yang dikira
+  const floor = [...env].sort((a, b) => a - b)[Math.floor(env.length * 0.2)] ?? -9;
+  const x = env.map((v) => Math.max(0, v - floor - 0.5));
+  const m = x.reduce((a, b) => a + b, 0) / Math.max(1, x.length);
+  return x.map((v) => v - m);
+}
+// Kembalikan anjakan (saat) yang perlu dikenakan pada audio Seed supaya sepadan dengan klip: + = lewatkan, - = awalkan
+export async function syncShift(video: string, audio: string, maxSec = 3): Promise<{ shift: number; score: number }> {
+  try {
+    const [a, b] = await Promise.all([envelope(video), envelope(audio)]);
+    const L = Math.round(maxSec * 100);
+    const na = Math.sqrt(a.reduce((s, v) => s + v * v, 0)), nb = Math.sqrt(b.reduce((s, v) => s + v * v, 0));
+    if (!na || !nb) return { shift: 0, score: 0 };
+    let best = 0, bestLag = 0;
+    for (let lag = -L; lag <= L; lag++) {
+      let s = 0;
+      for (let i = 0; i < b.length; i++) { const j = i + lag; if (j >= 0 && j < a.length) s += b[i] * a[j]; }
+      if (s > best) { best = s; bestLag = lag; }
+    }
+    return { shift: bestLag / 100, score: best / (na * nb) };
+  } catch { return { shift: 0, score: 0 }; }
+}
+
 async function stitch(clips: { video: string; audio?: string; mute?: boolean }[], out: string, work: string) {
   if (!clips.length) throw new Error("No scenes to stitch");
   await mkdir(work, { recursive: true });
@@ -407,10 +441,19 @@ async function stitch(clips: { video: string; audio?: string; mute?: boolean }[]
     const v = `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=24,format=yuv420p`;
     // Bunyi Seed Audio menggantikan audio klip; dipanjangkan dengan senyap jika lebih pendek, dipotong ikut panjang video
     // Dialog dimatikan (bibir tak sepadan): klip tanpa bunyi
+    // Selaraskan audio Seed dengan bibir: guna audio asal klip sebagai rujukan masa
+    let af = "aresample=44100,apad";
+    if (c.audio && p.audio && !c.mute) {
+      const { shift, score } = await syncShift(c.video, c.audio);
+      if (score >= 0.25 && Math.abs(shift) >= 0.08) {
+        af = shift > 0 ? `adelay=${Math.round(shift * 1000)}:all=1,aresample=44100,apad` : `atrim=start=${(-shift).toFixed(3)},asetpts=PTS-STARTPTS,aresample=44100,apad`;
+      }
+      await writeFile(path.join(work, `${k}.sync.txt`), `shift=${shift} score=${score.toFixed(3)} applied=${af}`).catch(() => {});
+    }
     const args = c.mute
       ? ["-y", "-i", c.video, "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-vf", v, "-map", "0:v", "-map", "1:a", "-t", String(p.duration || 5)]
       : c.audio
-      ? ["-y", "-i", c.video, "-i", c.audio, "-vf", v, "-map", "0:v", "-map", "1:a", "-af", "aresample=44100,apad", "-ac", "2", "-t", String(p.duration || 30)]
+      ? ["-y", "-i", c.video, "-i", c.audio, "-vf", v, "-map", "0:v", "-map", "1:a", "-af", af, "-ac", "2", "-t", String(p.duration || 30)]
       : p.audio
       ? ["-y", "-i", c.video, "-vf", v, "-af", "aresample=44100", "-ac", "2"]
       : ["-y", "-i", c.video, "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-vf", v, "-map", "0:v", "-map", "1:a", "-shortest"];
