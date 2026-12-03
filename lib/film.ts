@@ -397,35 +397,85 @@ async function audioTick(f: Film): Promise<string> {
 // ===== Penyelarasan masa: bandingkan audio asal klip (yang bibirnya dijana ikut audio itu) dengan audio Seed Audio =====
 const execBuf = (args: string[]) => new Promise<Buffer>((res, rej) =>
   execFile("ffmpeg", args, { encoding: "buffer", maxBuffer: 64 * 1024 * 1024, timeout: 60000 }, (e, out) => (e ? rej(e) : res(out as Buffer))));
-async function envelope(file: string, from = "0:a:0"): Promise<number[]> {
-  const raw = await execBuf(["-v", "error", "-i", file, "-map", from, "-ac", "1", "-ar", "8000", "-f", "s16le", "-"]);
-  const n = Math.floor(raw.length / 2), hop = 80, env: number[] = []; // 10 ms
+// Tenaga log setiap 10 ms (8 kHz mono)
+async function logEnergy(file: string): Promise<number[]> {
+  const raw = await execBuf(["-v", "error", "-i", file, "-map", "0:a:0", "-ac", "1", "-ar", "8000", "-f", "s16le", "-"]);
+  const n = Math.floor(raw.length / 2), hop = 80, env: number[] = [];
   for (let i = 0; i + hop <= n; i += hop) {
     let e = 0;
     for (let k = i; k < i + hop; k++) { const v = raw.readInt16LE(k * 2) / 32768; e += v * v; }
     env.push(Math.log10(e / hop + 1e-9));
   }
-  // buang purata & normalkan; hanya tenaga di atas paras senyap yang dikira
-  const floor = [...env].sort((a, b) => a - b)[Math.floor(env.length * 0.2)] ?? -9;
-  const x = env.map((v) => Math.max(0, v - floor - 0.5));
-  const m = x.reduce((a, b) => a + b, 0) / Math.max(1, x.length);
-  return x.map((v) => v - m);
+  return env;
 }
-// Kembalikan anjakan (saat) yang perlu dikenakan pada audio Seed supaya sepadan dengan klip: + = lewatkan, - = awalkan
-export async function syncShift(video: string, audio: string, maxSec = 3): Promise<{ shift: number; score: number }> {
-  try {
-    const [a, b] = await Promise.all([envelope(video), envelope(audio)]);
-    const L = Math.round(maxSec * 100);
-    const na = Math.sqrt(a.reduce((s, v) => s + v * v, 0)), nb = Math.sqrt(b.reduce((s, v) => s + v * v, 0));
-    if (!na || !nb) return { shift: 0, score: 0 };
-    let best = 0, bestLag = 0;
-    for (let lag = -L; lag <= L; lag++) {
-      let s = 0;
-      for (let i = 0; i < b.length; i++) { const j = i + lag; if (j >= 0 && j < a.length) s += b[i] * a[j]; }
-      if (s > best) { best = s; bestLag = lag; }
+const pct = (x: number[], q: number) => [...x].sort((a, b) => a - b)[Math.min(x.length - 1, Math.floor(x.length * q))] ?? 0;
+function znorm(x: number[]) {
+  const lo = pct(x, 0.1), hi = pct(x, 0.98);
+  return x.map((v) => Math.max(0, Math.min(1, (v - lo) / Math.max(0.3, hi - lo))));
+}
+// Potong audio Seed kepada frasa (bahagian bercakap), dipisahkan oleh senyap >= 0.15 s
+function phrases(env: number[]): [number, number][] {
+  const lo = pct(env, 0.1), hi = pct(env, 0.98), th = lo + (hi - lo) * 0.35;
+  const segs: [number, number][] = [];
+  let s = -1;
+  env.forEach((v, i) => { if (v > th && s < 0) s = i; if (v <= th && s >= 0) { segs.push([s, i]); s = -1; } });
+  if (s >= 0) segs.push([s, env.length]);
+  const m: [number, number][] = [];
+  for (const g of segs) { const l = m[m.length - 1]; if (l && g[0] - l[1] < 15) l[1] = g[1]; else m.push([...g] as [number, number]); }
+  return m.filter(([a, b]) => b - a >= 8);
+}
+// DTW antara audio Seed (b) dan audio asal klip (a): pulangkan peta indeks b -> a
+function dtwMap(b: number[], a: number[], band = 300): { lo: number[]; hi: number[] } {
+  const n = b.length, m = a.length, INF = 1e18;
+  const D = new Float64Array((n + 1) * (m + 1)).fill(INF), W = m + 1;
+  D[0] = 0;
+  for (let i = 1; i <= n; i++) {
+    const jc = Math.round((i * m) / n), j0 = Math.max(1, jc - band), j1 = Math.min(m, jc + band);
+    for (let j = j0; j <= j1; j++) {
+      const c = (b[i - 1] - a[j - 1]) ** 2;
+      D[i * W + j] = c + Math.min(D[(i - 1) * W + j - 1], D[(i - 1) * W + j] + 0.02, D[i * W + j - 1] + 0.02);
     }
-    return { shift: bestLag / 100, score: best / (na * nb) };
-  } catch { return { shift: 0, score: 0 }; }
+  }
+  // untuk setiap b: j terkecil & terbesar pada laluan
+  const lo = new Array(n).fill(m - 1), hi = new Array(n).fill(0);
+  let i = n, j = m;
+  while (i > 0 && j > 0) {
+    lo[i - 1] = Math.min(lo[i - 1], j - 1); hi[i - 1] = Math.max(hi[i - 1], j - 1);
+    const d = D[(i - 1) * W + j - 1], u = D[(i - 1) * W + j], l = D[i * W + j - 1];
+    if (d <= u && d <= l) { i--; j--; } else if (u <= l) i--; else j--;
+  }
+  return { lo, hi };
+}
+export interface SyncPiece { s: number; e: number; at: number; tempo: number }
+// Rancang di mana setiap frasa Seed patut diletakkan supaya ikut gerak bibir klip
+export async function syncPlan(video: string, audio: string): Promise<{ pieces: SyncPiece[]; score: number } | null> {
+  try {
+    const [ra, rb] = await Promise.all([logEnergy(video), logEnergy(audio)]);
+    if (ra.length < 20 || rb.length < 20) return null;
+    const a = znorm(ra), b = znorm(rb);
+    const { lo, hi } = dtwMap(b, a);
+    // kualiti padanan: korelasi selepas diselaraskan
+    const wa = b.map((_, i) => a[lo[i]]);
+    const mean = (x: number[]) => x.reduce((p, q) => p + q, 0) / x.length;
+    const ma = mean(wa), mb = mean(b);
+    let sab = 0, saa = 0, sbb = 0;
+    for (let i = 0; i < b.length; i++) { const x = wa[i] - ma, y = b[i] - mb; sab += x * y; saa += x * x; sbb += y * y; }
+    const score = sab / Math.sqrt(saa * sbb || 1);
+    const pieces: SyncPiece[] = [];
+    let cursor = 0;
+    const PAD = 5;
+    for (const [s0, e0] of phrases(rb)) {
+      // mula & tamat frasa dipetakan ke klip, kemudian diberi sedikit ruang
+      const ts = hi[s0], te = lo[Math.min(e0, b.length) - 1] + 1;
+      const tempo = Math.max(0.75, Math.min(1.33, (e0 - s0) / Math.max(1, te - ts)));
+      const s = Math.max(0, s0 - PAD), e = Math.min(rb.length, e0 + PAD);
+      let at = Math.max(cursor, ts - Math.round(PAD / tempo));
+      at = Math.min(at, Math.max(0, a.length - Math.round((e - s) / tempo)));
+      pieces.push({ s: s / 100, e: e / 100, at: at / 100, tempo: +tempo.toFixed(3) });
+      cursor = at + Math.round((e - s) / tempo);
+    }
+    return pieces.length ? { pieces, score } : null;
+  } catch { return null; }
 }
 
 async function stitch(clips: { video: string; audio?: string; mute?: boolean }[], out: string, work: string) {
@@ -442,18 +492,27 @@ async function stitch(clips: { video: string; audio?: string; mute?: boolean }[]
     // Bunyi Seed Audio menggantikan audio klip; dipanjangkan dengan senyap jika lebih pendek, dipotong ikut panjang video
     // Dialog dimatikan (bibir tak sepadan): klip tanpa bunyi
     // Selaraskan audio Seed dengan bibir: guna audio asal klip sebagai rujukan masa
-    let af = "aresample=44100,apad";
+    // Selaraskan audio Seed dengan bibir: setiap frasa diletak (dan dilaras tempo) ikut audio asal klip
+    let aud = c.audio;
     if (c.audio && p.audio && !c.mute) {
-      const { shift, score } = await syncShift(c.video, c.audio);
-      if (score >= 0.25 && Math.abs(shift) >= 0.08) {
-        af = shift > 0 ? `adelay=${Math.round(shift * 1000)}:all=1,aresample=44100,apad` : `atrim=start=${(-shift).toFixed(3)},asetpts=PTS-STARTPTS,aresample=44100,apad`;
+      const plan = await syncPlan(c.video, c.audio);
+      let warped = false;
+      if (plan && plan.score >= 0.3) {
+        const D = ((p.duration || 5) + 0.2).toFixed(2), N = plan.pieces.length;
+        const chains = plan.pieces.map((q, n) => `[x${n}]atrim=start=${q.s.toFixed(2)}:end=${q.e.toFixed(2)},asetpts=PTS-STARTPTS${Math.abs(q.tempo - 1) > 0.03 ? `,atempo=${q.tempo}` : ""},adelay=${Math.round(q.at * 1000)}:all=1,apad=whole_dur=${D}[p${n}]`);
+        const fc = `[0:a]aresample=44100,asplit=${N}${plan.pieces.map((_, n) => `[x${n}]`).join("")};${chains.join(";")};${plan.pieces.map((_, n) => `[p${n}]`).join("")}amix=inputs=${N}:normalize=0:duration=longest[aout]`;
+        const wav = path.join(work, `${k}.sync.wav`);
+        try {
+          await run("ffmpeg", ["-y", "-i", c.audio, "-filter_complex", fc, "-map", "[aout]", "-t", D, wav], { timeout: 60000 });
+          aud = wav; warped = true;
+        } catch (e: any) { console.log(`[sync] warp failed: ${e.message?.slice(0, 200)}`); }
       }
-      await writeFile(path.join(work, `${k}.sync.txt`), `shift=${shift} score=${score.toFixed(3)} applied=${af}`).catch(() => {});
+      console.log(`[sync] ${c.video} score=${plan?.score.toFixed(2)} ${warped ? "warped" : "kept"} ${JSON.stringify(plan?.pieces || [])}`);
     }
     const args = c.mute
       ? ["-y", "-i", c.video, "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-vf", v, "-map", "0:v", "-map", "1:a", "-t", String(p.duration || 5)]
       : c.audio
-      ? ["-y", "-i", c.video, "-i", c.audio, "-vf", v, "-map", "0:v", "-map", "1:a", "-af", af, "-ac", "2", "-t", String(p.duration || 30)]
+      ? ["-y", "-i", c.video, "-i", aud!, "-vf", v, "-map", "0:v", "-map", "1:a", "-af", "aresample=44100,apad", "-ac", "2", "-t", String(p.duration || 30)]
       : p.audio
       ? ["-y", "-i", c.video, "-vf", v, "-af", "aresample=44100", "-ac", "2"]
       : ["-y", "-i", c.video, "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-vf", v, "-map", "0:v", "-map", "1:a", "-shortest"];
