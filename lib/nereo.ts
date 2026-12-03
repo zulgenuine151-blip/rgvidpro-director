@@ -94,3 +94,40 @@ export async function downloadAudio(key: string, url: string): Promise<Buffer> {
   if (!res.ok) throw new Error(`Audio download failed (${res.status})`);
   return Buffer.from(await res.arrayBuffer());
 }
+
+// ===== Video lip sync (BytePlus) — gerak bibir video sedia ada diselaraskan dengan audio =====
+// Docs: https://api.nereo.io/docs/models/byteplus/video-lip-sync/lip-sync
+export interface LipReq { video_url: string; audio_url: string; separate_vocal?: boolean; mode?: "lite" | "basic" }
+const lipBody = (r: LipReq) => ({ video_url: r.video_url, audio_url: r.audio_url, separate_vocal: r.separate_vocal ?? true, ...(r.mode ? { mode: r.mode } : {}) });
+export async function submitLipsync(key: string, r: LipReq): Promise<{ statusUrl: string }> {
+  const d = await call("/byteplus/video-lip-sync/lip-sync", key, lipBody(r));
+  let statusUrl = String(d?.status_url ?? "");
+  if (statusUrl && statusUrl.startsWith("/")) statusUrl = NEREO_ORIGIN + statusUrl;
+  if (!statusUrl && d?.request_id) statusUrl = `${BASE}/requests/${encodeURIComponent(String(d.request_id))}/status`;
+  if (!statusUrl) throw new Error("Nereo did not return a status_url");
+  return { statusUrl };
+}
+export async function estimateLipsync(key: string, r: LipReq): Promise<number | null> {
+  const d = await call("/estimate/byteplus/video-lip-sync/lip-sync", key, lipBody(r));
+  const v = Number(d?.price_usd ?? d?.estimated_price ?? d?.price ?? d?.cost ?? d?.amount ?? d?.estimate?.price);
+  return Number.isFinite(v) ? v : null;
+}
+export async function videoStatus(key: string, statusUrl: string): Promise<AudioState> {
+  const u = new URL(statusUrl);
+  if (u.origin !== NEREO_ORIGIN) throw new Error("Invalid Nereo status_url");
+  const res = await fetch(u, { cache: "no-store", signal: AbortSignal.timeout(30000), headers: { Authorization: `Bearer ${key}`, Accept: "application/json" } });
+  const d: any = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (res.status === 401 || res.status === 403) throw new Error(nereoError(res.status, d));
+    return { state: "failed", error: nereoError(res.status, d) };
+  }
+  const s = String(d?.status || "").toLowerCase();
+  if (s === "queued" || s === "in_progress" || s === "processing" || s === "pending" || !s) return { state: "running" };
+  if (s === "completed" || s === "succeeded" || s === "success") {
+    const outs: any[] = Array.isArray(d?.outputs) ? d.outputs : [];
+    const first = outs.find((o) => /video|mp4/i.test(String(o?.mime_type || o?.url || o))) || outs[0];
+    const url = typeof first === "string" ? first : first?.url;
+    return url ? { state: "completed", url: String(url) } : { state: "failed", error: "Nereo finished but returned no video" };
+  }
+  return { state: "failed", error: nereoError(200, d) };
+}

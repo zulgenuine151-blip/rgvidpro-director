@@ -6,12 +6,12 @@ import { existsSync } from "fs";
 import path from "path";
 import { MEDIA_DIR } from "./media";
 import { generate, jobStatus, downloadResult, videoModels, type VideoModel } from "./swdbot";
-import { publishAudio, lipsyncPrompt } from "./publicAudio";
+import { publishAudio, publishVideo, lipsyncPrompt } from "./publicAudio";
 import { updateJob } from "./db";
 import { probe } from "./editing";
 import { SCENE_SEC, LONG_SCENE_SEC } from "./filmPlan";
 import type { Direction } from "./direction";
-import { nereoKey, submitAudio, audioStatus, downloadAudio, NO_NEREO } from "./nereo";
+import { nereoKey, submitAudio, audioStatus, downloadAudio, NO_NEREO, submitLipsync, videoStatus, estimateLipsync } from "./nereo";
 
 const run = promisify(execFile);
 const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), "storage");
@@ -19,10 +19,11 @@ const CONCURRENT = 3;
 const MAX_TRIES = 3;
 
 export interface SceneAudio { status: "pending" | "submitted" | "done" | "failed"; prompt: string; statusUrl?: string; tries: number; error?: string; url?: string; fit?: boolean }
-export interface Scene { i: number; text: string; line?: string; dir?: Direction; aud?: SceneAudio; prompt: string; status: "pending" | "submitted" | "done" | "failed"; job?: string; tries: number; error?: string; noLip?: boolean; retry?: number }
+export interface Scene { i: number; text: string; line?: string; dir?: Direction; aud?: SceneAudio; prompt: string; status: "pending" | "submitted" | "done" | "failed"; job?: string; tries: number; error?: string; noLip?: boolean; retry?: number;
+  lip?: { status: "pending" | "submitted" | "done" | "failed"; statusUrl?: string; tries: number; error?: string } }
 export interface Film {
   id: number; model: string; aspect: string; resolution?: string; duration: number;
-  imageUrls: string[]; scenes: Scene[]; stage: "scenes" | "stitching" | "done" | "failed"; created: string;
+  imageUrls: string[]; scenes: Scene[]; stage: "scenes" | "lipsync" | "stitching" | "done" | "failed"; created: string;
   title?: string; story?: string; character?: string; style?: string; lang?: string; audio?: boolean;
   sound?: "video" | "nereo"; voices?: { name: string; url: string }[]; voiceNotes?: string; // bunyi oleh Seed Audio 1.5 (Nereo)
   // Lip-sync: audio Seed Audio dijana DAHULU, kemudian dihantar sebagai rujukan audio (@Audio1) kepada model video
@@ -92,6 +93,18 @@ export async function filmTick(id: number) {
   try {
     const f = await loadFilm(id);
     if (!f || f.stage === "done" || f.stage === "failed") return;
+    // Lip-sync semula (Nereo video lip sync) bagi klip yang sudah siap
+    if (f.stage === "lipsync") {
+      const note = await lipTick(f);
+      const waiting = f.scenes.some((s) => s.lip && (s.lip.status === "pending" || s.lip.status === "submitted"));
+      if (!waiting) f.stage = "stitching";
+      await saveFilm(f);
+      if (waiting) {
+        const L = f.scenes.filter((s) => s.lip), ok = L.filter((s) => s.lip!.status === "done").length;
+        await updateJob(id, { status: "processing", progress: 50 + Math.round((ok / Math.max(1, L.length)) * 40), error: `Lip-syncing scenes to the dialogue: ${ok}/${L.length} done${note}` });
+        return;
+      }
+    }
     if (f.stage === "scenes") {
       // 1) semak babak yang sedang dijana
       for (const s of f.scenes.filter((x) => x.status === "submitted")) {
@@ -165,7 +178,8 @@ export async function filmTick(id: number) {
     f.stage = "done"; await saveFilm(f);
     const bad = f.scenes.filter((s) => s.status === "failed").map((s) => s.i + 1);
     const noAud = f.sound === "nereo" ? f.scenes.filter((s) => s.status === "done" && s.aud?.status === "failed").map((s) => s.i + 1) : [];
-    const notes = [bad.length ? `Scene ${bad.join(", ")} failed and was skipped.` : "", noAud.length ? `Seed Audio sound failed for scene ${noAud.join(", ")} (${f.scenes.find((s) => s.aud?.error)?.aud?.error || "error"}).` : ""].filter(Boolean).join(" ");
+    const lipBad = f.scenes.filter((s) => s.lip?.status === "failed").map((s) => s.i + 1);
+    const notes = [bad.length ? `Scene ${bad.join(", ")} failed and was skipped.` : "", lipBad.length ? `Lip-sync failed for scene ${lipBad.join(", ")} (${f.scenes.find((s) => s.lip?.error)?.lip?.error || "error"}); the original clip was kept.` : "", noAud.length ? `Seed Audio sound failed for scene ${noAud.join(", ")} (${f.scenes.find((s) => s.aud?.error)?.aud?.error || "error"}).` : ""].filter(Boolean).join(" ");
     await updateJob(id, { status: "completed", progress: 100, result_url: `/api/media/${id}`, error: notes || null });
   } catch (e: any) {
     await updateJob(id, { error: `Temporary error: ${e.message}`.slice(0, 500) });
@@ -194,6 +208,79 @@ export async function retryFailed(id: number): Promise<number> {
     await updateJob(id, { status: "processing", progress: 50, error: `Retrying ${n} failed scene(s)…` });
     return n;
   } finally { busy.delete(id); }
+}
+
+// ===== Lip-sync semula: klip siap + audio Seed Audio yang sama → Nereo video lip sync =====
+const LIP_CONCURRENT = 3;
+const lipClips = (f: Film) => f.scenes.filter((s) => s.status === "done" && existsSync(path.join(clipDir(f.id), `${s.i}.mp4`)) && existsSync(path.join(clipDir(f.id), `${s.i}.mp3`)));
+
+async function lipInputs(f: Film, s: Scene) {
+  const dir = clipDir(f.id);
+  const orig = path.join(dir, `${s.i}.orig.mp4`);
+  if (!existsSync(orig)) await run("cp", [path.join(dir, `${s.i}.mp4`), orig]);
+  const dur = (await probe(orig)).duration || f.duration;
+  const origin = f.origin || "https://director.rgvidpro.com";
+  return { video_url: await publishVideo(orig, origin), audio_url: await publishAudio(path.join(dir, `${s.i}.mp3`), origin, dur + 0.25) };
+}
+
+export async function lipsyncEstimate(id: number): Promise<{ scenes: number; usd: number | null }> {
+  const f = await loadFilm(id);
+  const key = nereoKey();
+  if (!f || !key) throw new Error(key ? "Film not found" : NO_NEREO);
+  const list = lipClips(f);
+  if (!list.length) throw new Error("No finished scenes with Seed Audio to lip-sync");
+  const one = await estimateLipsync(key, await lipInputs(f, list[0])).catch(() => null);
+  return { scenes: list.length, usd: one == null ? null : Math.round(one * list.length * 100) / 100 };
+}
+
+export async function startLipsync(id: number): Promise<number> {
+  for (let k = 0; busy.has(id) && k < 50; k++) await new Promise((r) => setTimeout(r, 200));
+  busy.add(id);
+  try {
+    const f = await loadFilm(id);
+    if (!f || (f.stage !== "done" && f.stage !== "failed")) return 0;
+    const list = lipClips(f);
+    for (const s of list) s.lip = { status: "pending", tries: 0 };
+    if (!list.length) return 0;
+    f.stage = "lipsync";
+    await saveFilm(f);
+    last.set(id, 0);
+    await updateJob(id, { status: "processing", progress: 50, error: `Lip-syncing ${list.length} scene(s) to the dialogue…` });
+    return list.length;
+  } finally { busy.delete(id); }
+}
+
+async function lipTick(f: Film): Promise<string> {
+  const key = nereoKey();
+  const L = f.scenes.filter((s) => s.lip);
+  if (!key) { for (const s of L) if (s.lip!.status !== "done") { s.lip!.status = "failed"; s.lip!.error = NO_NEREO; } return ""; }
+  for (const s of L.filter((x) => x.lip!.status === "submitted")) {
+    const l = s.lip!;
+    try {
+      const st = await videoStatus(key, l.statusUrl!);
+      if (st.state === "completed") {
+        const out = path.join(clipDir(f.id), `${s.i}.mp4`);
+        await writeFile(out + ".lip.mp4", await downloadAudio(key, st.url!));
+        await rename(out + ".lip.mp4", out);
+        l.status = "done"; l.error = undefined;
+      } else if (st.state === "failed") { l.error = st.error; l.status = l.tries >= MAX_TRIES ? "failed" : "pending"; }
+    } catch (e: any) { l.error = e.message; if (/rejected/i.test(e.message)) l.status = "failed"; }
+  }
+  let active = L.filter((x) => x.lip!.status === "submitted").length;
+  for (const s of L.filter((x) => x.lip!.status === "pending")) {
+    if (active >= LIP_CONCURRENT) break;
+    const l = s.lip!;
+    try {
+      l.tries++;
+      const { statusUrl } = await submitLipsync(key, await lipInputs(f, s));
+      l.statusUrl = statusUrl; l.status = "submitted"; l.error = undefined; active++;
+    } catch (e: any) {
+      l.error = e.message;
+      if (/Insufficient|rejected/i.test(e.message) || l.tries >= MAX_TRIES) l.status = "failed";
+    }
+  }
+  const bad = L.filter((s) => s.lip!.status === "failed").length;
+  return bad ? ` · ${bad} failed` : "";
 }
 
 const AUD_CONCURRENT = 3;

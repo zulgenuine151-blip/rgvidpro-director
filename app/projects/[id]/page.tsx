@@ -9,6 +9,18 @@ export default function JobPage({ params }: { params: { id: string } }) {
   const [job, setJob] = useState<any>(null);
   const [round, setRound] = useState(0);
   const [retrying, setRetrying] = useState(false);
+  const [lipEst, setLipEst] = useState<{ scenes?: number; usd?: number | null; error?: string } | null>(null);
+  async function lipCheck() {
+    setRetrying(true);
+    try { setLipEst(await (await fetch(`/api/film/${params.id}/lipsync`)).json()); } finally { setRetrying(false); }
+  }
+  async function lipStart() {
+    setRetrying(true);
+    try {
+      const d = await (await fetch(`/api/film/${params.id}/lipsync`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ confirm: true }) })).json();
+      if (d.started) { setLipEst(null); setRound((x) => x + 1); } else setLipEst({ error: d.error });
+    } finally { setRetrying(false); }
+  }
   async function retry() {
     setRetrying(true);
     try { const r = await fetch(`/api/film/${params.id}/retry`, { method: "POST" }); const d = await r.json(); if (d.retried) setRound((x) => x + 1); }
@@ -50,6 +62,17 @@ export default function JobPage({ params }: { params: { id: string } }) {
             <p className="font-display text-lg font-bold">✨ Video ready!</p>
             <a className="block rounded-xl bg-gradient-to-r from-brand to-brand-2 px-4 py-3 text-center font-bold text-white" href={job.result_url} target="_blank" rel="noreferrer" download>⬇️ Download</a>
             <Link className="btn-ghost w-full" href={`/edit?job=${job.id}`}>✂️ Fix one part</Link>
+            {job.template === "long-film" && (lipEst?.scenes ? (
+              <div className="space-y-2 rounded-xl border border-white/10 p-3 text-xs text-zinc-300">
+                <p>Re-sync the lips of {lipEst.scenes} scene(s) to the Seed Audio dialogue with Nereo video lip sync. Estimated cost: <b>{lipEst.usd != null ? `≈USD ${lipEst.usd}` : "shown in your Nereo account"}</b> from your Nereo balance (refunded if it fails).</p>
+                <button onClick={lipStart} disabled={retrying} className="w-full rounded-lg bg-brand px-3 py-2 font-semibold text-white">{retrying ? "Starting…" : "Confirm lip-sync"}</button>
+              </div>
+            ) : (
+              <>
+                <button onClick={lipCheck} disabled={retrying} className="btn-ghost w-full">{retrying ? "Checking…" : "👄 Lip-sync to dialogue"}</button>
+                {lipEst?.error && <p className="text-xs text-red-300">{lipEst.error}</p>}
+              </>
+            ))}
             {job.template === "long-film" && /failed/i.test(job.error || "") && (
               <button onClick={retry} disabled={retrying} className="btn-ghost w-full">{retrying ? "Starting…" : "🔁 Retry failed scenes"}</button>
             )}

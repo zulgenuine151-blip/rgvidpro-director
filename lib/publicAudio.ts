@@ -1,6 +1,6 @@
 // Simpan audio Seed Audio sebagai URL awam rawak (laluan /api/voice/<token>) supaya model video boleh membacanya
 // sebagai rujukan audio untuk lip-sync.
-import { mkdir } from "fs/promises";
+import { mkdir, copyFile } from "fs/promises";
 import { execFile } from "child_process";
 import { promisify } from "util";
 import { randomBytes } from "crypto";
@@ -36,4 +36,13 @@ export function lipsyncPrompt(prompt: string, hasSpeech: boolean) {
     ? "LIP-SYNC: @Audio1 is the exact, final soundtrack of this shot (dialogue, sound effects and music, starting at 0:00). Every on-screen character who speaks must move their lips precisely in sync with their own lines in @Audio1 — mouth shapes, pauses and emotion matching the voice timing frame by frame. Characters who are not speaking keep their mouths closed. A narrator line is off-screen: nobody lip-syncs it. Time the actions and cuts to the sounds in @Audio1."
     : "AUDIO SYNC: @Audio1 is the exact, final soundtrack of this shot (sound effects, ambience and music, starting at 0:00). Time every action, impact and cut to the sounds in @Audio1. Nobody on screen speaks or moves their lips.";
   return `${head}\n${prompt}`;
+}
+
+// Klip video sebagai URL awam rawak (untuk Nereo video lip sync)
+export async function publishVideo(file: string, origin: string): Promise<string> {
+  const dir = path.join(MEDIA_DIR, "voices");
+  await mkdir(dir, { recursive: true });
+  const token = randomBytes(16).toString("hex");
+  await copyFile(file, path.join(dir, `${token}.mp4`));
+  return `${origin.replace(/\/$/, "")}/api/voice/${token}`;
 }
