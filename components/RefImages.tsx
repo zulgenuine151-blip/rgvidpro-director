@@ -44,13 +44,13 @@ export default function RefImages({ value, onChange, max = MAX_REFS, hint, compa
         ))}
         {value.length < max && (
           <label className={cn("grid cursor-pointer place-items-center rounded-xl border border-dashed border-white/20 bg-white/[.03] text-center text-xs text-zinc-400 transition hover:border-brand/60 hover:text-white", size)}>
-            {busy ? "…" : <span><span className="block text-xl leading-none">+</span>Gambar</span>}
+            {busy ? "…" : <span><span className="block text-xl leading-none">+</span>Image</span>}
             <input type="file" accept="image/*" multiple className="hidden" disabled={busy}
               onChange={async (e) => { setBusy(true); onChange(await addFiles(e.target.files, value, max)); setBusy(false); e.target.value = ""; }} />
           </label>
         )}
       </div>
-      <p className="mt-2 text-xs text-zinc-500">{value.length}/{max} gambar rujukan{hint ? ` · ${hint}` : ""}</p>
+      <p className="mt-2 text-xs text-zinc-500">{value.length}/{max} reference images{hint ? ` · ${hint}` : ""}</p>
     </div>
   );
 }

@@ -3,12 +3,12 @@
 
 export interface Direction { shots: string; light: string; acting: string; sfx: string; music: string; vfx: string }
 export const DIR_FIELDS: { key: keyof Direction; label: string; hint: string }[] = [
-  { key: "shots", label: "🎥 Shot & sudut kamera", hint: "Cth: wide establishing, drone turun → medium shot dolly-in → close-up" },
-  { key: "light", label: "💡 Pencahayaan & warna", hint: "Cth: golden hour, cahaya hangat dari tingkap, bayang lembut" },
-  { key: "acting", label: "🎭 Lakonan & blocking", hint: "Cth: Amir berjalan perlahan ke tingkap, mata berkaca" },
-  { key: "sfx", label: "🔊 SFX & bunyi ambien", hint: "Cth: hujan di bumbung, enjin motor jauh, jam berdetik" },
-  { key: "music", label: "🎵 Muzik", hint: "Cth: piano perlahan masuk, makin kuat di hujung" },
-  { key: "vfx", label: "✨ VFX", hint: "Cth: kabus nipis, debu berterbangan, slow-motion — atau 'tiada'" },
+  { key: "shots", label: "🎥 Shots & camera angles", hint: "E.g. wide establishing, drone descending → medium dolly-in → close-up" },
+  { key: "light", label: "💡 Lighting & colour", hint: "E.g. golden hour, warm light from the window, soft shadows" },
+  { key: "acting", label: "🎭 Acting & blocking", hint: "E.g. Amir walks slowly to the window, eyes welling up" },
+  { key: "sfx", label: "🔊 SFX & ambience", hint: "E.g. rain on the roof, distant motorbike engine, ticking clock" },
+  { key: "music", label: "🎵 Music", hint: "E.g. soft piano fades in, swelling at the end" },
+  { key: "vfx", label: "✨ VFX", hint: "E.g. thin mist, floating dust, slow-motion — or 'none'" },
 ];
 export const emptyDir = (): Direction => ({ shots: "", light: "", acting: "", sfx: "", music: "", vfx: "" });
 
@@ -33,36 +33,36 @@ const SHOTS: Record<Role, string[]> = {
 };
 const GENRE_LIGHT: Record<string, string> = {
   Drama: "soft motivated natural light, warm skin tones, gentle contrast",
-  Romantik: "warm golden backlight, soft bloom, creamy shallow depth of field",
-  Komedi: "bright even high-key lighting, saturated cheerful colours",
+  Romance: "warm golden backlight, soft bloom, creamy shallow depth of field",
+  Comedy: "bright even high-key lighting, saturated cheerful colours",
   Thriller: "low-key lighting, hard shadows, cool teal tones",
-  Aksi: "high-contrast lighting, strong rim light, punchy colours",
-  Seram: "very low-key light, flickering practical lamps, cold blue-green tint, deep shadows",
-  Inspirasi: "bright hopeful sunlight, gentle lens flare, warm tones",
-  Keluarga: "warm cosy practical light, soft and natural",
+  Action: "high-contrast lighting, strong rim light, punchy colours",
+  Horror: "very low-key light, flickering practical lamps, cold blue-green tint, deep shadows",
+  Inspirational: "bright hopeful sunlight, gentle lens flare, warm tones",
+  Family: "warm cosy practical light, soft and natural",
 };
 const GENRE_MUSIC: Record<string, string> = {
-  Drama: "soft piano with strings", Romantik: "gentle acoustic guitar and piano", Komedi: "light bouncy pizzicato",
-  Thriller: "pulsing low synth, rising tension", Aksi: "driving percussion and epic orchestra", Seram: "dissonant drones, no clear melody",
-  Inspirasi: "uplifting orchestral build", Keluarga: "warm acoustic melody",
+  Drama: "soft piano with strings", Romance: "gentle acoustic guitar and piano", Comedy: "light bouncy pizzicato",
+  Thriller: "pulsing low synth, rising tension", Action: "driving percussion and epic orchestra", Horror: "dissonant drones, no clear melody",
+  Inspirational: "uplifting orchestral build", Family: "warm acoustic melody",
 };
 const MUSIC_CHOICE: Record<string, string> = {
-  "Tiada muzik": "no music, natural sound only",
-  "Piano & strings sedih": "melancholic piano and strings",
-  "Orkestra sinematik": "cinematic orchestral score",
-  "Tradisional Melayu": "traditional Malay instruments (gambus, rebana, seruling)",
-  "Moden / elektronik": "modern electronic beat",
+  "No music": "no music, natural sound only",
+  "Sad piano & strings": "melancholic piano and strings",
+  "Cinematic orchestra": "cinematic orchestral score",
+  "Traditional Malay": "traditional Malay instruments (gambus, rebana, seruling)",
+  "Modern / electronic": "modern electronic beat",
 };
 const GENRE_VFX: Record<string, string> = {
-  Seram: "subtle drifting mist, flickering lights, a faint shadow at the edge of frame",
-  Aksi: "dust and debris, sparks, brief slow-motion on the key impact",
+  Horror: "subtle drifting mist, flickering lights, a faint shadow at the edge of frame",
+  Action: "dust and debris, sparks, brief slow-motion on the key impact",
   Thriller: "subtle lens distortion at moments of tension",
-  Inspirasi: "light rays through the air, gentle lens flare",
+  Inspirational: "light rays through the air, gentle lens flare",
 };
 const GENRE_SFX: Record<string, string> = {
-  Seram: "creaking wood, distant whispers, low rumbling drone",
-  Aksi: "whooshes, impacts, heavy footsteps",
-  Komedi: "playful light stingers on the funny beats",
+  Horror: "creaking wood, distant whispers, low rumbling drone",
+  Action: "whooshes, impacts, heavy footsteps",
+  Comedy: "playful light stingers on the funny beats",
   Thriller: "ticking clock, tense breathing",
 };
 const ACTING: Record<Role, string> = {
@@ -102,18 +102,18 @@ export function autoDirect(o: { text: string; i: number; n: number; sec: number;
   const role = roleOf(o.i, o.n);
   const count = o.sec >= 20 ? 3 : 2;
   let list = SHOTS[role].slice(0, count);
-  if (genre === "Seram" && role !== "opening") list = [...list.slice(0, count - 1), "slow creeping POV shot"];
-  if (genre === "Komedi" && role !== "climax") list = [list[0], "static wide framing to let the comic timing play", ...list.slice(1)].slice(0, count);
+  if (genre === "Horror" && role !== "opening") list = [...list.slice(0, count - 1), "slow creeping POV shot"];
+  if (genre === "Comedy" && role !== "climax") list = [list[0], "static wide framing to let the comic timing play", ...list.slice(1)].slice(0, count);
   const per = Math.round(o.sec / count);
   const shots = list.map((s, k) => `Shot ${k + 1} (${k * per}-${k === count - 1 ? o.sec : (k + 1) * per}s): ${s}`).join(" → ");
 
   const hits = KEYS.filter((k) => k.re.test(o.text));
   const time = (a.time || "").trim();
-  const timeLight = time === "Siang" ? "daylight" : time === "Senja" ? "golden-hour sunset" : time === "Malam" ? "night with moonlight and practical lamps"
-    : time.startsWith("Campur") ? (role === "climax" || role === "ending" ? "night with practical lamps" : "daylight") : "";
+  const timeLight = time === "Day" ? "daylight" : time === "Dusk" ? "golden-hour sunset" : time === "Night" ? "night with moonlight and practical lamps"
+    : time.startsWith("Mixed") ? (role === "climax" || role === "ending" ? "night with practical lamps" : "daylight") : "";
   const ending = (a.ending || "").trim();
   const roleLight = role === "climax" ? "contrast pushed higher" : role === "ending"
-    ? (ending === "Sedih" ? "fading, desaturated light" : ending === "Gembira" ? "light brightening and warming" : "soft lingering light") : "";
+    ? (ending === "Sad" ? "fading, desaturated light" : ending === "Happy" ? "light brightening and warming" : "soft lingering light") : "";
   const light = join(hits.find((h) => h.light)?.light, timeLight, GENRE_LIGHT[genre] || GENRE_LIGHT.Drama, roleLight);
 
   const roleSfx = role === "climax" ? "heartbeat rising under the action" : role === "twist" ? "sudden silence, then a low boom on the reveal" : role === "opening" ? "establishing ambience of the place" : "";
@@ -121,10 +121,10 @@ export function autoDirect(o: { text: string; i: number; n: number; sec: number;
 
   const pick = (a.music || "").trim();
   const base = MUSIC_CHOICE[pick] || GENRE_MUSIC[genre] || GENRE_MUSIC.Drama;
-  const music = pick === "Tiada muzik" ? base : join(base, role === "opening" ? "fading in gently" : role === "climax" ? "swelling to its peak" : role === "ending" ? "resolving and fading out" : "kept low under the scene");
+  const music = pick === "No music" ? base : join(base, role === "opening" ? "fading in gently" : role === "climax" ? "swelling to its peak" : role === "ending" ? "resolving and fading out" : "kept low under the scene");
 
   const vfx = join(...hits.filter((h) => h.vfx).slice(0, 2).map((h) => h.vfx), GENRE_VFX[genre]) || "none — practical, realistic look";
-  const acting = join(ACTING[role], genre === "Komedi" ? "expressive faces and comic timing" : "");
+  const acting = join(ACTING[role], genre === "Comedy" ? "expressive faces and comic timing" : "");
   return { shots, light, acting, sfx, music, vfx };
 }
 
@@ -166,7 +166,7 @@ export function cleanDir(x: unknown): Direction {
 
 // Prompt Seed Audio 1.5 (Nereo) untuk satu babak: dialog bertempoh, SFX, ambien & muzik dalam satu campuran
 export function audioPrompt(o: { sec: number; text: string; line?: string; dir?: Partial<Direction>; lang?: string; voices?: { name: string }[]; voiceNotes?: string; i: number; n: number }) {
-  const lang = o.lang || "Malay (Bahasa Melayu)";
+  const lang = o.lang || "the same language the lines are written in";
   const voices = (o.voices || []).filter((v) => v.name.trim());
   const parts = (o.line || "").split(/\s*;\s*/).map((x) => x.trim()).filter(Boolean);
   const start = 1, end = Math.max(start + 1, o.sec - 1.5);

@@ -20,7 +20,7 @@ export const FAMILIES: { key: string; label: string; prefix: string[] }[] = [
   { key: "wan", label: "Wan", prefix: ["wan-"] },
   { key: "gemini", label: "Gemini Omni / Veo (Google)", prefix: ["gemini-omni-", "veo-"] },
   { key: "grok", label: "Grok Imagine", prefix: ["grok-"] },
-  { key: "lain", label: "Lain-lain / tak pasti", prefix: [] },
+  { key: "lain", label: "Other / not sure", prefix: [] },
 ];
 
 export function familyOf(modelId: string): string {
@@ -83,7 +83,7 @@ export async function probe(file: string): Promise<Probe> {
   const { stdout } = await run("ffprobe", ["-v", "error", "-show_entries", "format=duration:stream=codec_type,width,height,r_frame_rate", "-of", "json", file]);
   const j = JSON.parse(stdout);
   const v = (j.streams || []).find((s: any) => s.codec_type === "video");
-  if (!v) throw new Error("Fail ini bukan video yang sah");
+  if (!v) throw new Error("This file is not a valid video");
   const [n, d] = String(v.r_frame_rate || "30/1").split("/").map(Number);
   const fps = d ? n / d : 30;
   return {
@@ -122,7 +122,7 @@ export async function finishEdit(jobId: number, inputs: Record<string, string>) 
   const clip = path.join(MEDIA_DIR, `${jobId}-clip.mp4`);
   if (!existsSync(clip)) await rename(final, clip);
   const src = sourcePath(inputs.source || "");
-  if (!src || !existsSync(src)) throw new Error("Video asal sudah tiada di pelayan");
+  if (!src || !existsSync(src)) throw new Error("The original video is no longer on the server");
   const tmp = path.join(MEDIA_DIR, `${jobId}.splice.mp4`);
   try {
     await splice(src, clip, Number(inputs.start), Number(inputs.end), tmp);

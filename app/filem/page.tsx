@@ -6,9 +6,9 @@ export default function FilemPage({ searchParams }: { searchParams: { cerita?: s
   return (
     <>
       <section className="pb-8 pt-12 text-center">
-        <h1 className="font-display text-3xl font-extrabold sm:text-4xl">🎞️ Filem <GradientText>Panjang</GradientText></h1>
+        <h1 className="font-display text-3xl font-extrabold sm:text-4xl">🎞️ Long <GradientText>Film</GradientText></h1>
         <p className="mx-auto mt-3 max-w-xl text-muted">
-          Filem 1 hingga 5 minit. Cerita dipecahkan kepada babak 15 atau 30 saat yang bersambung, watak dikunci supaya rupa sama, kemudian semua babak dicantum automatik.
+          Films from 1 to 5 minutes. Your story is split into connected 15- or 30-second scenes, characters are locked so they look the same, then all scenes are stitched together automatically.
         </p>
       </section>
       <FilmForm initialStory={(searchParams.cerita || "").slice(0, 60000)} initialMinutes={minutes} />

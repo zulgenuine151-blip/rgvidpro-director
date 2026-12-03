@@ -19,7 +19,7 @@ const lastCheck: Map<number, number> = g.__rgLast || (g.__rgLast = new Map());
 export async function GET(_: Request, { params }: { params: { id: string } }) {
   const id = Number(params.id);
   let job = await getJob(id);
-  if (!job || !owns(job, currentOwner())) return NextResponse.json({ error: "Tidak dijumpai" }, { status: 404 });
+  if (!job || !owns(job, currentOwner())) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const pending = job.status === "queued" || job.status === "processing";
   // Filem panjang: enjin babak sendiri
@@ -46,11 +46,11 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
         // Slot Editing: cantum klip baru ke dalam video asal
         // Bunyi automatik: tahan status "processing" sehingga Seed Audio siap digabung
         if (patch.result_url && job.template !== "edit-slot" && soundActive(await loadSound(id))) {
-          patch.status = "processing"; patch.progress = 95; patch.error = "Video siap · menjana bunyi Seed Audio 1.5…";
+          patch.status = "processing"; patch.progress = 95; patch.error = "Video ready · generating Seed Audio 1.5 sound…";
         }
         if (patch.result_url && job.template === "edit-slot") {
           try { await finishEdit(id, job.inputs); }
-          catch (e: any) { patch.error = `Klip baru siap tetapi gagal dicantum: ${e.message}`.slice(0, 500); }
+          catch (e: any) { patch.error = `New clip is ready but failed to splice: ${e.message}`.slice(0, 500); }
         }
       }
       if (s.error) patch.error = String(s.error).slice(0, 500);

@@ -4,13 +4,13 @@ import { DIR_FIELDS, type Direction } from "@/lib/direction";
 
 type Script = { title: string; story: string; character: string; style: string; lang: string; sceneSec: number; model: string; scenes: { i: number; text: string; line: string; dir?: Direction | null; status: string }[] };
 const tc = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-const ST: Record<string, string> = { done: "✓ siap", failed: "✕ gagal", submitted: "⏳ dijana", pending: "• menunggu" };
+const ST: Record<string, string> = { done: "✓ done", failed: "✕ failed", submitted: "⏳ generating", pending: "• waiting" };
 
 export function scriptText(s: Script) {
   const sec = s.sceneSec || 15;
   return [
     `SKRIP FILEM: ${s.title || "Tanpa tajuk"}`,
-    `Gaya: ${s.style} · Model: ${s.model} · ${s.scenes.length} babak × ${sec} saat${s.lang ? ` · Bahasa dialog: ${s.lang}` : ""}`,
+    `Style: ${s.style} · Model: ${s.model} · ${s.scenes.length} scenes × ${sec}s${s.lang ? ` · Dialogue language: ${s.lang}` : ""}`,
     "",
     s.story ? `SINOPSIS\n${s.story}\n` : "",
     s.character ? `WATAK\n${s.character}\n` : "",
@@ -32,20 +32,20 @@ export default function FilmScript({ id }: { id: number }) {
   function download() {
     const blob = new Blob([scriptText(s!)], { type: "text/plain;charset=utf-8" });
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob); a.download = `skrip-${(s!.title || "filem").replace(/[^\w-]+/g, "-").toLowerCase()}-${id}.txt`; a.click();
+    a.href = URL.createObjectURL(blob); a.download = `script-${(s!.title || "film").replace(/[^\w-]+/g, "-").toLowerCase()}-${id}.txt`; a.click();
   }
   return (
     <section className="mt-6 rounded-3xl border border-line bg-panel/60 p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-display text-lg font-bold">📜 Skrip{s.title ? `: ${s.title}` : ""}</h3>
-        <button onClick={download} className="btn-ghost text-sm">⬇️ Muat turun skrip (.txt)</button>
+        <button onClick={download} className="btn-ghost text-sm">⬇️ Download script (.txt)</button>
       </div>
-      {s.character && <p className="mt-2 text-sm text-zinc-400"><b className="text-zinc-200">Watak:</b> {s.character}</p>}
+      {s.character && <p className="mt-2 text-sm text-zinc-400"><b className="text-zinc-200">Characters:</b> {s.character}</p>}
       <ol className="mt-4 space-y-3">
         {s.scenes.map((x) => (
           <li key={x.i} className="rounded-2xl border border-white/5 bg-white/[.02] p-3 text-sm">
             <div className="flex justify-between text-xs text-zinc-500">
-              <span className="font-bold text-zinc-300">Babak {x.i + 1} · {tc(x.i * sec)}–{tc((x.i + 1) * sec)}</span>
+              <span className="font-bold text-zinc-300">Scene {x.i + 1} · {tc(x.i * sec)}–{tc((x.i + 1) * sec)}</span>
               <span>{ST[x.status] || x.status}</span>
             </div>
             <p className="mt-1 text-zinc-300">{x.text}</p>

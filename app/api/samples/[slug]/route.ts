@@ -7,10 +7,10 @@ export const runtime = "nodejs";
 
 // Hidang video contoh template (sokong Range)
 export async function GET(req: Request, { params }: { params: { slug: string } }) {
-  if (!/^[a-z0-9-]+$/.test(params.slug)) return new Response("Tidak dijumpai", { status: 404 });
+  if (!/^[a-z0-9-]+$/.test(params.slug)) return new Response("Not found", { status: 404 });
   const file = path.join(MEDIA_DIR, "samples", `${params.slug}.mp4`);
   let size: number;
-  try { size = statSync(file).size; } catch { return new Response("Tidak dijumpai", { status: 404 }); }
+  try { size = statSync(file).size; } catch { return new Response("Not found", { status: 404 }); }
   const base = { "Content-Type": "video/mp4", "Accept-Ranges": "bytes", "Cache-Control": "public, max-age=3600" };
   const range = req.headers.get("range");
   if (range) {

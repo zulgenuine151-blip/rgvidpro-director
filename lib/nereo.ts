@@ -8,7 +8,7 @@ export const NEREO_COOKIE = "nereo_key";
 export const NEREO_ORIGIN = "https://api.nereo.io";
 const BASE = `${NEREO_ORIGIN}/api/v1`;
 export const AUDIO_PER_SEC_USD = 0.003125; // Teks ke Audio, dibilkan ikut saat
-export const NO_NEREO = "Sila sambung kunci API Nereo anda dahulu (menu 🔑 Kunci API) untuk bunyi Seed Audio 1.5.";
+export const NO_NEREO = "Please connect your Nereo API key first (🔑 API Key menu) for Seed Audio 1.5 sound.";
 
 export function nereoKey(): string | null {
   try {
@@ -18,18 +18,18 @@ export function nereoKey(): string | null {
 }
 
 const ERR: Record<string, string> = {
-  INSUFFICIENT_BALANCE: "Baki Nereo tidak mencukupi — tambah baki di akaun Nereo anda",
-  NSFW: "Ditolak oleh moderasi Nereo (caj dipulangkan)",
-  GENERATION_FAILED: "Seed Audio gagal menjana (caj dipulangkan)",
-  MEDIA_UNREADABLE: "Fail rujukan suara tidak dapat dibaca",
+  INSUFFICIENT_BALANCE: "Insufficient Nereo balance — top up your Nereo account",
+  NSFW: "Rejected by Nereo moderation (charge refunded)",
+  GENERATION_FAILED: "Seed Audio failed to generate (charge refunded)",
+  MEDIA_UNREADABLE: "Voice reference file could not be read",
 };
 function nereoError(status: number, d: any) {
   const code = String(d?.error?.code || d?.code || d?.error || "");
-  if (status === 401 || status === 403) return "Kunci API Nereo ditolak — semak semula di menu 🔑 Kunci API";
+  if (status === 401 || status === 403) return "Nereo API key rejected — check it in the 🔑 API Key menu";
   const known = Object.keys(ERR).find((k) => code.includes(k) || JSON.stringify(d || {}).includes(k));
   if (known) return ERR[known];
   const msg = d?.error?.message || d?.message || (typeof d?.error === "string" ? d.error : "");
-  return `Ralat Nereo (${status}${msg ? ": " + String(msg).slice(0, 160) : ""})`;
+  return `Nereo error (${status}${msg ? ": " + String(msg).slice(0, 160) : ""})`;
 }
 
 async function call(path: string, key: string, body?: unknown) {
@@ -62,14 +62,14 @@ export async function submitAudio(key: string, r: AudioReq): Promise<{ requestId
   let statusUrl = String(d?.status_url ?? "");
   if (statusUrl && statusUrl.startsWith("/")) statusUrl = NEREO_ORIGIN + statusUrl;
   if (!statusUrl && requestId) statusUrl = `${BASE}/requests/${encodeURIComponent(requestId)}`;
-  if (!statusUrl) throw new Error("Nereo tidak pulangkan status_url");
+  if (!statusUrl) throw new Error("Nereo did not return a status_url");
   return { requestId, statusUrl };
 }
 
 export type AudioState = { state: "running" | "completed" | "failed"; url?: string; error?: string };
 export async function audioStatus(key: string, statusUrl: string): Promise<AudioState> {
   const u = new URL(statusUrl);
-  if (u.origin !== NEREO_ORIGIN) throw new Error("status_url Nereo tidak sah");
+  if (u.origin !== NEREO_ORIGIN) throw new Error("Invalid Nereo status_url");
   const res = await fetch(u, { cache: "no-store", signal: AbortSignal.timeout(30000), headers: { Authorization: `Bearer ${key}`, Accept: "application/json" } });
   const d: any = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -82,15 +82,15 @@ export async function audioStatus(key: string, statusUrl: string): Promise<Audio
     const outs: any[] = Array.isArray(d?.outputs) ? d.outputs : [];
     const first = outs.find((o) => /\.(mp3|wav|ogg|opus)(\?|$)/i.test(String(o?.url || o))) || outs[0];
     const url = typeof first === "string" ? first : first?.url;
-    return url ? { state: "completed", url: String(url) } : { state: "failed", error: "Nereo siap tetapi tiada fail audio" };
+    return url ? { state: "completed", url: String(url) } : { state: "failed", error: "Nereo finished but returned no audio file" };
   }
   return { state: "failed", error: nereoError(200, d) };
 }
 
 export async function downloadAudio(key: string, url: string): Promise<Buffer> {
   const u = new URL(url);
-  if (u.protocol !== "https:") throw new Error("URL audio tidak sah");
+  if (u.protocol !== "https:") throw new Error("Invalid audio URL");
   const res = await fetch(u, { signal: AbortSignal.timeout(120000), headers: u.origin === NEREO_ORIGIN ? { Authorization: `Bearer ${key}` } : {} });
-  if (!res.ok) throw new Error(`Muat turun audio gagal (${res.status})`);
+  if (!res.ok) throw new Error(`Audio download failed (${res.status})`);
   return Buffer.from(await res.arrayBuffer());
 }

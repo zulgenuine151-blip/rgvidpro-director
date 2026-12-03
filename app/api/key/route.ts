@@ -8,8 +8,8 @@ const BASE = (process.env.SWDBOT_API_BASE || "https://api.swdbot.io/api/v1").rep
 
 async function balance(k: string) {
   const r = await fetch(`${BASE}/credits`, { cache: "no-store", signal: AbortSignal.timeout(15000), headers: { Authorization: `Bearer ${k}`, Accept: "application/json" } });
-  if (r.status === 401 || r.status === 403) throw new Error("Kunci API ditolak oleh Swdbot. Semak dan salin semula.");
-  if (!r.ok) throw new Error(`Swdbot tidak dapat dihubungi (${r.status}). Cuba lagi.`);
+  if (r.status === 401 || r.status === 403) throw new Error("API key rejected by Swdbot. Check it and copy it again.");
+  if (!r.ok) throw new Error(`Can't reach Swdbot (${r.status}). Try again.`);
   const d = await r.json().catch(() => ({}));
   return Number(d?.credits ?? 0);
 }
@@ -26,7 +26,7 @@ export async function GET() {
 export async function POST(req: Request) {
   const { key } = await req.json().catch(() => ({}));
   const k = cleanKey(String(key || ""));
-  if (k.length < 12 || k.length > 200) return NextResponse.json({ error: "Kunci API tidak sah" }, { status: 400 });
+  if (k.length < 12 || k.length > 200) return NextResponse.json({ error: "Invalid API key" }, { status: 400 });
   try {
     const credits = await balance(k);
     const res = NextResponse.json({ ok: true, credits });

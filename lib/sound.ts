@@ -45,7 +45,7 @@ const LOOK: Record<string, string> = {
 };
 
 export function soundPrompt(o: { template: string; prompt: string; inputs: Record<string, string>; seconds: number; dialog?: string; lang?: string }) {
-  const lang = o.lang || "Malay (Bahasa Melayu)";
+  const lang = o.lang || "the same language the lines are written in";
   const genre = o.inputs.genre || o.inputs.vibe || o.inputs.mood || o.inputs.emotion || "";
   const parts = (o.dialog || "").split(/\s*;\s*|\n+/).map((x) => x.trim()).filter(Boolean);
   const start = 0.8, end = Math.max(start + 1, o.seconds - 0.8), step = parts.length ? (end - start) / parts.length : 0;
@@ -81,7 +81,7 @@ export async function soundTick(id: number) {
     const video = path.join(MEDIA_DIR, `${id}.mp4`);
     if (!existsSync(video)) return;
     const key = nereoKey();
-    if (!key) { s.status = "failed"; s.error = NO_NEREO; await saveSound(id, s); await finish(id, `Video siap tanpa bunyi Seed Audio: ${NO_NEREO}`); return; }
+    if (!key) { s.status = "failed"; s.error = NO_NEREO; await saveSound(id, s); await finish(id, `Video ready without Seed Audio sound: ${NO_NEREO}`); return; }
     const seconds = Math.max(1, Math.round((await probe(video)).duration || 5));
 
     if (s.status === "pending") {
@@ -91,7 +91,7 @@ export async function soundTick(id: number) {
         s.statusUrl = r.statusUrl; s.status = "submitted"; s.error = undefined;
       } catch (e: any) {
         s.error = e.message;
-        if (/tidak mencukupi|ditolak/.test(e.message) || s.tries >= MAX_TRIES) s.status = "failed";
+        if (/Insufficient|rejected/i.test(e.message) || s.tries >= MAX_TRIES) s.status = "failed";
       }
     } else if (s.status === "submitted") {
       try {
@@ -107,12 +107,12 @@ export async function soundTick(id: number) {
         } else if (st.state === "failed") {
           s.error = st.error; s.status = s.tries >= MAX_TRIES ? "failed" : "pending";
         }
-      } catch (e: any) { s.error = e.message; if (/ditolak/.test(e.message)) s.status = "failed"; }
+      } catch (e: any) { s.error = e.message; if (/rejected/i.test(e.message)) s.status = "failed"; }
     }
     await saveSound(id, s);
     if (s.status === "done") await finish(id, null);
-    else if (s.status === "failed") await finish(id, `Video siap, tetapi bunyi Seed Audio gagal: ${s.error || "ralat"}`.slice(0, 500));
-    else await updateJob(id, { status: "processing", progress: 95, error: "Video siap · menjana bunyi Seed Audio 1.5…" });
+    else if (s.status === "failed") await finish(id, `Video ready, but Seed Audio sound failed: ${s.error || "error"}`.slice(0, 500));
+    else await updateJob(id, { status: "processing", progress: 95, error: "Video ready · generating Seed Audio 1.5 sound…" });
   } finally {
     busy.delete(id);
   }

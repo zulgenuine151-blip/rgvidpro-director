@@ -7,10 +7,10 @@ export const runtime = "nodejs";
 
 // Hidang filem yang dicantum (sokong Range untuk seek)
 export async function GET(req: Request, { params }: { params: { name: string } }) {
-  if (!/^film-\d+$/.test(params.name)) return new Response("Tidak dijumpai", { status: 404 });
+  if (!/^film-\d+$/.test(params.name)) return new Response("Not found", { status: 404 });
   const file = path.join(MEDIA_DIR, `${params.name}.mp4`);
   let size: number;
-  try { size = statSync(file).size; } catch { return new Response("Tidak dijumpai", { status: 404 }); }
+  try { size = statSync(file).size; } catch { return new Response("Not found", { status: 404 }); }
   const base = { "Content-Type": "video/mp4", "Accept-Ranges": "bytes", "Cache-Control": "public, max-age=31536000, immutable",
     "Content-Disposition": `inline; filename="rgvidpro-${params.name}.mp4"` };
   const range = req.headers.get("range");

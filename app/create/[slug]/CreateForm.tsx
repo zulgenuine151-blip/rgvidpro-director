@@ -37,22 +37,22 @@ function buildBrief(tpl: Tpl, vals: Record<string, string>, aspect: string) {
   const ratio = aspect === "16:9" ? "16:9" : "9:16";
   const info = tpl.fields
     .filter((f) => f.type !== "image")
-    .map((f) => `- ${f.label}: ${vals[f.key]?.trim() || "(belum diisi, tanya saya)"}`)
+    .map((f) => `- ${f.label}: ${vals[f.key]?.trim() || "(not filled in yet, ask me)"}`)
     .join("\n");
   return [
-    `Anda ialah Pengarah Video AI untuk RG Vid Pro. Bantu saya hasilkan video "${tpl.name}" (${tpl.tagline}).`,
+    `You are the AI Video Director for RG Vid Pro. Help me make a "${tpl.name}" video (${tpl.tagline}).`,
     ``,
-    `Maklumat saya setakat ini:`,
+    `What I have so far:`,
     info,
     ``,
-    `Cara kerja:`,
-    `1. Tanya saya maksimum 3 soalan ringkas dalam Bahasa Melayu untuk lengkapkan maklumat yang tiada. Jangan tanya perkara teknikal.`,
-    `2. Bina satu prompt video dalam Bahasa Inggeris (maksimum 1,500 aksara) berdasarkan rangka ini, gantikan setiap {{...}} dengan maklumat saya dan perbaiki ikut cerita saya:`,
+    `How to work:`,
+    `1. Ask me at most 3 short questions to fill in what's missing. Don't ask about technical details.`,
+    `2. Write one English video prompt (max 1,500 characters) based on this outline, replacing every {{...}} with my details and refining it to fit my story:`,
     `"""${tpl.skeleton}"""`,
-    `   Video 15 saat, nisbah ${ratio}. Bahagikan kepada 2-3 babak dengan pergerakan kamera yang jelas.`,
-    `3. Tunjuk prompt itu dan minta pengesahan saya.`,
-    `4. Selepas saya setuju: jika alat SWDBOT Omni (generate_video) tersedia, panggil generate_video dengan ratio "${ratio}" dan resolution "1080p", tunggu dengan wait_for_job, kemudian beri pautan dari get_result_link. Jika saya lampirkan gambar, gunakannya sebagai rujukan (mode i2v).`,
-    `   Jika alat itu tiada, beri prompt akhir dalam satu code block supaya saya boleh tampal di https://director.rgvidpro.com/create/prompt-sendiri`,
+    `   15-second video, ${ratio} ratio. Split it into 2-3 shots with clear camera movement.`,
+    `3. Show me the prompt and ask for my confirmation.`,
+    `4. Once I agree: if the SWDBOT Omni tool (generate_video) is available, call generate_video with ratio "${ratio}" and resolution "1080p", wait with wait_for_job, then give me the link from get_result_link. If I attach images, use them as references (i2v mode).`,
+    `   If that tool isn't available, give the final prompt in one code block so I can paste it at https://director.rgvidpro.com/create/prompt-sendiri`,
   ].join("\n");
 }
 
@@ -92,7 +92,7 @@ export default function CreateForm({ tpl, models }: { tpl: Tpl; models: { id: st
       });
       const d = await r.json();
       if (d.id) router.push(`/projects/${d.id}`);
-      else throw new Error(d.error || "Gagal memulakan");
+      else throw new Error(d.error || "Failed to start");
     } catch (e: any) {
       setErr(e.message); setBusy(false);
     }
@@ -127,7 +127,7 @@ export default function CreateForm({ tpl, models }: { tpl: Tpl; models: { id: st
               {f.type === "image" && (
                 <div className="rounded-2xl border border-dashed border-line bg-panel/60 p-4">
                   <RefImages value={images} onChange={setImages}
-                    hint={modelMax === 1 ? "model ini guna gambar pertama sahaja (bingkai mula)" : modelMax && modelMax < 9 ? `model ini guna sehingga ${modelMax} gambar` : "watak, produk, tempat atau gaya"} />
+                    hint={modelMax === 1 ? "this model only uses the first image (start frame)" : modelMax && modelMax < 9 ? `this model uses up to ${modelMax} images` : "characters, product, place or style"} />
                 </div>
               )}
             </div>
@@ -139,18 +139,18 @@ export default function CreateForm({ tpl, models }: { tpl: Tpl; models: { id: st
         <div className="glass space-y-5 rounded-3xl p-5">
           <div>
             <label className="field-label">Format</label>
-            {chips([["9:16", "Menegak"], ["16:9", "Melintang"], ["1:1", "Segi empat"]], aspect, setAspect)}
+            {chips([["9:16", "Vertical"], ["16:9", "Landscape"], ["1:1", "Square"]], aspect, setAspect)}
           </div>
           <div>
-            <label className="field-label">Durasi</label>
-            {chips([["5", "5 saat"], ["10", "10 saat"]], String(duration), (v) => setDuration(Number(v)))}
+            <label className="field-label">Duration</label>
+            {chips([["5", "5 sec"], ["10", "10 sec"]], String(duration), (v) => setDuration(Number(v)))}
           </div>
           <div>
-            <label className="field-label">Enjin AI</label>
+            <label className="field-label">AI engine</label>
             <select className="input [color-scheme:dark]" value={model} onChange={(e) => setModel(e.target.value)}>
               {Array.from(new Set(models.map((m) => m.group || "Model"))).map((g) => (
                 <optgroup key={g} label={g}>
-                  {models.filter((m) => (m.group || "Model") === g).map((m) => <option key={m.id} value={m.id}>{m.label}{m.credits != null ? ` · ≈${Number(m.credits.toFixed(2))} kredit` : ""}</option>)}
+                  {models.filter((m) => (m.group || "Model") === g).map((m) => <option key={m.id} value={m.id}>{m.label}{m.credits != null ? ` · ≈${Number(m.credits.toFixed(2))} credits` : ""}</option>)}
                 </optgroup>
               ))}
             </select>
@@ -159,29 +159,29 @@ export default function CreateForm({ tpl, models }: { tpl: Tpl; models: { id: st
             <div className="space-y-2 rounded-2xl border border-white/10 bg-white/[.02] p-3">
               <label className="flex items-center gap-2 text-sm font-semibold">
                 <input type="checkbox" checked={sound} onChange={(e) => setSound(e.target.checked)} />
-                🔊 Bunyi Seed Audio 1.5 — SFX, ambien &amp; muzik (≈USD {(duration * 0.003125).toFixed(3)})
+                🔊 Seed Audio 1.5 sound — SFX, ambience &amp; music (≈USD {(duration * 0.003125).toFixed(3)})
               </label>
               {sound && (
                 <textarea rows={2} maxLength={600} className="input text-sm" value={dialog} onChange={(e) => setDialog(e.target.value)}
-                  placeholder={'Dialog / suara latar (pilihan) — cth: WANITA: "Tudung ni langsung tak berkedut!" ; NARATOR: "Cuba hari ini."'} />
+                  placeholder={'Dialogue / voice-over (optional) — e.g. WOMAN: "This hijab never wrinkles!" ; NARRATOR: "Try it today."'} />
               )}
-              <p className="text-[11px] text-zinc-500">Bunyi dijana selepas video siap, kemudian digabung terus ke dalam video. Gerak bibir tidak disegerakkan.</p>
+              <p className="text-[11px] text-zinc-500">Sound is generated after the video is done, then merged straight into it. Lip movement is not synced.</p>
             </div>
           ) : nereoOn === false ? (
-            <a href="/kunci" className="block text-xs text-zinc-500 hover:text-zinc-300">🔊 Sambung kunci Nereo untuk bunyi Seed Audio automatik →</a>
+            <a href="/kunci" className="block text-xs text-zinc-500 hover:text-zinc-300">🔊 Connect a Nereo key for automatic Seed Audio sound →</a>
           ) : null}
           {err && <p className="rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-300">{err}</p>}
-          <ShimmerButton disabled={busy}>{busy ? "Menghantar…" : "🎬 Jana Video"}</ShimmerButton>
+          <ShimmerButton disabled={busy}>{busy ? "Sending…" : "🎬 Generate Video"}</ShimmerButton>
         </div>
 
         {tpl.skeleton && (
           <div className="rounded-3xl border border-dashed border-brand/40 bg-brand/[.04] p-5">
-            <p className="font-semibold">💬 Mahu berbincang dulu?</p>
-            <p className="mt-1 text-sm text-muted">AI anda sendiri akan tanya soalan, bina prompt dan jana video. <a href="/sambung" className="text-brand-2 underline-offset-4 hover:underline">Cara sambung</a></p>
+            <p className="font-semibold">💬 Want to discuss it first?</p>
+            <p className="mt-1 text-sm text-muted">Your own AI will ask questions, build the prompt and generate the video. <a href="/sambung" className="text-brand-2 underline-offset-4 hover:underline">How to connect</a></p>
             <div className="mt-4 grid gap-2">
-              <button type="button" className="btn-ghost" onClick={() => window.open(`https://claude.ai/new?q=${encodeURIComponent(buildBrief(tpl, vals, aspect))}`, "_blank")}>Bincang dengan Claude</button>
-              <button type="button" className="btn-ghost" onClick={() => window.open(`https://chatgpt.com/?q=${encodeURIComponent(buildBrief(tpl, vals, aspect))}`, "_blank")}>Bincang dengan ChatGPT</button>
-              <button type="button" className="btn-ghost" onClick={async () => { await navigator.clipboard.writeText(buildBrief(tpl, vals, aspect)); setCopied(true); setTimeout(() => setCopied(false), 2000); }}>{copied ? "✓ Disalin" : "Salin arahan"}</button>
+              <button type="button" className="btn-ghost" onClick={() => window.open(`https://claude.ai/new?q=${encodeURIComponent(buildBrief(tpl, vals, aspect))}`, "_blank")}>Discuss with Claude</button>
+              <button type="button" className="btn-ghost" onClick={() => window.open(`https://chatgpt.com/?q=${encodeURIComponent(buildBrief(tpl, vals, aspect))}`, "_blank")}>Discuss with ChatGPT</button>
+              <button type="button" className="btn-ghost" onClick={async () => { await navigator.clipboard.writeText(buildBrief(tpl, vals, aspect)); setCopied(true); setTimeout(() => setCopied(false), 2000); }}>{copied ? "✓ Copied" : "Copy instructions"}</button>
             </div>
           </div>
         )}

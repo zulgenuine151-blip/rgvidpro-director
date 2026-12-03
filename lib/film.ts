@@ -118,8 +118,8 @@ export async function filmTick(id: number) {
           s.job = jobId; s.status = "submitted"; s.error = undefined; active++;
         } catch (e: any) {
           s.error = e.message;
-          if (/429|serentak/.test(e.message)) { s.tries--; break; } // cuba lagi kemudian
-          if (/402|tidak mencukupi|ditolak|401/.test(e.message)) { s.status = "failed"; break; }
+          if (/429|concurrent/i.test(e.message)) { s.tries--; break; } // cuba lagi kemudian
+          if (/402|Insufficient|rejected|401/i.test(e.message)) { s.status = "failed"; break; }
           if (s.tries >= MAX_TRIES) s.status = "failed";
         }
       }
@@ -130,18 +130,18 @@ export async function filmTick(id: number) {
       const audioWaiting = f.sound === "nereo" && f.scenes.some((s) => s.status === "done" && s.aud && (s.aud.status === "pending" || s.aud.status === "submitted"));
       if (r.done + r.bad === r.n && !audioWaiting) f.stage = r.done ? "stitching" : "failed";
       await saveFilm(f);
-      const failNote = r.bad ? ` · ${r.bad} babak gagal` : "";
+      const failNote = r.bad ? ` · ${r.bad} scene(s) failed` : "";
       if (f.stage === "failed") {
-        await updateJob(id, { status: "failed", error: `Semua babak gagal: ${f.scenes.find((s) => s.error)?.error || "ralat"}`.slice(0, 500) });
+        await updateJob(id, { status: "failed", error: `All scenes failed: ${f.scenes.find((s) => s.error)?.error || "error"}`.slice(0, 500) });
         return;
       }
       if (f.stage === "scenes") {
-        await updateJob(id, { status: "processing", progress: r.progress, error: `Babak ${r.done}/${r.n} siap · ${r.act} sedang dijana${audNote}${failNote}` });
+        await updateJob(id, { status: "processing", progress: r.progress, error: `Scene ${r.done}/${r.n} done · ${r.act} generating${audNote}${failNote}` });
         return;
       }
     }
     // 3) cantum semua babak
-    await updateJob(id, { status: "processing", progress: 92, error: "Mencantum semua babak menjadi satu filem…" });
+    await updateJob(id, { status: "processing", progress: 92, error: "Stitching all scenes into one film…" });
     const clips = f.scenes.filter((s) => s.status === "done")
       .map((s) => ({ video: path.join(clipDir(id), `${s.i}.mp4`), audio: path.join(clipDir(id), `${s.i}.mp3`) }))
       .filter((c) => existsSync(c.video))
@@ -150,10 +150,10 @@ export async function filmTick(id: number) {
     f.stage = "done"; await saveFilm(f);
     const bad = f.scenes.filter((s) => s.status === "failed").map((s) => s.i + 1);
     const noAud = f.sound === "nereo" ? f.scenes.filter((s) => s.status === "done" && s.aud?.status === "failed").map((s) => s.i + 1) : [];
-    const notes = [bad.length ? `Babak ${bad.join(", ")} gagal dijana dan dilangkau.` : "", noAud.length ? `Bunyi Seed Audio gagal untuk babak ${noAud.join(", ")} (${f.scenes.find((s) => s.aud?.error)?.aud?.error || "ralat"}).` : ""].filter(Boolean).join(" ");
+    const notes = [bad.length ? `Scene ${bad.join(", ")} failed and was skipped.` : "", noAud.length ? `Seed Audio sound failed for scene ${noAud.join(", ")} (${f.scenes.find((s) => s.aud?.error)?.aud?.error || "error"}).` : ""].filter(Boolean).join(" ");
     await updateJob(id, { status: "completed", progress: 100, result_url: `/api/media/${id}`, error: notes || null });
   } catch (e: any) {
-    await updateJob(id, { error: `Ralat sementara: ${e.message}`.slice(0, 500) });
+    await updateJob(id, { error: `Temporary error: ${e.message}`.slice(0, 500) });
   } finally {
     busy.delete(id);
   }
@@ -179,7 +179,7 @@ async function audioTick(f: Film): Promise<string> {
       } else if (st.state === "failed") {
         a.error = st.error; a.status = a.tries >= MAX_TRIES ? "failed" : "pending";
       }
-    } catch (e: any) { a.error = e.message; if (/ditolak/.test(e.message)) a.status = "failed"; }
+    } catch (e: any) { a.error = e.message; if (/rejected/i.test(e.message)) a.status = "failed"; }
   }
   let active = ready.filter((x) => x.aud!.status === "submitted").length;
   for (const s of ready.filter((x) => x.aud!.status === "pending")) {
@@ -191,17 +191,17 @@ async function audioTick(f: Film): Promise<string> {
       a.statusUrl = statusUrl; a.status = "submitted"; a.error = undefined; active++;
     } catch (e: any) {
       a.error = e.message;
-      if (/tidak mencukupi|ditolak/.test(e.message) || a.tries >= MAX_TRIES) a.status = "failed";
+      if (/Insufficient|rejected/i.test(e.message) || a.tries >= MAX_TRIES) a.status = "failed";
     }
   }
   const withAud = f.scenes.filter((s) => s.aud);
   const ok = withAud.filter((s) => s.aud!.status === "done").length;
-  return ` · bunyi ${ok}/${withAud.length}`;
+  return ` · sound ${ok}/${withAud.length}`;
 }
 
 // Seragamkan semua klip (saiz, fps, audio) kemudian cantum tanpa encode semula
 async function stitch(clips: { video: string; audio?: string }[], out: string, work: string) {
-  if (!clips.length) throw new Error("Tiada babak untuk dicantum");
+  if (!clips.length) throw new Error("No scenes to stitch");
   await mkdir(work, { recursive: true });
   const first = await probe(clips[0].video);
   const W = first.width - (first.width % 2), H = first.height - (first.height % 2);

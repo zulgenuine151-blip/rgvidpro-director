@@ -17,7 +17,7 @@ const MAX_BYTES = 300 * 1024 * 1024;
 // Muat naik video untuk diedit. Body: bait mentah fail video (MP4/MOV/WEBM)
 export async function POST(req: Request) {
   if (!currentOwner()) return NextResponse.json({ error: NO_KEY, needKey: true }, { status: 401 });
-  if (!req.body) return NextResponse.json({ error: "Tiada fail" }, { status: 400 });
+  if (!req.body) return NextResponse.json({ error: "No file" }, { status: 400 });
   const len = Number(req.headers.get("content-length") || 0);
   if (len > MAX_BYTES) return NextResponse.json({ error: "Video melebihi 300 MB" }, { status: 413 });
   const id = `u${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
@@ -33,16 +33,16 @@ export async function POST(req: Request) {
     await pipeline(Readable.fromWeb(req.body as any), limit, createWriteStream(raw));
     const p = await probe(raw);
     if (p.duration < 2) throw new Error("Video terlalu pendek");
-    if (p.duration > 600) throw new Error("Video maksimum 10 minit");
+    if (p.duration > 600) throw new Error("Maximum video length is 10 minutes");
     // Tukar ke MP4 H.264 supaya boleh dimainkan & dipotong dengan tepat
     const { execFile } = await import("child_process");
-    await new Promise<void>((res, rej) => execFile("ffmpeg", ["-y", "-i", raw, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", out + ".part.mp4"], { timeout: 280000 }, (e) => (e ? rej(new Error("Video tidak dapat dibaca")) : res())));
+    await new Promise<void>((res, rej) => execFile("ffmpeg", ["-y", "-i", raw, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", out + ".part.mp4"], { timeout: 280000 }, (e) => (e ? rej(new Error("Video could not be read")) : res())));
     await rename(out + ".part.mp4", out);
     const info = await probe(out);
     return NextResponse.json({ source: id, url: `/api/edit/source/${id}`, ...info });
   } catch (e: any) {
     await rm(out, { force: true });
-    return NextResponse.json({ error: e.message || "Muat naik gagal" }, { status: 400 });
+    return NextResponse.json({ error: e.message || "Upload failed" }, { status: 400 });
   } finally {
     await rm(raw, { force: true });
   }

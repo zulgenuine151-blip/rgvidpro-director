@@ -13,11 +13,11 @@ export default function Home({ searchParams }: { searchParams: { tab?: string } 
         <div className="pointer-events-none absolute inset-x-0 -top-24 mx-auto h-[420px] max-w-4xl rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,255,255,.09),transparent_65%)]" />
         <div className="relative">
           <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-5xl [text-wrap:balance]">
-            Hari ini kita nak buat <GradientText>video apa?</GradientText>
+            What <GradientText>video</GradientText> shall we make today?
           </h1>
 
           <div className="mx-auto mt-6 inline-flex rounded-full border border-white/10 bg-white/[.04] p-1 text-sm">
-            {[["agen", "✦ Agen"], ["templat", "▦ Templat"]].map(([k, l]) => (
+            {[["agen", "✦ Agent"], ["templat", "▦ Templates"]].map(([k, l]) => (
               <Link key={k} href={k === "agen" ? "/" : "/?tab=templat"} scroll={false}
                 className={`rounded-full px-4 py-1.5 font-semibold transition ${tab === k ? "bg-white/10 text-white shadow-inner" : "text-zinc-400 hover:text-white"}`}>{l}</Link>
             ))}
@@ -27,17 +27,17 @@ export default function Home({ searchParams }: { searchParams: { tab?: string } 
             <div className="mt-6">
               {!userKey() && (
                 <Link href="/kunci" className="mx-auto mb-4 flex w-fit items-center gap-2 rounded-full border border-amber-400/40 bg-amber-400/10 px-4 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-400/20">
-                  🔑 Sambung kunci API Swdbot anda untuk mula jana (guna kredit anda sendiri) →
+                  🔑 Connect your Swdbot API key to start generating (uses your own credits) →
                 </Link>
               )}
               <PromptBox />
               <Link href="/sambung" className="mx-auto mt-6 inline-flex items-center gap-3 rounded-full border border-white/10 bg-white/[.03] px-4 py-2 text-xs text-zinc-400 transition hover:border-brand/40 hover:text-white">
-                Guna RG Vid Pro terus dalam akaun AI anda
+                Use RG Vid Pro directly inside your AI account
                 <span className="rounded-md bg-white/10 px-2 py-0.5 font-semibold text-zinc-200">Claude · ChatGPT · MCP</span>
               </Link>
             </div>
           ) : (
-            <p className="mx-auto mt-6 max-w-lg text-muted">Pilih templat, isi beberapa maklumat dan tekan Jana. Prompt dibina automatik.</p>
+            <p className="mx-auto mt-6 max-w-lg text-muted">Pick a template, fill in a few details and hit Generate. The prompt is built automatically.</p>
           )}
         </div>
       </section>
@@ -45,8 +45,8 @@ export default function Home({ searchParams }: { searchParams: { tab?: string } 
       {tab === "agen" ? (
         <section className="mt-4">
           <div className="mb-4 flex items-end justify-between">
-            <h2 className="font-display text-xl font-bold">Arahkan Video Anda</h2>
-            <Link href="/?tab=templat" scroll={false} className="text-sm text-zinc-400 hover:text-white">Semua templat →</Link>
+            <h2 className="font-display text-xl font-bold">Direct Your Video</h2>
+            <Link href="/?tab=templat" scroll={false} className="text-sm text-zinc-400 hover:text-white">All templates →</Link>
           </div>
           <div className="-mx-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-5 pb-4 [scrollbar-width:thin]">
             {TEMPLATES.map((t) => (
@@ -64,19 +64,19 @@ export default function Home({ searchParams }: { searchParams: { tab?: string } 
           <Link href="/filem" className="group mt-8 flex flex-col items-start gap-4 overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-r from-brand-3/10 via-white/[.02] to-brand/10 p-6 transition hover:border-brand/50 sm:flex-row sm:items-center">
             <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-white/5 text-3xl">🎞️</span>
             <div className="flex-1">
-              <h2 className="font-display text-xl font-bold">Filem Panjang (1–5 minit)</h2>
-              <p className="mt-1 text-sm text-muted">Tulis cerita anda, kami pecahkan kepada babak 15 saat yang bersambung, kunci rupa watak, jana semua babak dan cantum jadi satu filem penuh.</p>
+              <h2 className="font-display text-xl font-bold">Long Film (1–5 minutes)</h2>
+              <p className="mt-1 text-sm text-muted">Write your story — we split it into connected scenes, lock each character's look, generate every scene and stitch them into one full film.</p>
             </div>
-            <span className="rounded-xl bg-white/10 px-4 py-2 text-sm font-semibold transition group-hover:bg-brand">Buat filem →</span>
+            <span className="rounded-xl bg-white/10 px-4 py-2 text-sm font-semibold transition group-hover:bg-brand">Make a film →</span>
           </Link>
 
           <Link href="/edit" className="group mt-4 flex flex-col items-start gap-4 overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-r from-brand/10 via-white/[.02] to-brand-3/10 p-6 transition hover:border-brand/50 sm:flex-row sm:items-center">
             <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-white/5 text-3xl">✂️</span>
             <div className="flex-1">
               <h2 className="font-display text-xl font-bold">Slot Editing</h2>
-              <p className="mt-1 text-sm text-muted">Video dah siap tapi ada bahagian yang tak kena? Muat naik semula, tandakan saat yang salah (cth 10–15 saat), beritahu apa nak tukar — orang, produk atau latar. Kami jana semula bahagian itu sahaja dengan model termurah.</p>
+              <p className="mt-1 text-sm text-muted">Video done but one part isn't right? Upload it again, mark the wrong seconds (e.g. 10–15 s) and say what to change — person, product or background. We regenerate just that part with the cheapest model.</p>
             </div>
-            <span className="rounded-xl bg-white/10 px-4 py-2 text-sm font-semibold transition group-hover:bg-brand">Betulkan video →</span>
+            <span className="rounded-xl bg-white/10 px-4 py-2 text-sm font-semibold transition group-hover:bg-brand">Fix a video →</span>
           </Link>
         </section>
       ) : (
@@ -90,7 +90,7 @@ export default function Home({ searchParams }: { searchParams: { tab?: string } 
               <div className="p-4">
                 <h3 className="font-display text-lg font-bold">{t.emoji} {t.name}</h3>
                 <p className="mt-1 text-sm text-muted">{t.tagline}</p>
-                <p className="mt-3 text-xs text-zinc-500">{t.defaults.aspect} · {t.defaults.duration}s <span className="float-right text-brand opacity-0 transition group-hover:opacity-100">Buat →</span></p>
+                <p className="mt-3 text-xs text-zinc-500">{t.defaults.aspect} · {t.defaults.duration}s <span className="float-right text-brand opacity-0 transition group-hover:opacity-100">Make →</span></p>
               </div>
             </Link>
           ))}

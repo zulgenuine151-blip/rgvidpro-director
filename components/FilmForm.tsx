@@ -13,14 +13,14 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
   const router = useRouter();
   const [title, setTitle] = useState("");
   const [story, setStory] = useState("");
-  const [answers, setAnswers] = useState<Record<string, string>>(() => ({ idea: initialStory, transition: "Kamera bersambung" }));
+  const [answers, setAnswers] = useState<Record<string, string>>(() => ({ idea: initialStory, transition: "Continuous camera" }));
   const [step, setStep] = useState(0); // soalan semasa dalam temu bual
   const [allQ, setAllQ] = useState(false); // cerita panjang: tunjuk semua soalan jika pengguna mahu
   const [freeMode, setFreeMode] = useState(false);
   const setA = (k: string, v: string) => { setAnswers((p) => ({ ...p, [k]: v })); setAgree(false); };
   const missing = missingRequired(answers);
   const [minutes, setMinutes] = useState(Math.min(MAX_MINUTES, Math.max(1, initialMinutes)));
-  const [style, setStyle] = useState("Sinematik");
+  const [style, setStyle] = useState("Cinematic");
   const [aspect, setAspect] = useState("16:9");
   const [character, setCharacter] = useState("");
   const [images, setImages] = useState<string[]>([]);
@@ -36,12 +36,12 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
   const setVoice = (k: number, v: Partial<{ name: string; url?: string; seconds?: number; busy?: boolean; error?: string }>) => setVoices((p) => p.map((x, j) => (j === k ? { ...x, ...v } : x)));
   async function uploadVoice(k: number, file?: File) {
     if (!file) return;
-    if (file.size > 8 * 1024 * 1024) { setVoice(k, { error: "Fail melebihi 8 MB" }); return; }
+    if (file.size > 8 * 1024 * 1024) { setVoice(k, { error: "File is larger than 8 MB" }); return; }
     setVoice(k, { busy: true, error: undefined });
     const data = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = no; r.readAsDataURL(file); });
     const res = await fetch("/api/voice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ data }) });
     const d = await res.json().catch(() => ({}));
-    setVoice(k, res.ok ? { busy: false, url: d.url, seconds: d.seconds } : { busy: false, error: d.error || "Gagal muat naik" });
+    setVoice(k, res.ok ? { busy: false, url: d.url, seconds: d.seconds } : { busy: false, error: d.error || "Upload failed" });
   }
   const [openDir, setOpenDir] = useState<number | null>(null);
   // Babak, dialog & arahan pengarah sentiasa sejajar
@@ -73,7 +73,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
     fetch("/api/film/plan").then((r) => r.json()).then((d: Plan) => {
       setPlan(d);
       if (d.models?.length && !d.models.some((m) => m.maxSec >= 30)) setSec(15);
-    }).catch(() => setPlan({ balance: null, models: [], error: "Gagal memuat model" }));
+    }).catch(() => setPlan({ balance: null, models: [], error: "Failed to load models" }));
   }, []);
   // Bila panjang babak bertukar, pastikan model yang dipilih menyokongnya
   useEffect(() => {
@@ -98,7 +98,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
   const autoAll = (s: string[]) => s.map((text, i) => autoDirect({ text, i, n: s.length, sec, answers }));
   const setDir = (i: number, k: keyof Direction, v: string) => { const d = [...dirs]; d[i] = { ...(d[i] || emptyDir()), [k]: v }; setDirs(d); setAgree(false); };
   function buildFromAnswers() {
-    if (missing.length) { setErr(`Sila jawab dahulu: ${missing.map((q) => q.label.split(" (")[0]).join(", ")}`); return; }
+    if (missing.length) { setErr(`Please answer first: ${missing.map((q) => q.label.split(" (")[0]).join(", ")}`); return; }
     setErr(""); const s = planFromAnswers(answers, n); setScenes(s, s.map(() => ""), autoAll(s)); setAgree(false);
     if (!character.trim()) setCharacter([answers.protag, answers.support].filter((x) => x && x.trim()).join(". "));
   }
@@ -106,10 +106,10 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
   function makeScenes() { const s = splitStory(story, n); setScenes(s, s.map(() => ""), autoAll(s)); setAgree(false); }
   function importPaste() {
     const { scenes: got, lines: gotLines, dirs: gotDirs } = parseScript(paste);
-    const w = /^\s*[*#-]*\s*watak\s*[*]*\s*[:\-–]\s*[*]*\s*(.+)$/im.exec(paste);
+    const w = /^\s*[*#-]*\s*(?:watak|characters?)\s*[*]*\s*[:\-–]\s*[*]*\s*(.+)$/im.exec(paste);
     if (w && !character.trim()) setCharacter(w[1].trim());
-    if (got.length < 2) { setErr("Tiada babak dikesan. Pastikan setiap baris bermula dengan 'BABAK 1:', 'BABAK 2:' dan seterusnya."); return; }
-    if (gotLines.some(Boolean) && !wantsDialog(answers)) setA("dialog", "Dialog + naratif");
+    if (got.length < 2) { setErr("No scenes detected. Make sure each line starts with 'SCENE 1:', 'SCENE 2:' and so on."); return; }
+    if (gotLines.some(Boolean) && !wantsDialog(answers)) setA("dialog", "Dialogue + narration");
     setErr(""); setScenes(got, gotLines, autoAll(got).map((a, i) => ({ ...a, ...Object.fromEntries(Object.entries(gotDirs[i] || {}).filter(([, v]) => v)) }))); setMinutes(Math.min(MAX_MINUTES, Math.max(1, Math.round((got.length * sec) / 60)))); setShowPaste(false); setAgree(false);
   }
 
@@ -123,7 +123,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
       });
       const d = await r.json();
       if (d.id && !d.error) router.push(`/projects/${d.id}`);
-      else throw new Error(d.error || "Gagal memulakan");
+      else throw new Error(d.error || "Failed to start");
     } catch (e: any) { setErr(e.message); setBusy(false); }
   }
 
@@ -134,14 +134,14 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
       {/* 1. Soal jawab cerita */}
       <section className="glass space-y-4 rounded-3xl p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-display text-lg font-bold">1 · Soal jawab cerita</h3>
-          <button type="button" onClick={() => setFreeMode(!freeMode)} className="text-xs text-zinc-400 hover:text-white">{freeMode ? "← Kembali ke soal jawab" : "Atau tulis cerita bebas →"}</button>
+          <h3 className="font-display text-lg font-bold">1 · Story questions</h3>
+          <button type="button" onClick={() => setFreeMode(!freeMode)} className="text-xs text-zinc-400 hover:text-white">{freeMode ? "← Back to questions" : "Or write a free-form story →"}</button>
         </div>
-        <input className="input" placeholder="Tajuk filem (pilihan)" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={100} />
+        <input className="input" placeholder="Film title (optional)" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={100} />
         {freeMode ? (
           <div>
             <textarea className="input min-h-[260px]" maxLength={STORY_MAX_CHARS} value={story} onChange={(e) => setStory(clampWords(e.target.value))}
-              placeholder="Ceritakan dari awal hingga akhir… (sehingga 5000 patah perkataan)" />
+              placeholder="Tell the story from beginning to end… (up to 5000 words)" />
             <WordCount text={story} />
           </div>
         ) : (
@@ -149,23 +149,23 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
             {isLongStory(answers) && !allQ ? (
               <div className="space-y-4 rounded-2xl border border-sky-400/30 bg-sky-400/[.04] p-4">
                 <div>
-                  <p className="font-semibold text-sky-200">📖 Cerita panjang dikesan ({wordCount(answers.idea || "").toLocaleString("ms-MY")} patah perkataan) — tiada soalan wajib</p>
-                  <p className="mt-1 text-xs text-zinc-400">Babak akan dipecahkan terus dari cerita anda, ikut susunan asal. Pilihan di bawah tidak wajib, tetapi membantu arahan pengarah, cahaya dan bunyi.</p>
+                  <p className="font-semibold text-sky-200">📖 Long story detected ({wordCount(answers.idea || "").toLocaleString("en-US")} words) — no required questions</p>
+                  <p className="mt-1 text-xs text-zinc-400">Scenes will be split straight from your story, in its original order. The options below are optional but help the director notes, lighting and sound.</p>
                 </div>
                 <textarea rows={6} className="input min-h-[160px] text-sm" maxLength={STORY_MAX_CHARS} value={answers.idea || ""} onChange={(e) => setA("idea", clampWords(e.target.value))} />
                 <WordCount text={answers.idea || ""} />
                 {QUESTIONS.filter((q) => ["genre", "time", "music", "dialog"].includes(q.key)).map((q) => (
                   <div key={q.key}>
-                    <p className="field-label">{q.label} <span className="font-normal text-zinc-500">(pilihan)</span></p>
+                    <p className="field-label">{q.label} <span className="font-normal text-zinc-500">(optional)</span></p>
                     <div className="flex flex-wrap gap-2">
                       {q.options!.map((o) => <button key={o} type="button" className={chip(answers[q.key] === o)} onClick={() => setA(q.key, answers[q.key] === o ? "" : o)}>{o}</button>)}
                     </div>
                   </div>
                 ))}
-                <p className="text-xs text-zinc-500">Untuk rupa watak yang sama di setiap babak, isi bahagian "2 · Watak" di bawah atau muat naik gambar rujukan. <button type="button" onClick={() => setAllQ(true)} className="text-brand">Jawab semua soalan (pilihan) →</button></p>
+                <p className="text-xs text-zinc-500">For the same character look in every scene, fill in "2 · Characters" below or upload reference images. <button type="button" onClick={() => setAllQ(true)} className="text-brand">Answer all questions (optional) →</button></p>
               </div>
             ) : (<>
-            <p className="text-sm text-zinc-400">Jawab soalan di bawah supaya jalan cerita tersusun dan setiap babak bersambung dengan lancar. Soalan bertanda * wajib.{isLongStory(answers) && <> <button type="button" onClick={() => setAllQ(false)} className="text-brand">← Kembali ke mod cerita panjang</button></>}</p>
+            <p className="text-sm text-zinc-400">Answer the questions below so the plot is well structured and every scene flows smoothly into the next. Questions marked * are required.{isLongStory(answers) && <> <button type="button" onClick={() => setAllQ(false)} className="text-brand">← Back to long-story mode</button></>}</p>
             <div className="flex flex-wrap gap-1.5">
               {QUESTIONS.map((q, i) => {
                 const done = !!(answers[q.key] || "").trim();
@@ -177,7 +177,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
               const q = QUESTIONS[step];
               return (
                 <div key={q.key} className="rounded-2xl border border-white/10 bg-white/[.02] p-4">
-                  <p className="text-xs text-zinc-500">Soalan {step + 1} daripada {QUESTIONS.length}</p>
+                  <p className="text-xs text-zinc-500">Question {step + 1} of {QUESTIONS.length}</p>
                   <p className="mt-1 font-semibold">{q.label}{q.required && <span className="text-brand"> *</span>}</p>
                   {q.type === "chips" ? (
                     <div className="mt-3 flex flex-wrap gap-2">
@@ -188,45 +188,45 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
                       onChange={(e) => setA(q.key, q.key === "idea" ? clampWords(e.target.value) : e.target.value)}
                       onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && q.key !== "idea") { e.preventDefault(); setStep(Math.min(QUESTIONS.length - 1, step + 1)); } }} />
                   )}
-                  {q.key === "idea" && <><WordCount text={answers.idea || ""} />{isFullStory(answers) && <p className="mt-1 text-xs text-sky-300">Cerita penuh dikesan — soalan jalan cerita (permulaan, konflik, kemuncak, pengakhiran) kini pilihan. Babak akan dipecahkan terus dari cerita anda. Untuk cerita sangat panjang, "Rancang dengan Claude" akan meringkaskannya dengan lebih kemas.</p>}</>}
+                  {q.key === "idea" && <><WordCount text={answers.idea || ""} />{isFullStory(answers) && <p className="mt-1 text-xs text-sky-300">Full story detected — the plot questions (opening, conflict, climax, ending) are now optional. Scenes will be split straight from your story. For very long stories, "Plan with Claude" will summarise it more neatly.</p>}</>}
                   <div className="mt-3 flex justify-between">
-                    <button type="button" disabled={step === 0} onClick={() => setStep(step - 1)} className="text-sm text-zinc-400 disabled:opacity-30">← Sebelum</button>
+                    <button type="button" disabled={step === 0} onClick={() => setStep(step - 1)} className="text-sm text-zinc-400 disabled:opacity-30">← Previous</button>
                     {step < QUESTIONS.length - 1
-                      ? <button type="button" onClick={() => setStep(step + 1)} className="rounded-xl bg-white/10 px-4 py-1.5 text-sm font-semibold">{(answers[q.key] || "").trim() || q.required ? "Seterusnya →" : "Langkau →"}</button>
-                      : <span className="text-sm text-emerald-300">Soalan terakhir ✓</span>}
+                      ? <button type="button" onClick={() => setStep(step + 1)} className="rounded-xl bg-white/10 px-4 py-1.5 text-sm font-semibold">{(answers[q.key] || "").trim() || q.required ? "Next →" : "Skip →"}</button>
+                      : <span className="text-sm text-emerald-300">Last question ✓</span>}
                   </div>
                 </div>
               );
             })()}
             </>)}
-            {missing.length > 0 && <p className="text-xs text-amber-200">Belum dijawab (wajib): {missing.map((q) => q.label.split(" (")[0]).join(" · ")}</p>}
+            {missing.length > 0 && <p className="text-xs text-amber-200">Not answered yet (required): {missing.map((q) => q.label.split(" (")[0]).join(" · ")}</p>}
           </>
         )}
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <p className="field-label">Panjang filem</p>
+            <p className="field-label">Film length</p>
             <div className="flex flex-wrap gap-2">
-              {[1, 2, 3, 4, 5].map((m) => <button key={m} type="button" className={chip(minutes === m)} onClick={() => { setMinutes(m); setScenes([]); }}>{m} minit</button>)}
+              {[1, 2, 3, 4, 5].map((m) => <button key={m} type="button" className={chip(minutes === m)} onClick={() => { setMinutes(m); setScenes([]); }}>{m} min</button>)}
             </div>
-            <p className="mt-1 text-xs text-zinc-500">{n} babak × {sec} saat</p>
-            <p className="field-label mt-3">Panjang setiap babak</p>
+            <p className="mt-1 text-xs text-zinc-500">{n} scenes × {sec} seconds</p>
+            <p className="field-label mt-3">Length of each scene</p>
             <div className="flex flex-wrap gap-2">
               {SCENE_CHOICES.map((v) => {
                 const ok = !plan?.models?.length || plan.models.some((m) => m.maxSec >= v);
-                return <button key={v} type="button" disabled={!ok} className={cn(chip(sec === v), !ok && "opacity-40")} onClick={() => { setSec(v); setScenes([]); setAgree(false); }}>{v} saat{v === 30 ? " (disyorkan)" : ""}</button>;
+                return <button key={v} type="button" disabled={!ok} className={cn(chip(sec === v), !ok && "opacity-40")} onClick={() => { setSec(v); setScenes([]); setAgree(false); }}>{v} sec{v === 30 ? " (recommended)" : ""}</button>;
               })}
             </div>
-            <p className="mt-1 text-xs text-zinc-500">{sec === 30 ? "Babak 30 saat: kurang sambungan, cerita lebih lancar. Hanya model yang sokong 30 saat (cth Seedance 2.5) dipaparkan." : "Babak 15 saat: lebih banyak model boleh dipilih."}</p>
+            <p className="mt-1 text-xs text-zinc-500">{sec === 30 ? "30-second scenes: fewer cuts, a smoother story. Only models that support 30 seconds (e.g. Seedance 2.5) are shown." : "15-second scenes: more models to choose from."}</p>
           </div>
           <div>
             <p className="field-label">Format</p>
             <div className="flex flex-wrap gap-2">
-              {[["16:9", "Melintang"], ["9:16", "Menegak"], ["1:1", "Segi empat"]].map(([v, l]) => <button key={v} type="button" className={chip(aspect === v)} onClick={() => setAspect(v)}>{l}</button>)}
+              {[["16:9", "Landscape"], ["9:16", "Vertical"], ["1:1", "Square"]].map(([v, l]) => <button key={v} type="button" className={chip(aspect === v)} onClick={() => setAspect(v)}>{l}</button>)}
             </div>
           </div>
         </div>
         <div>
-          <p className="field-label">Gaya visual</p>
+          <p className="field-label">Visual style</p>
           <div className="flex flex-wrap gap-2">
             {Object.keys(FILM_STYLES).map((s) => <button key={s} type="button" className={chip(style === s)} onClick={() => setStyle(s)}>{s}</button>)}
           </div>
@@ -235,55 +235,55 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
 
       {/* 2. Watak */}
       <section className="glass space-y-4 rounded-3xl p-5">
-        <h3 className="font-display text-lg font-bold">2 · Watak (kunci supaya rupa sama di setiap babak)</h3>
+        <h3 className="font-display text-lg font-bold">2 · Characters (locked so they look the same in every scene)</h3>
         <textarea className="input min-h-[90px]" maxLength={1500} value={character} onChange={(e) => setCharacter(e.target.value)}
-          placeholder="Cth: Amir — lelaki Melayu 28 tahun, kurus, rambut pendek hitam, misai nipis, baju-T kelabu lusuh, jaket denim. Aina — wanita 26 tahun, bertudung krim, baju kurung biru muda." />
+          placeholder="E.g. Amir — Malay man, 28, thin, short black hair, thin moustache, faded grey T-shirt, denim jacket. Aina — woman, 26, cream headscarf, light blue baju kurung." />
         <div>
-          <p className="field-label">Gambar rujukan watak / tempat (disyorkan)</p>
-          <RefImages value={images} onChange={setImages} compact hint="gambar yang sama digunakan untuk semua babak" />
+          <p className="field-label">Character / location reference images (recommended)</p>
+          <RefImages value={images} onChange={setImages} compact hint="the same images are used for every scene" />
         </div>
       </section>
 
       {/* 3. Babak */}
       <section className="glass space-y-4 rounded-3xl p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-display text-lg font-bold">3 · Babak ({scenes.length || n})</h3>
+          <h3 className="font-display text-lg font-bold">3 · Scenes ({scenes.length || n})</h3>
           <div className="flex flex-wrap gap-2">
             {freeMode
-              ? <button type="button" disabled={!story.trim()} onClick={makeScenes} className="rounded-xl bg-white/10 px-3 py-2 text-sm font-semibold disabled:opacity-40">✨ Pecahkan kepada {n} babak</button>
-              : <button type="button" onClick={buildFromAnswers} className={cn("rounded-xl px-3 py-2 text-sm font-semibold", missing.length ? "bg-white/10 opacity-60" : "bg-brand text-white")}>✨ Bina {n} babak dari jawapan</button>}
-            <button type="button" onClick={() => window.open(`https://claude.ai/new?q=${encodeURIComponent(brief)}`, "_blank")} className="btn-ghost text-sm">Rancang dengan Claude</button>
+              ? <button type="button" disabled={!story.trim()} onClick={makeScenes} className="rounded-xl bg-white/10 px-3 py-2 text-sm font-semibold disabled:opacity-40">✨ Split into {n} scenes</button>
+              : <button type="button" onClick={buildFromAnswers} className={cn("rounded-xl px-3 py-2 text-sm font-semibold", missing.length ? "bg-white/10 opacity-60" : "bg-brand text-white")}>✨ Build {n} scenes from answers</button>}
+            <button type="button" onClick={() => window.open(`https://claude.ai/new?q=${encodeURIComponent(brief)}`, "_blank")} className="btn-ghost text-sm">Plan with Claude</button>
             <button type="button" onClick={() => window.open(`https://chatgpt.com/?q=${encodeURIComponent(brief)}`, "_blank")} className="btn-ghost text-sm">ChatGPT</button>
-            <button type="button" onClick={() => setShowPaste(!showPaste)} className="btn-ghost text-sm">📋 Tampal rancangan</button>
+            <button type="button" onClick={() => setShowPaste(!showPaste)} className="btn-ghost text-sm">📋 Paste plan</button>
           </div>
         </div>
         {showPaste && (
           <div className="space-y-2">
-            <textarea className="input min-h-[140px]" value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={"BABAK 1: ...\nBABAK 2: ...\nWATAK: ..."} />
-            <button type="button" onClick={importPaste} className="rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white">Guna rancangan ini</button>
+            <textarea className="input min-h-[140px]" value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={"SCENE 1: ...\nSCENE 2: ...\nCHARACTERS: ..."} />
+            <button type="button" onClick={importPaste} className="rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white">Use this plan</button>
           </div>
         )}
         {!scenes.length ? (
-          <p className="text-sm text-zinc-500">Jawab soalan di atas kemudian tekan "Bina babak" — babak disusun ikut struktur pembukaan → konflik → kejutan → kemuncak → pengakhiran, dengan peralihan antara babak. Untuk temu bual yang lebih mendalam, tekan "Rancang dengan Claude": AI anda akan tanya soalan satu demi satu, kemudian tampal hasilnya di sini. Setiap babak boleh disunting.</p>
+          <p className="text-sm text-zinc-500">Answer the questions above, then press "Build scenes" — scenes follow an opening → conflict → twist → climax → ending structure, with transitions between scenes. For a deeper interview, press "Plan with Claude": your AI will ask questions one at a time, then paste the result here. Every scene can be edited.</p>
         ) : (
           <ol className="space-y-2">
             <li className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/[.03] px-3 py-2 text-xs text-zinc-400">
-              <span>🎬 Setiap babak ada arahan pengarah: shot & sudut kamera, pencahayaan, lakonan, SFX, muzik dan VFX — diisi automatik ikut genre & emosi babak. Tekan "Arahan pengarah" untuk ubah.</span>
-              <button type="button" onClick={() => { setDirs(autoAll(scenes)); setAgree(false); }} className="rounded-lg bg-white/10 px-2.5 py-1 font-semibold text-zinc-200">↻ Isi semula automatik</button>
+              <span>🎬 Every scene has director notes: shots & camera angles, lighting, acting, SFX, music and VFX — filled in automatically from the genre & the scene's emotion. Press "Director notes" to change them.</span>
+              <button type="button" onClick={() => { setDirs(autoAll(scenes)); setAgree(false); }} className="rounded-lg bg-white/10 px-2.5 py-1 font-semibold text-zinc-200">↻ Auto-fill again</button>
             </li>
             {scenes.map((s, i) => (
               <li key={i} className="flex gap-2">
-                <span className="mt-2 w-14 shrink-0 text-xs font-bold text-zinc-400">Babak {i + 1}<br /><span className="font-normal text-zinc-600">{Math.floor((i * sec) / 60)}:{String((i * sec) % 60).padStart(2, "0")}</span></span>
+                <span className="mt-2 w-14 shrink-0 text-xs font-bold text-zinc-400">Scene {i + 1}<br /><span className="font-normal text-zinc-600">{Math.floor((i * sec) / 60)}:{String((i * sec) % 60).padStart(2, "0")}</span></span>
                 <div className="flex-1 space-y-1.5">
                   <textarea rows={2} className="input" value={s} maxLength={SCENE_TEXT_MAX}
                     onChange={(e) => { const c = [...scenes]; c[i] = e.target.value; setScenes(c); setAgree(false); }} />
                   {dialogOn && (
                     <textarea rows={1} className="input border-sky-400/20 bg-sky-400/[.04] text-sm" value={lines[i] || ""} maxLength={400}
-                      placeholder={'💬 Dialog / naratif (pilihan) — cth: AMIR: "Aina, kahwin dengan saya?" ; NARATOR: "Malam itu segalanya berubah."'}
+                      placeholder={'💬 Dialogue / narration (optional) — e.g. AMIR: "Aina, will you marry me?" ; NARRATOR: "That night, everything changed."'}
                       onChange={(e) => { const l = [...lines]; l[i] = e.target.value; setLines(l); setAgree(false); }} />
                   )}
                   <button type="button" onClick={() => setOpenDir(openDir === i ? null : i)} className="text-xs font-semibold text-amber-200/90 hover:text-amber-100">
-                    🎬 Arahan pengarah {openDir === i ? "▴" : "▾"}{openDir !== i && dirs[i]?.shots ? <span className="ml-1 font-normal text-zinc-500">· {dirs[i].shots.replace(/^Shot 1 \([^)]*\):\s*/, "").slice(0, 60)}…</span> : null}
+                    🎬 Director notes {openDir === i ? "▴" : "▾"}{openDir !== i && dirs[i]?.shots ? <span className="ml-1 font-normal text-zinc-500">· {dirs[i].shots.replace(/^Shot 1 \([^)]*\):\s*/, "").slice(0, 60)}…</span> : null}
                   </button>
                   {openDir === i && (
                     <div className="grid gap-2 rounded-xl border border-amber-300/15 bg-amber-300/[.03] p-2 sm:grid-cols-2">
@@ -294,39 +294,39 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
                             onChange={(e) => setDir(i, f.key, e.target.value)} />
                         </label>
                       ))}
-                      {!(chosen?.audio ?? true) && <p className="text-[11px] text-amber-200/80 sm:col-span-2">Model dipilih tidak menjana bunyi — SFX & muzik tidak akan kedengaran. Pilih model 🔊 untuk bunyi.</p>}
+                      {!(chosen?.audio ?? true) && <p className="text-[11px] text-amber-200/80 sm:col-span-2">The selected model doesn't generate sound — SFX & music won't be heard. Pick a 🔊 model for sound.</p>}
                     </div>
                   )}
                 </div>
-                <button type="button" title="Buang babak" onClick={() => { setScenes(scenes.filter((_, j) => j !== i), lines.filter((_, j) => j !== i), dirs.filter((_, j) => j !== i)); setOpenDir(null); }} className="h-8 w-8 shrink-0 rounded-lg text-zinc-500 hover:bg-white/5 hover:text-red-300">✕</button>
+                <button type="button" title="Remove scene" onClick={() => { setScenes(scenes.filter((_, j) => j !== i), lines.filter((_, j) => j !== i), dirs.filter((_, j) => j !== i)); setOpenDir(null); }} className="h-8 w-8 shrink-0 rounded-lg text-zinc-500 hover:bg-white/5 hover:text-red-300">✕</button>
               </li>
             ))}
-            {scenes.length < 20 && <button type="button" onClick={() => setScenes([...scenes, ""], [...lines, ""], [...dirs, autoDirect({ text: "", i: scenes.length, n: scenes.length + 1, sec, answers })])} className="ml-16 text-sm text-brand">+ Tambah babak</button>}
+            {scenes.length < 20 && <button type="button" onClick={() => setScenes([...scenes, ""], [...lines, ""], [...dirs, autoDirect({ text: "", i: scenes.length, n: scenes.length + 1, sec, answers })])} className="ml-16 text-sm text-brand">+ Add scene</button>}
           </ol>
         )}
       </section>
 
       {/* 4. Semak & jana */}
       <section className="glass space-y-4 rounded-3xl p-5">
-        <h3 className="font-display text-lg font-bold">4 · Semak kos & jana</h3>
+        <h3 className="font-display text-lg font-bold">4 · Review cost & generate</h3>
         {plan?.error ? (
           <a href="/kunci" className="block rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-sm text-amber-200">{plan.error}</a>
-        ) : !plan ? <p className="text-sm text-muted">Memuatkan model…</p> : (
+        ) : !plan ? <p className="text-sm text-muted">Loading models…</p> : (
           <>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <p className="field-label">Model (sama untuk semua babak)</p>
+                <p className="field-label">Model (same for every scene)</p>
                 <select className="input [color-scheme:dark]" value={model} onChange={(e) => { setModel(e.target.value); setResolution(pool.find((m) => m.id === e.target.value)?.resolutions[0] || ""); setAgree(false); }}>
                   {Array.from(new Set(pool.map((m) => m.group || "Model"))).map((g) => (
                     <optgroup key={g} label={g}>
-                      {pool.filter((m) => (m.group || "Model") === g).map((m) => { const c = costOf(m); return <option key={m.id} value={m.id}>{m.name}{m.audio ? " 🔊" : ""}{c != null ? ` · ≈${cr(c)}/babak` : ""}{m.id === cheapest?.id ? " (paling murah)" : ""}</option>; })}
+                      {pool.filter((m) => (m.group || "Model") === g).map((m) => { const c = costOf(m); return <option key={m.id} value={m.id}>{m.name}{m.audio ? " 🔊" : ""}{c != null ? ` · ≈${cr(c)}/scene` : ""}{m.id === cheapest?.id ? " (cheapest)" : ""}</option>; })}
                     </optgroup>
                   ))}
                 </select>
               </div>
               {chosen && chosen.resolutions.length > 0 && (
                 <div>
-                  <p className="field-label">Resolusi</p>
+                  <p className="field-label">Resolution</p>
                   <select className="input [color-scheme:dark]" value={resolution} onChange={(e) => setResolution(e.target.value)}>
                     {chosen.resolutions.map((r) => <option key={r} value={r}>{r}</option>)}
                   </select>
@@ -334,55 +334,55 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
               )}
             </div>
             <div className="rounded-2xl bg-gradient-to-r from-brand/15 to-brand-3/15 p-4 text-sm">
-              <p className="text-base font-bold">Anggaran: {total != null ? `${cr(total)} kredit` : "—"} <span className="font-normal text-zinc-400">({scenes.length || n} babak × {sec} saat × {perScene != null ? cr(perScene) : "?"})</span></p>
-              <p className="mt-1 text-zinc-400">Kredit dipegang oleh Swdbot bagi setiap babak. Babak yang gagal dicuba semula sehingga 3 kali; kredit babak gagal dipulangkan oleh Swdbot.
-                {plan.balance != null && <> Baki anda: <b className="text-white">{cr(plan.balance)}</b>.</>}</p>
-              <p className="mt-1 text-zinc-400">Proses ini mengambil masa (lebih kurang 1–2 minit setiap babak, 3 babak serentak). Biarkan halaman projek terbuka sehingga filem siap dicantum.</p>
+              <p className="text-base font-bold">Estimate: {total != null ? `${cr(total)} credits` : "—"} <span className="font-normal text-zinc-400">({scenes.length || n} scenes × {sec} sec × {perScene != null ? cr(perScene) : "?"})</span></p>
+              <p className="mt-1 text-zinc-400">Swdbot holds credits for each scene. Failed scenes are retried up to 3 times; Swdbot refunds credits for failed scenes.
+                {plan.balance != null && <> Your balance: <b className="text-white">{cr(plan.balance)}</b>.</>}</p>
+              <p className="mt-1 text-zinc-400">This takes a while (about 1–2 minutes per scene, 3 scenes at a time). Keep the project page open until the film is stitched together.</p>
             </div>
             <div className="space-y-3 rounded-2xl border border-white/10 bg-white/[.02] p-4">
-              <p className="field-label">🔊 Sumber bunyi (dialog, naratif, SFX, muzik)</p>
+              <p className="field-label">🔊 Sound source (dialogue, narration, SFX, music)</p>
               <div className="flex flex-wrap gap-2">
-                <button type="button" className={chip(sound === "video")} onClick={() => { setSound("video"); setAgree(false); }}>Model video</button>
-                <button type="button" className={chip(sound === "nereo")} onClick={() => { setSound("nereo"); setAgree(false); }}>Seed Audio 1.5 (Nereo) — suara konsisten</button>
+                <button type="button" className={chip(sound === "video")} onClick={() => { setSound("video"); setAgree(false); }}>Video model</button>
+                <button type="button" className={chip(sound === "nereo")} onClick={() => { setSound("nereo"); setAgree(false); }}>Seed Audio 1.5 (Nereo) — consistent voices</button>
               </div>
               {sound === "nereo" && (nereoOn === false ? (
-                <a href="/kunci" className="block rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-sm text-amber-200">Sambung kunci API Nereo anda dahulu di menu 🔑 Kunci API →</a>
+                <a href="/kunci" className="block rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-sm text-amber-200">Connect your Nereo API key first in the 🔑 API Key menu →</a>
               ) : (
                 <>
-                  <p className="text-xs text-zinc-400">Setiap babak: video dijana dahulu, kemudian Seed Audio 1.5 jana dialog (ikut masa), SFX dan muzik dari arahan pengarah, lalu digabung ke dalam klip. Anggaran bunyi: <b className="text-zinc-200">≈USD {((scenes.length || n) * sec * 0.003125).toFixed(2)}</b> dari baki Nereo. Gerak bibir tidak disegerakkan.</p>
-                  <p className="text-xs font-semibold text-zinc-300">Contoh suara watak (pilihan, maks 6 · MP3/WAV 2–30 saat) — nama mesti sama seperti dalam dialog (cth AMIR, NARATOR)</p>
+                  <p className="text-xs text-zinc-400">Each scene: the video is generated first, then Seed Audio 1.5 generates the dialogue (timed), SFX and music from the director notes, and merges them into the clip. Sound estimate: <b className="text-zinc-200">≈USD {((scenes.length || n) * sec * 0.003125).toFixed(2)}</b> from your Nereo balance. Lip movement is not synced.</p>
+                  <p className="text-xs font-semibold text-zinc-300">Character voice samples (optional, max 6 · MP3/WAV 2–30 sec) — names must match the dialogue (e.g. AMIR, NARRATOR)</p>
                   {voices.map((v, k) => (
                     <div key={k} className="flex flex-wrap items-center gap-2">
-                      <input className="input w-36" placeholder="Nama watak" value={v.name} maxLength={30} onChange={(e) => setVoice(k, { name: e.target.value })} />
+                      <input className="input w-36" placeholder="Character name" value={v.name} maxLength={30} onChange={(e) => setVoice(k, { name: e.target.value })} />
                       <input type="file" accept="audio/*" className="text-xs text-zinc-400" onChange={(e) => uploadVoice(k, e.target.files?.[0])} />
-                      <span className="text-xs">{v.busy ? "Memuat naik…" : v.url ? <span className="text-emerald-300">✓ @audio{k + 1} · {v.seconds}s</span> : v.error ? <span className="text-red-300">{v.error}</span> : null}</span>
+                      <span className="text-xs">{v.busy ? "Uploading…" : v.url ? <span className="text-emerald-300">✓ @audio{k + 1} · {v.seconds}s</span> : v.error ? <span className="text-red-300">{v.error}</span> : null}</span>
                       {voices.length > 1 && <button type="button" onClick={() => setVoices(voices.filter((_, j) => j !== k))} className="text-xs text-zinc-500 hover:text-red-300">✕</button>}
                     </div>
                   ))}
-                  {voices.length < 6 && <button type="button" onClick={() => setVoices([...voices, { name: "" }])} className="text-xs text-brand">+ Tambah suara watak</button>}
+                  {voices.length < 6 && <button type="button" onClick={() => setVoices([...voices, { name: "" }])} className="text-xs text-brand">+ Add character voice</button>}
                   <textarea rows={2} maxLength={400} className="input text-xs" value={voiceNotes} onChange={(e) => setVoiceNotes(e.target.value)}
-                    placeholder="Gambaran suara jika tiada contoh — cth: AMIR: lelaki 28 tahun, suara garau & tenang; AINA: perempuan 26 tahun, lembut; NARATOR: lelaki dewasa, hangat" />
-                  <p className="text-[11px] text-zinc-500">Guna hanya suara yang anda ada kebenaran untuk gunakan.</p>
+                    placeholder="Voice descriptions if you have no samples — e.g. AMIR: man, 28, deep & calm voice; AINA: woman, 26, soft; NARRATOR: adult man, warm" />
+                  <p className="text-[11px] text-zinc-500">Only use voices you have permission to use.</p>
                 </>
               ))}
             </div>
             {dialogOn && sound === "video" && (
               <p className={cn("rounded-xl border p-3 text-sm", chosen?.audio ? "border-sky-400/30 bg-sky-400/5 text-sky-200" : "border-amber-400/40 bg-amber-400/10 text-amber-200")}>
                 {chosen?.audio
-                  ? `🔊 Model ini menjana suara. Dialog akan diucapkan dalam ${answers.voiceLang || "Bahasa Melayu"}. Sebutan dan penyegerakan bibir mungkin tidak sempurna — pastikan setiap babak maksimum 2–3 ayat pendek.`
-                  : "Model ini tidak menjana suara — dialog akan diabaikan. Pilih model bertanda 🔊 untuk dialog/naratif."}
+                  ? `🔊 This model generates voices. Dialogue will be spoken in ${answers.voiceLang || "the language it is written in"}. Pronunciation and lip sync may not be perfect — keep each scene to 2–3 short lines at most.`
+                  : "This model doesn't generate voices — dialogue will be ignored. Pick a model marked 🔊 for dialogue/narration."}
               </p>
             )}
-            {short && <p className="rounded-xl border border-red-400/40 bg-red-500/10 p-3 text-sm text-red-200">Baki kredit tidak mencukupi. Kurangkan panjang filem, pilih model lebih murah, atau tambah kredit.</p>}
+            {short && <p className="rounded-xl border border-red-400/40 bg-red-500/10 p-3 text-sm text-red-200">Not enough credits. Shorten the film, pick a cheaper model, or top up.</p>}
             <label className="flex items-start gap-2 text-sm">
               <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-1" />
-              Saya sudah semak semua babak dan setuju kredit ditolak untuk filem ini.
+              I have reviewed every scene and agree to credits being deducted for this film.
             </label>
             <button type="button" disabled={!agree || !filled || busy || short || !chosen || (sound === "nereo" && (nereoOn === false || voices.some((v) => v.busy)))} onClick={submit}
               className="w-full rounded-xl bg-gradient-to-r from-brand to-pink-400 px-5 py-3 font-bold text-white disabled:opacity-40">
-              {busy ? "Memulakan…" : `🎬 Jana filem ${Math.round((scenes.length * sec) / 6) / 10} minit${total != null ? ` (≈${cr(total)} kredit)` : ""}`}
+              {busy ? "Starting…" : `🎬 Generate ${Math.round((scenes.length * sec) / 6) / 10}-minute film${total != null ? ` (≈${cr(total)} credits)` : ""}`}
             </button>
-            {!filled && <p className="text-center text-xs text-zinc-500">Isi sekurang-kurangnya 2 babak (setiap satu 10 aksara atau lebih).</p>}
+            {!filled && <p className="text-center text-xs text-zinc-500">Fill in at least 2 scenes (10 characters or more each).</p>}
           </>
         )}
       </section>
@@ -393,5 +393,5 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
 
 function WordCount({ text }: { text: string }) {
   const w = wordCount(text);
-  return <p className={cn("mt-1 text-right text-xs", w >= STORY_MAX_WORDS ? "text-amber-300" : "text-zinc-500")}>{w.toLocaleString("ms-MY")} / {STORY_MAX_WORDS.toLocaleString("ms-MY")} patah perkataan</p>;
+  return <p className={cn("mt-1 text-right text-xs", w >= STORY_MAX_WORDS ? "text-amber-300" : "text-zinc-500")}>{w.toLocaleString("en-US")} / {STORY_MAX_WORDS.toLocaleString("en-US")} words</p>;
 }

@@ -24,4 +24,4 @@ export function owns(job: { owner?: string | null } | null | undefined, owner: s
   return !!job && !!owner && (job.owner || LEGACY) === owner;
 }
 
-export const NO_KEY = "Sila sambung kunci API Swdbot anda dahulu (menu 🔑 Kunci API). Video akan menggunakan kredit akaun Swdbot anda sendiri.";
+export const NO_KEY = "Please connect your Swdbot API key first (🔑 API Key menu). Videos use your own Swdbot account credits.";

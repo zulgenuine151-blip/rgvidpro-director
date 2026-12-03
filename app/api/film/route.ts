@@ -16,14 +16,14 @@ export async function POST(req: Request) {
   const owner = currentOwner();
   if (!owner) return NextResponse.json({ error: NO_KEY, needKey: true }, { status: 401 });
   const b = await req.json().catch(() => ({}));
-  if (b.confirm !== true) return NextResponse.json({ error: "Sila sahkan babak dan kos dahulu" }, { status: 400 });
+  if (b.confirm !== true) return NextResponse.json({ error: "Please confirm the scenes and cost first" }, { status: 400 });
 
   const scenes: string[] = (Array.isArray(b.scenes) ? b.scenes : []).map((s: unknown) => String(s || "").trim().slice(0, SCENE_TEXT_MAX)).filter(Boolean).slice(0, MAX_SCENES);
-  if (scenes.length < 2) return NextResponse.json({ error: "Filem perlukan sekurang-kurangnya 2 babak" }, { status: 400 });
+  if (scenes.length < 2) return NextResponse.json({ error: "A film needs at least 2 scenes" }, { status: 400 });
   const title = String(b.title || "").trim().slice(0, 100);
   const character = String(b.character || "").trim().slice(0, 1500);
   const context = String(b.context || "").trim().slice(0, 800);
-  const lang = String(b.lang || "").trim().slice(0, 60) || "Malay (Bahasa Melayu)";
+  const lang = String(b.lang || "").trim().slice(0, 60) || "the same language the lines are written in";
   const lines: string[] = scenes.map((_, i) => String((Array.isArray(b.lines) ? b.lines[i] : "") || "").trim().slice(0, 400));
   const hasDialog = lines.some(Boolean);
   const dirs = scenes.map((_, i) => cleanDir(Array.isArray(b.dirs) ? b.dirs[i] : null));
@@ -35,13 +35,13 @@ export async function POST(req: Request) {
     .filter((v: { name: string; url: string }) => v.name && /^https:\/\/[^/]+\/api\/voice\/[a-f0-9]{32}$/.test(v.url))
     .slice(0, 6);
   const voiceNotes = String(b.voiceNotes || "").trim().slice(0, 400);
-  const style = FILM_STYLES[b.style] ? String(b.style) : "Sinematik";
+  const style = FILM_STYLES[b.style] ? String(b.style) : "Cinematic";
   const aspect = ["16:9", "9:16", "1:1"].includes(b.aspect) ? String(b.aspect) : "16:9";
   const images: string[] = (Array.isArray(b.images) ? b.images : []).filter((x: unknown): x is string => typeof x === "string" && x.startsWith("data:image/")).slice(0, 9);
 
   const models = await filmModels().catch(() => []);
   const m = models.find((x) => x.id === b.model) || models[0];
-  if (!m) return NextResponse.json({ error: "Tiada model yang boleh jana babak filem untuk kunci API anda" }, { status: 502 });
+  if (!m) return NextResponse.json({ error: "No model can generate film scenes for your API key" }, { status: 502 });
   const resolution = m.resolutions.includes(b.resolution) ? String(b.resolution) : m.resolutions[0];
   const sec = sceneDuration(m, Number(b.sceneSec) === 30 ? 30 : 15);
 
@@ -59,7 +59,7 @@ export async function POST(req: Request) {
         aud: sound === "nereo" ? { status: "pending" as const, tries: 0, prompt: audioPrompt({ sec, text, line: lines[i], dir: dirs[i], lang, voices, voiceNotes, i, n: scenes.length }) } : undefined, status: "pending", prompt: scenePrompt({ style, character, scenes, i, refs: imageUrls.length, title, context, line: lines[i], lang, sec, dir: dirs[i], audio: sound === "video" && audioCapable(m) }) })),
     };
     await saveFilm(film);
-    await updateJob(job.id, { status: "processing", progress: 1, error: `Babak 0/${scenes.length} siap · memulakan…` });
+    await updateJob(job.id, { status: "processing", progress: 1, error: `Scene 0/${scenes.length} done · starting…` });
     await filmTick(job.id); // hantar 3 babak pertama terus
     return NextResponse.json({ id: job.id });
   } catch (e: any) {

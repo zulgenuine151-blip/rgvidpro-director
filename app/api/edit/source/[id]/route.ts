@@ -11,11 +11,11 @@ export const dynamic = "force-dynamic";
 // GET ?info=1 → maklumat video (tempoh, saiz, model asal jika dari Projek Saya); tanpa info → strim video
 export async function GET(req: Request, { params }: { params: { id: string } }) {
   if (/^\d+$/.test(params.id) && !owns(await getJob(Number(params.id)), currentOwner()))
-    return NextResponse.json({ error: "Video tidak dijumpai" }, { status: 404 });
+    return NextResponse.json({ error: "Video not found" }, { status: 404 });
   const file = sourcePath(params.id);
   let size = 0;
   try { if (file) size = statSync(file).size; } catch {}
-  if (!file || !size) return NextResponse.json({ error: "Video tidak dijumpai" }, { status: 404 });
+  if (!file || !size) return NextResponse.json({ error: "Video not found" }, { status: 404 });
 
   if (new URL(req.url).searchParams.get("info")) {
     const p = await probe(file);

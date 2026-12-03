@@ -25,25 +25,25 @@ export interface Template {
 
 // Gaya visual yang boleh dipilih untuk semua template
 export const STYLES: Record<string, string> = {
-  Sinematik: "cinematic look, anamorphic lens, shallow depth of field, rich color grading, film grain",
-  "Bersih & Moden": "clean modern commercial look, bright soft lighting, minimal set, crisp detail",
-  "Mewah / Premium": "luxury premium aesthetic, dark moody background, golden rim light, slow elegant motion",
-  "Ceria & Warna-warni": "vibrant playful colors, energetic lighting, upbeat mood",
+  Cinematic: "cinematic look, anamorphic lens, shallow depth of field, rich color grading, film grain",
+  "Clean & Modern": "clean modern commercial look, bright soft lighting, minimal set, crisp detail",
+  "Luxury / Premium": "luxury premium aesthetic, dark moody background, golden rim light, slow elegant motion",
+  "Bright & Colourful": "vibrant playful colors, energetic lighting, upbeat mood",
   Anime: "high-quality 2D anime style, expressive characters, painterly backgrounds",
-  "Realistik Telefon": "authentic handheld smartphone footage, natural daylight, realistic skin texture, no studio look",
+  "Phone Realistic": "authentic handheld smartphone footage, natural daylight, realistic skin texture, no studio look",
   "3D Pixar-like": "stylized 3D animation, soft global illumination, appealing rounded shapes",
 };
 
 const styleField: Field = {
   key: "style",
-  label: "Gaya visual",
+  label: "Visual style",
   type: "select",
   options: Object.keys(STYLES),
 };
 
-const imageField = (label = "Gambar rujukan (pilihan)"): Field => ({ key: "image", label, type: "image" });
+const imageField = (label = "Reference image (optional)"): Field => ({ key: "image", label, type: "image" });
 
-const s = (v: Record<string, string>, fallback = "Sinematik") => STYLES[v.style] || STYLES[fallback];
+const s = (v: Record<string, string>, fallback = "Cinematic") => STYLES[v.style] || STYLES[fallback];
 const opt = (txt: string | undefined, pre = "") => (txt && txt.trim() ? `${pre}${txt.trim()}. ` : "");
 
 const QUALITY = "Smooth natural motion, coherent anatomy, stable consistent subject, high detail, no text artifacts, no watermark.";
@@ -51,54 +51,54 @@ const QUALITY = "Smooth natural motion, coherent anatomy, stable consistent subj
 export const TEMPLATES: Template[] = [
   {
     slug: "product-ad",
-    name: "Iklan Produk",
+    name: "Product Ad",
     emoji: "🛍️",
-    tagline: "Video iklan produk yang nampak mahal, dalam beberapa saat",
+    tagline: "A premium-looking product ad video in seconds",
     badge: "Popular",
     defaults: { model: "seedance-2-0-fast", aspect: "9:16", duration: 10, resolution: "720p" },
     fields: [
-      { key: "product", label: "Nama produk", type: "text", placeholder: "cth: Serum Vitamin C 30ml", required: true },
-      { key: "benefit", label: "Kelebihan utama", type: "text", placeholder: "cth: kulit cerah dalam 7 hari" },
-      { key: "setting", label: "Latar", type: "select", options: ["Studio minimalis", "Atas meja marmar", "Alam semula jadi", "Dapur moden", "Bilik tidur selesa", "Bandar waktu malam"] },
+      { key: "product", label: "Product name", type: "text", placeholder: "e.g. Vitamin C Serum 30ml", required: true },
+      { key: "benefit", label: "Key benefit", type: "text", placeholder: "e.g. brighter skin in 7 days" },
+      { key: "setting", label: "Setting", type: "select", options: ["Minimalist studio", "Marble tabletop", "Natural outdoors", "Modern kitchen", "Cozy bedroom", "City at night"] },
       styleField,
-      imageField("Gambar produk (disyorkan)"),
+      imageField("Product image (recommended)"),
     ],
     buildPrompt: (v) =>
       `Premium product commercial for "${v.product}". ${opt(v.benefit, "Key message: ")}` +
       `Setting: ${v.setting || "minimal studio"}. Opening hero shot of the product slowly rotating, macro close-ups of texture and details, ` +
       `light sweeping across the packaging, final beauty shot centered with space for logo. Dynamic but elegant camera moves: slow dolly-in, orbit, rack focus. ` +
-      `${s(v, "Bersih & Moden")}. ${QUALITY}`,
+      `${s(v, "Clean & Modern")}. ${QUALITY}`,
   },
   {
     slug: "ugc-ad",
-    name: "Iklan UGC",
+    name: "UGC Ad",
     emoji: "🤳",
-    tagline: "Gaya testimoni pelanggan sebenar, sesuai untuk TikTok",
+    tagline: "Real-customer testimonial style, perfect for TikTok",
     defaults: { model: "seedance-2-0-fast", aspect: "9:16", duration: 10, resolution: "720p" },
     fields: [
-      { key: "product", label: "Produk", type: "text", placeholder: "cth: Tudung sarung anti-kedut", required: true },
-      { key: "person", label: "Watak", type: "select", options: ["Wanita Melayu 20-an bertudung", "Lelaki Melayu 30-an", "Ibu muda", "Pelajar universiti", "Pakcik mesra 50-an"] },
-      { key: "place", label: "Lokasi", type: "select", options: ["Dalam kereta", "Bilik tidur", "Dapur rumah", "Kafe", "Tepi tingkap"] },
-      { key: "hook", label: "Apa yang dia tunjuk/buat", type: "text", placeholder: "cth: tunjuk tudung tak berkedut lepas seharian" },
-      imageField("Gambar produk (pilihan)"),
+      { key: "product", label: "Product", type: "text", placeholder: "e.g. Wrinkle-free instant hijab", required: true },
+      { key: "person", label: "Character", type: "select", options: ["Malay woman in her 20s wearing a hijab", "Malay man in his 30s", "Young mother", "University student", "Friendly man in his 50s"] },
+      { key: "place", label: "Location", type: "select", options: ["Inside a car", "Bedroom", "Home kitchen", "Cafe", "By the window"] },
+      { key: "hook", label: "What they show / do", type: "text", placeholder: "e.g. shows the hijab still wrinkle-free after a full day" },
+      imageField("Product image (optional)"),
     ],
     buildPrompt: (v) =>
       `Authentic UGC-style vertical video. A ${v.person || "young Malaysian woman"} films herself/himself ${v.place ? `in ${v.place.toLowerCase()}` : "at home"}, ` +
       `holding the phone at arm's length, excitedly showing "${v.product}" to camera. ${opt(v.hook, "Action: ")}` +
       `Natural gestures, genuine smile, small handheld shakes, quick reaction, then holds product close to lens. ` +
-      `${STYLES["Realistik Telefon"]}. ${QUALITY}`,
+      `${STYLES["Phone Realistic"]}. ${QUALITY}`,
   },
   {
     slug: "real-estate",
-    name: "Hartanah",
+    name: "Real Estate",
     emoji: "🏡",
-    tagline: "Walkthrough rumah & projek hartanah yang memikat pembeli",
+    tagline: "Home & property walkthroughs that win buyers",
     defaults: { model: "seedance-2-0-standard", aspect: "16:9", duration: 10, resolution: "720p" },
     fields: [
-      { key: "type", label: "Jenis hartanah", type: "select", options: ["Rumah teres moden", "Banglo mewah", "Kondominium", "Rumah kampung moden", "Kedai pejabat"] },
-      { key: "area", label: "Ruang ditonjolkan", type: "select", options: ["Fasad luar", "Ruang tamu", "Dapur", "Bilik tidur utama", "Kolam renang", "Pandangan udara"] },
-      { key: "time", label: "Waktu", type: "select", options: ["Golden hour petang", "Siang cerah", "Malam berlampu"] },
-      imageField("Gambar hartanah (disyorkan)"),
+      { key: "type", label: "Property type", type: "select", options: ["Modern terrace house", "Luxury bungalow", "Condominium", "Modern kampung house", "Shop office"] },
+      { key: "area", label: "Featured space", type: "select", options: ["Exterior facade", "Living room", "Kitchen", "Master bedroom", "Swimming pool", "Aerial view"] },
+      { key: "time", label: "Time of day", type: "select", options: ["Golden hour", "Bright daylight", "Evening with lights on"] },
+      imageField("Property image (recommended)"),
     ],
     buildPrompt: (v) =>
       `Real estate showcase video of a ${v.type || "modern home"}, focusing on the ${v.area || "living room"}. ` +
@@ -107,47 +107,47 @@ export const TEMPLATES: Template[] = [
   },
   {
     slug: "food",
-    name: "Makanan & F&B",
+    name: "Food & Beverage",
     emoji: "🍜",
-    tagline: "Shot makanan menyelerakan untuk kedai & menu",
-    badge: "Baru",
+    tagline: "Mouth-watering food shots for your shop & menu",
+    badge: "New",
     defaults: { model: "seedance-2-0-fast", aspect: "9:16", duration: 5, resolution: "720p" },
     fields: [
-      { key: "dish", label: "Nama hidangan", type: "text", placeholder: "cth: Nasi lemak ayam berempah", required: true },
-      { key: "action", label: "Aksi", type: "select", options: ["Kuah dituang perlahan", "Wap naik dari pinggan", "Tarik keju meleleh", "Ais jatuh ke dalam air", "Sudu diangkat penuh"] },
+      { key: "dish", label: "Dish name", type: "text", placeholder: "e.g. Nasi lemak with spiced fried chicken", required: true },
+      { key: "action", label: "Action", type: "select", options: ["Sauce poured slowly", "Steam rising from the plate", "Melted cheese pull", "Ice dropping into a drink", "Full spoon lifted to camera"] },
       styleField,
-      imageField("Gambar makanan (pilihan)"),
+      imageField("Food image (optional)"),
     ],
     buildPrompt: (v) =>
       `Mouth-watering food commercial close-up of ${v.dish}. ${v.action || "Steam rising"} in slow motion, glistening textures, ` +
-      `fresh garnish, rustic table setting, macro lens, backlit steam. ${s(v, "Sinematik")}. ${QUALITY}`,
+      `fresh garnish, rustic table setting, macro lens, backlit steam. ${s(v, "Cinematic")}. ${QUALITY}`,
   },
   {
     slug: "social-content",
-    name: "Konten Sosial",
+    name: "Social Content",
     emoji: "📱",
-    tagline: "Klip menarik perhatian untuk Reels, TikTok & Shorts",
+    tagline: "Scroll-stopping clips for Reels, TikTok & Shorts",
     defaults: { model: "seedance-2-0-fast", aspect: "9:16", duration: 5, resolution: "720p" },
     fields: [
-      { key: "idea", label: "Idea ringkas", type: "textarea", placeholder: "cth: kucing pakai cermin mata baca surat khabar di kedai mamak", required: true },
-      { key: "mood", label: "Mood", type: "select", options: ["Lucu", "Inspirasi", "Santai / aesthetic", "Dramatik", "Viral / mengejutkan"] },
+      { key: "idea", label: "Short idea", type: "textarea", placeholder: "e.g. a cat wearing glasses reading a newspaper at a mamak stall", required: true },
+      { key: "mood", label: "Mood", type: "select", options: ["Funny", "Inspirational", "Chill / aesthetic", "Dramatic", "Viral / surprising"] },
       styleField,
     ],
     buildPrompt: (v) =>
       `Scroll-stopping short social video: ${v.idea}. Mood: ${v.mood || "fun"}. Strong visual hook in the first second, ` +
-      `bold composition, dynamic camera, clear single subject. ${s(v, "Ceria & Warna-warni")}. ${QUALITY}`,
+      `bold composition, dynamic camera, clear single subject. ${s(v, "Bright & Colourful")}. ${QUALITY}`,
   },
   {
     slug: "short-film",
-    name: "Filem Pendek",
+    name: "Short Film",
     emoji: "🎬",
-    tagline: "Babak sinematik daripada satu ayat cerita",
+    tagline: "A cinematic scene from a single story sentence",
     defaults: { model: "kling-4-0", aspect: "16:9", duration: 10, resolution: "720p" },
     fields: [
-      { key: "story", label: "Babak cerita", type: "textarea", placeholder: "cth: seorang budak lelaki menunggu ayahnya pulang di stesen keretapi lama ketika hujan", required: true },
-      { key: "genre", label: "Genre", type: "select", options: ["Drama", "Aksi", "Seram", "Fantasi", "Sci-fi", "Romantik", "Komedi"] },
+      { key: "story", label: "Story scene", type: "textarea", placeholder: "e.g. a little boy waits for his father at an old train station in the rain", required: true },
+      { key: "genre", label: "Genre", type: "select", options: ["Drama", "Action", "Horror", "Fantasy", "Sci-fi", "Romance", "Comedy"] },
       styleField,
-      imageField("Gambar watak (pilihan)"),
+      imageField("Character image (optional)"),
     ],
     buildPrompt: (v) =>
       `${v.genre || "Drama"} short film scene: ${v.story}. Establishing wide shot, then medium shot on the character, ` +
@@ -155,31 +155,31 @@ export const TEMPLATES: Template[] = [
   },
   {
     slug: "micro-drama",
-    name: "Drama Mikro",
+    name: "Micro Drama",
     emoji: "🎭",
-    tagline: "Klip drama menegak dengan emosi tinggi",
+    tagline: "Vertical drama clips packed with emotion",
     defaults: { model: "kling-4-0", aspect: "9:16", duration: 10, resolution: "720p" },
     fields: [
-      { key: "scene", label: "Situasi", type: "textarea", placeholder: "cth: isteri terjumpa resit hotel dalam poket suami", required: true },
-      { key: "emotion", label: "Emosi utama", type: "select", options: ["Terkejut", "Sedih", "Marah", "Gembira terharu", "Suspen"] },
-      { key: "place", label: "Lokasi", type: "select", options: ["Ruang tamu rumah", "Pejabat", "Hospital", "Restoran", "Tepi jalan malam"] },
+      { key: "scene", label: "Situation", type: "textarea", placeholder: "e.g. a wife finds a hotel receipt in her husband's pocket", required: true },
+      { key: "emotion", label: "Main emotion", type: "select", options: ["Shock", "Sadness", "Anger", "Tearful joy", "Suspense"] },
+      { key: "place", label: "Location", type: "select", options: ["Family living room", "Office", "Hospital", "Restaurant", "Roadside at night"] },
     ],
     buildPrompt: (v) =>
       `Vertical micro-drama scene, Malaysian characters. ${v.scene}. Location: ${v.place || "living room"}. ` +
       `Emotion: ${v.emotion || "shock"} — subtle facial acting, tense pause, dramatic push-in to close-up, moody soap-opera lighting. ` +
-      `${STYLES.Sinematik}. ${QUALITY}`,
+      `${STYLES.Cinematic}. ${QUALITY}`,
   },
   {
     slug: "music-video",
-    name: "Video Muzik",
+    name: "Music Video",
     emoji: "🎵",
-    tagline: "Visual muzik bergaya untuk lagu anda",
+    tagline: "Stylish music visuals for your song",
     defaults: { model: "seedance-2-0-fast", aspect: "16:9", duration: 10, resolution: "720p" },
     fields: [
-      { key: "vibe", label: "Genre lagu", type: "select", options: ["Pop", "Rock", "Balada", "Hip-hop", "Nasyid", "Lo-fi", "EDM"] },
-      { key: "visual", label: "Visual yang dibayangkan", type: "textarea", placeholder: "cth: penyanyi wanita di atas bumbung bandar KL waktu senja", required: true },
+      { key: "vibe", label: "Song genre", type: "select", options: ["Pop", "Rock", "Ballad", "Hip-hop", "Nasheed", "Lo-fi", "EDM"] },
+      { key: "visual", label: "Visual you imagine", type: "textarea", placeholder: "e.g. a female singer on a KL rooftop at dusk", required: true },
       styleField,
-      imageField("Gambar artis (pilihan)"),
+      imageField("Artist image (optional)"),
     ],
     buildPrompt: (v) =>
       `Music video shot for a ${v.vibe || "pop"} song: ${v.visual}. Rhythmic camera movement synced to an implied beat, ` +
@@ -187,14 +187,14 @@ export const TEMPLATES: Template[] = [
   },
   {
     slug: "brand-film",
-    name: "Filem Jenama",
+    name: "Brand Film",
     emoji: "✨",
-    tagline: "Cerita jenama yang menyentuh hati",
+    tagline: "A heartfelt brand story",
     defaults: { model: "kling-4-0", aspect: "16:9", duration: 10, resolution: "720p" },
     fields: [
-      { key: "brand", label: "Jenama / perniagaan", type: "text", placeholder: "cth: Kedai Kopi Pak Long", required: true },
-      { key: "value", label: "Nilai jenama", type: "text", placeholder: "cth: warisan keluarga sejak 1978" },
-      { key: "audience", label: "Pelanggan sasaran", type: "text", placeholder: "cth: keluarga muda di bandar" },
+      { key: "brand", label: "Brand / business", type: "text", placeholder: "e.g. Pak Long's Coffee Shop", required: true },
+      { key: "value", label: "Brand value", type: "text", placeholder: "e.g. family heritage since 1978" },
+      { key: "audience", label: "Target customers", type: "text", placeholder: "e.g. young urban families" },
       styleField,
     ],
     buildPrompt: (v) =>
@@ -203,13 +203,13 @@ export const TEMPLATES: Template[] = [
   },
   {
     slug: "explainer",
-    name: "Penerangan",
+    name: "Explainer",
     emoji: "💡",
-    tagline: "Terangkan konsep atau servis dengan visual mudah faham",
+    tagline: "Explain a concept or service with easy-to-follow visuals",
     defaults: { model: "seedance-2-0-fast", aspect: "16:9", duration: 10, resolution: "720p" },
     fields: [
-      { key: "topic", label: "Apa yang nak diterangkan", type: "textarea", placeholder: "cth: bagaimana panel solar menjana elektrik untuk rumah", required: true },
-      { key: "style", label: "Gaya visual", type: "select", options: ["3D Pixar-like", "Bersih & Moden", "Anime", "Ceria & Warna-warni"] },
+      { key: "topic", label: "What to explain", type: "textarea", placeholder: "e.g. how solar panels generate electricity for a home", required: true },
+      { key: "style", label: "Visual style", type: "select", options: ["3D Pixar-like", "Clean & Modern", "Anime", "Bright & Colourful"] },
     ],
     buildPrompt: (v) =>
       `Clear educational explainer animation: ${v.topic}. Simple step-by-step visual metaphor, clean background, ` +
@@ -217,28 +217,28 @@ export const TEMPLATES: Template[] = [
   },
   {
     slug: "trailer",
-    name: "Treler Epik",
+    name: "Epic Trailer",
     emoji: "🔥",
-    tagline: "Treler gaya filem besar untuk idea anda",
+    tagline: "A blockbuster-style trailer for your idea",
     defaults: { model: "kling-4-0", aspect: "16:9", duration: 10, resolution: "720p" },
     fields: [
-      { key: "premise", label: "Premis", type: "textarea", placeholder: "cth: pahlawan Melaka menentang armada asing di lautan bergelora", required: true },
-      { key: "genre", label: "Genre", type: "select", options: ["Epik sejarah", "Aksi", "Seram", "Sci-fi", "Fantasi"] },
+      { key: "premise", label: "Premise", type: "textarea", placeholder: "e.g. a Malacca warrior battles a foreign armada on stormy seas", required: true },
+      { key: "genre", label: "Genre", type: "select", options: ["Historical epic", "Action", "Horror", "Sci-fi", "Fantasy"] },
     ],
     buildPrompt: (v) =>
       `Epic ${v.genre || "action"} movie trailer shot: ${v.premise}. Massive scale, dramatic slow motion, sweeping crane shot, ` +
-      `volumetric light, smoke and particles, high stakes atmosphere. ${STYLES.Sinematik}. ${QUALITY}`,
+      `volumetric light, smoke and particles, high stakes atmosphere. ${STYLES.Cinematic}. ${QUALITY}`,
   },
   {
     slug: "photo-animate",
-    name: "Hidupkan Gambar",
+    name: "Animate a Photo",
     emoji: "🖼️",
-    tagline: "Upload gambar, AI jadikan video bergerak",
+    tagline: "Upload a photo and AI turns it into a moving video",
     defaults: { model: "seedance-2-0-fast", aspect: "9:16", duration: 5, resolution: "720p" },
     fields: [
-      { key: "image", label: "Gambar anda", type: "image", required: true },
-      { key: "motion", label: "Pergerakan", type: "select", options: ["Kamera zoom perlahan", "Orang tersenyum & berkelip", "Rambut & kain ditiup angin", "Air & awan bergerak", "Kamera berputar sekeliling"] },
-      { key: "extra", label: "Tambahan (pilihan)", type: "text", placeholder: "cth: kelopak bunga jatuh" },
+      { key: "image", label: "Your image", type: "image", required: true },
+      { key: "motion", label: "Motion", type: "select", options: ["Slow camera zoom", "Person smiles & blinks", "Hair & fabric blowing in the wind", "Water & clouds moving", "Camera orbits around"] },
+      { key: "extra", label: "Extra (optional)", type: "text", placeholder: "e.g. falling flower petals" },
     ],
     buildPrompt: (v) =>
       `Animate this image naturally, preserving the subject's identity and composition. Motion: ${v.motion || "slow camera push-in"}. ` +
@@ -246,12 +246,12 @@ export const TEMPLATES: Template[] = [
   },
   {
     slug: "prompt-sendiri",
-    name: "Prompt Sendiri",
+    name: "Your Own Prompt",
     emoji: "✍️",
-    tagline: "Tampal prompt dari ChatGPT/Claude anda, terus jana",
+    tagline: "Paste a prompt from your ChatGPT/Claude and generate right away",
     defaults: { model: "seedance-2-0-fast", aspect: "9:16", duration: 10, resolution: "720p" },
     fields: [
-      { key: "prompt", label: "Prompt video", type: "textarea", placeholder: "Tampal prompt penuh di sini", required: true },
+      { key: "prompt", label: "Video prompt", type: "textarea", placeholder: "Paste the full prompt here", required: true },
       imageField(),
     ],
     buildPrompt: (v) => v.prompt.trim(),
@@ -260,7 +260,7 @@ export const TEMPLATES: Template[] = [
 
 export const getTemplate = (slug: string) => TEMPLATES.find((t) => t.slug === slug);
 
-// Terjemah pilihan (BM) ke Inggeris supaya model AI faham dengan tepat
+// Map option values (old Malay values kept for saved projects) to precise English phrasing for the AI model
 const EN: Record<string, string> = {
   "Studio minimalis": "minimalist studio", "Atas meja marmar": "on a marble tabletop", "Alam semula jadi": "lush natural outdoors",
   "Dapur moden": "modern kitchen", "Bilik tidur selesa": "cozy bedroom", "Bandar waktu malam": "city at night",
@@ -283,6 +283,15 @@ const EN: Record<string, string> = {
   "Kamera zoom perlahan": "slow camera push-in", "Orang tersenyum & berkelip": "the person smiles and blinks naturally",
   "Rambut & kain ditiup angin": "hair and fabric gently blowing in the wind", "Air & awan bergerak": "water and clouds moving",
   "Kamera berputar sekeliling": "camera slowly orbits around the subject",
+  // English option values → fuller phrasing for the model
+  "Marble tabletop": "on a marble tabletop", "Natural outdoors": "lush natural outdoors", "Young mother": "young Malaysian mother",
+  "University student": "Malaysian university student", "Friendly man in his 50s": "friendly Malaysian man in his 50s", "Cafe": "a cafe",
+  "By the window": "by a sunlit window", "Modern kampung house": "modern Malaysian kampung-style house", "Shop office": "shop office building",
+  "Aerial view": "aerial drone view", "Evening with lights on": "evening with warm interior lights", "Sauce poured slowly": "sauce being poured slowly",
+  "Ice dropping into a drink": "ice cubes dropping into a drink", "Full spoon lifted to camera": "a full spoonful lifted toward camera",
+  "Chill / aesthetic": "calm aesthetic", "Viral / surprising": "surprising, viral", Nasheed: "nasheed",
+  "Slow camera zoom": "slow camera push-in", "Person smiles & blinks": "the person smiles and blinks naturally",
+  "Hair & fabric blowing in the wind": "hair and fabric gently blowing in the wind", "Camera orbits around": "camera slowly orbits around the subject",
 };
 
 export function localizeInputs(t: Template, v: Record<string, string>) {
@@ -293,8 +302,8 @@ export function localizeInputs(t: Template, v: Record<string, string>) {
 
 // Model yang dibenarkan dipilih user (label mesra + id Swdbot)
 export const MODEL_CHOICES = [
-  { id: "seedance-2-0-fast", label: "Pantas & Jimat (Seedance 2.0 Fast)" },
-  { id: "seedance-2-0-standard", label: "Seimbang (Seedance 2.0 Standard)" },
-  { id: "kling-4-0", label: "Kualiti Tinggi (Kling 4.0)" },
+  { id: "seedance-2-0-fast", label: "Fast & Cheap (Seedance 2.0 Fast)" },
+  { id: "seedance-2-0-standard", label: "Balanced (Seedance 2.0 Standard)" },
+  { id: "kling-4-0", label: "High Quality (Kling 4.0)" },
   { id: "minimax-h3", label: "MiniMax H3" },
 ];

@@ -9,24 +9,24 @@ type Mode = "bincang" | "terus";
 type Ai = "claude" | "chatgpt";
 
 const STARTERS: [string, string][] = [
-  ["🛍️ Iklan produk", "Iklan 10 saat untuk produk saya: "],
-  ["🎬 Filem pendek", "Filem pendek tentang "],
-  ["🎵 Video muzik", "Visual video muzik untuk lagu saya yang bertemakan "],
-  ["🍜 Video makanan", "Video makanan yang menyelerakan untuk "],
+  ["🛍️ Product ad", "A 10-second ad for my product: "],
+  ["🎬 Short film", "A short film about "],
+  ["🎵 Music video", "Music video visuals for my song about "],
+  ["🍜 Food video", "A mouth-watering food video for "],
 ];
 
 function brief(idea: string) {
   return [
-    "Anda ialah Pengarah Video AI untuk RG Vid Pro.",
+    "You are the AI Video Director for RG Vid Pro.",
     "",
-    `Idea saya: ${idea}`,
+    `My idea: ${idea}`,
     "",
-    "Cara kerja:",
-    "1. Tanya saya maksimum 3 soalan ringkas dalam Bahasa Melayu (watak, suasana, gaya) untuk lengkapkan idea. Jangan tanya perkara teknikal.",
-    "2. Jika video lebih panjang dari 15 saat, pecahkan kepada beberapa babak (setiap babak 15 saat) dengan watak yang diterangkan sama di setiap babak.",
-    "3. Bina prompt video dalam Bahasa Inggeris untuk setiap babak (shot, gerakan kamera, pencahayaan, gaya), tunjuk kepada saya dan minta pengesahan.",
-    "4. Selepas saya setuju: jika alat SWDBOT Omni (generate_video) tersedia, jana setiap babak (resolution 1080p), tunggu dengan wait_for_job dan beri pautan dari get_result_link.",
-    "   Jika alat itu tiada, beri prompt akhir dalam code block supaya saya tampal di https://director.rgvidpro.com/create/prompt-sendiri",
+    "How to work:",
+    "1. Ask me at most 3 short questions (characters, mood, style) to complete the idea. Don't ask about technical details.",
+    "2. If the video is longer than 15 seconds, split it into several scenes (15 seconds each) with the characters described identically in every scene.",
+    "3. Write an English video prompt for each scene (shot, camera movement, lighting, style), show it to me and ask for confirmation.",
+    "4. Once I agree: if the SWDBOT Omni tool (generate_video) is available, generate each scene (resolution 1080p), wait with wait_for_job and give me the link from get_result_link.",
+    "   If that tool isn't available, give the final prompt in a code block so I can paste it at https://director.rgvidpro.com/create/prompt-sendiri",
   ].join("\n");
 }
 
@@ -49,7 +49,7 @@ export default function PromptBox() {
     const longMin = mm && parseFloat(mm[1].replace(",", ".")) >= 0.5 ? Math.max(1, Math.min(5, Math.round(parseFloat(mm[1].replace(",", "."))))) : ss && Number(ss[1]) > 30 ? Math.max(1, Math.min(5, Math.round(Number(ss[1]) / 60))) : 0;
     if (mode === "bincang") {
       // Video panjang: AI pengguna temu bual cerita penuh dahulu
-      const text = longMin ? claudeBrief({ title: "", story: idea, character: "", minutes: longMin, style: "Sinematik", answers: { idea } }) : brief(idea);
+      const text = longMin ? claudeBrief({ title: "", story: idea, character: "", minutes: longMin, style: "Cinematic", answers: { idea } }) : brief(idea);
       const q = encodeURIComponent(text);
       window.open(ai === "claude" ? `https://claude.ai/new?q=${q}` : `https://chatgpt.com/?q=${q}`, "_blank");
       return;
@@ -58,11 +58,11 @@ export default function PromptBox() {
     if (longMin) { router.push(`/filem?minit=${longMin}&cerita=${encodeURIComponent(idea)}`); return; }
     setBusy(true);
     try {
-      const body = { template: "social-content", inputs: { idea, mood: "Inspirasi", style: "Sinematik" }, images, aspect: "16:9", duration: 10 };
+      const body = { template: "social-content", inputs: { idea, mood: "Inspirational", style: "Cinematic" }, images, aspect: "16:9", duration: 10 };
       const r = await fetch("/api/generate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const d = await r.json();
       if (d.id) router.push(`/projects/${d.id}`);
-      else throw new Error(d.error || "Gagal memulakan");
+      else throw new Error(d.error || "Failed to start");
     } catch (e: any) {
       setErr(e.message); setBusy(false);
     }
@@ -90,17 +90,17 @@ export default function PromptBox() {
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
-          placeholder="Ceritakan video yang anda mahu… cth: iklan 10 saat untuk kopi ais kedai saya, nampak segar dan ceria"
+          placeholder="Describe the video you want… e.g. a 10-second ad for my shop's iced coffee, looking fresh and cheerful"
           className="w-full resize-none bg-transparent px-2 py-1 text-[15px] text-zinc-100 placeholder:text-zinc-500 outline-none"
         />
         <div className="mt-1 flex items-center gap-1">
-          <label title={`Tambah gambar rujukan (sehingga ${MAX_REFS})`} className={cn("grid h-9 w-9 cursor-pointer place-items-center rounded-full bg-white/5 text-lg text-zinc-300 transition hover:bg-white/10", images.length >= MAX_REFS && "pointer-events-none opacity-40")}>
+          <label title={`Add reference images (up to ${MAX_REFS})`} className={cn("grid h-9 w-9 cursor-pointer place-items-center rounded-full bg-white/5 text-lg text-zinc-300 transition hover:bg-white/10", images.length >= MAX_REFS && "pointer-events-none opacity-40")}>
             +
             <input type="file" accept="image/*" multiple className="hidden" onChange={async (e) => { setImages(await addFiles(e.target.files, images)); e.target.value = ""; }} />
           </label>
-          <select value={mode} onChange={(e) => setMode(e.target.value as Mode)} className={sel} aria-label="Mod">
-            <option value="bincang">Bincang dulu</option>
-            <option value="terus">Jana terus</option>
+          <select value={mode} onChange={(e) => setMode(e.target.value as Mode)} className={sel} aria-label="Mode">
+            <option value="bincang">Discuss first</option>
+            <option value="terus">Generate now</option>
           </select>
           {mode === "bincang" && (
             <select value={ai} onChange={(e) => setAi(e.target.value as Ai)} className={sel} aria-label="AI">
@@ -108,12 +108,12 @@ export default function PromptBox() {
               <option value="chatgpt">◎ ChatGPT</option>
             </select>
           )}
-          <span className="ml-auto hidden text-xs text-zinc-500 sm:inline">{mode === "bincang" ? "Dibuka dalam akaun AI anda" : "Terus dijana di sini"}</span>
+          <span className="ml-auto hidden text-xs text-zinc-500 sm:inline">{mode === "bincang" ? "Opens in your AI account" : "Generated right here"}</span>
           <button
             type="button"
             onClick={send}
             disabled={busy}
-            aria-label="Hantar"
+            aria-label="Send"
             className="ml-2 grid h-9 w-9 place-items-center rounded-full bg-gradient-to-br from-brand to-pink-400 text-white shadow-[0_6px_20px_-4px_rgba(255,77,109,.8)] transition hover:scale-105 disabled:opacity-50"
           >
             {busy ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" /> : "↑"}

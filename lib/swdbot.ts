@@ -26,10 +26,10 @@ async function call(path: string, init: RequestInit & { headers?: Record<string,
   try { data = JSON.parse(text); } catch { data = { raw: text.slice(0, 300) }; }
   if (!res.ok) {
     const msg: Record<number, string> = {
-      401: "Kunci API Swdbot anda ditolak — semak semula di menu 🔑 Kunci API", 402: "Kredit Swdbot anda tidak mencukupi — tambah kredit di akaun Swdbot anda",
-      429: "Terlalu banyak permintaan / job serentak — cuba sebentar lagi", 502: "Swdbot sibuk, cuba lagi", 503: "Swdbot sibuk, cuba lagi",
+      401: "Your Swdbot API key was rejected — check it in the 🔑 API Key menu", 402: "Insufficient Swdbot credits — top up your Swdbot account",
+      429: "Too many requests / concurrent jobs — try again shortly", 502: "Swdbot is busy, try again", 503: "Swdbot is busy, try again",
     };
-    throw new Error(`${msg[res.status] || "Ralat Swdbot"} (${res.status}${data?.error ? ": " + data.error : ""})`);
+    throw new Error(`${msg[res.status] || "Swdbot error"} (${res.status}${data?.error ? ": " + data.error : ""})`);
   }
   return data;
 }
@@ -74,7 +74,7 @@ export async function generate(input: GenerateInput): Promise<{ jobId: string; r
     body: JSON.stringify({ model, parameters }),
   });
   const jobId = data?.id ?? data?.job?.id ?? data?.job_id;
-  if (!jobId) throw new Error("Swdbot tidak pulangkan id job");
+  if (!jobId) throw new Error("Swdbot did not return a job id");
   return { jobId: String(jobId), raw: data };
 }
 
@@ -91,7 +91,7 @@ export async function jobStatus(jobId: string): Promise<{ state: JobState; progr
     progress: typeof j?.progress === "number" ? Math.round(j.progress) : undefined,
     eta: typeof j?.eta_seconds === "number" ? j.eta_seconds : undefined,
     mediaPath: typeof first === "string" ? first : first?.url,
-    error: state === "failed" ? String(j?.error || "Gagal dijana (kredit dipulangkan)") : undefined,
+    error: state === "failed" ? String(j?.error || "Generation failed (credits refunded)") : undefined,
   };
 }
 
@@ -103,22 +103,22 @@ export async function downloadResult(jobId: string, mediaPath?: string): Promise
     signal: AbortSignal.timeout(180000),
     headers: sameOrigin ? { Authorization: `Bearer ${key()}`, "User-Agent": UA } : { "User-Agent": UA },
   });
-  if (!res.ok) throw new Error(`Muat turun video gagal (${res.status})`);
+  if (!res.ok) throw new Error(`Video download failed (${res.status})`);
   return res;
 }
 
 // POST /uploads?kind=image — body bait mentah (bukan multipart)
 export async function uploadImage(dataUri: string, filename: string): Promise<string> {
   const m = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(dataUri);
-  if (!m) throw new Error("Format gambar tidak disokong (guna JPG/PNG/WEBP)");
+  if (!m) throw new Error("Unsupported image format (use JPG/PNG/WEBP)");
   const bytes = Buffer.from(m[2], "base64");
-  if (bytes.length > 10 * 1024 * 1024) throw new Error("Gambar melebihi 10 MB");
+  if (bytes.length > 10 * 1024 * 1024) throw new Error("Image exceeds 10 MB");
   const data = await call("/uploads?kind=image", {
     method: "POST",
     headers: { "Content-Type": m[1], "X-Filename": encodeURIComponent(filename) },
     body: bytes,
   });
-  if (!data?.url) throw new Error("Upload gagal: tiada URL");
+  if (!data?.url) throw new Error("Upload failed: no URL");
   return String(data.url);
 }
 
@@ -129,7 +129,7 @@ export async function uploadFile(bytes: Buffer, contentType: string, kind: "vide
     headers: { "Content-Type": contentType, "X-Filename": encodeURIComponent(filename) },
     body: new Uint8Array(bytes),
   });
-  if (!data?.url) throw new Error("Upload gagal: tiada URL");
+  if (!data?.url) throw new Error("Upload failed: no URL");
   return String(data.url);
 }
 
@@ -143,7 +143,7 @@ export interface VideoModel {
   id: string; name: string; params: string[]; credits: number | null;
   imageMax: Record<string, number>; maxImages: number; // had gambar rujukan ikut input_schema
   durations: number[]; resolutions: string[]; aspects: string[]; required: string[];
-  pricing?: Record<string, number>; // cth {"5": 2.86, "720p:10": 12.22} jika API beri
+  pricing?: Record<string, number>; // e.g. {"5": 2.86, "720p:10": 12.22} jika API beri
 }
 const modelCache = new Map<string, { at: number; list: VideoModel[] }>();
 export async function videoModels(): Promise<VideoModel[]> {

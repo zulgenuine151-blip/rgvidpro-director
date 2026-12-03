@@ -12,15 +12,15 @@ export function groupOf(id: string): string {
   const n = norm(id);
   if (n.startsWith("seedance-2-5")) return "Seedance 2.5";
   if (n.startsWith("seedance-2")) return "Seedance 2.0";
-  if (n.startsWith("seedance")) return "Seedance (lama)";
+  if (n.startsWith("seedance")) return "Seedance (older)";
   if (n.startsWith("kling")) return "Kling";
   if (n.startsWith("veo") || n.startsWith("gemini")) return "Google Veo / Gemini";
   if (n.startsWith("minimax") || n.startsWith("hailuo")) return "MiniMax / Hailuo";
   if (n.startsWith("wan")) return "Wan";
   if (n.startsWith("grok")) return "Grok Imagine";
-  return "Lain-lain";
+  return "Others";
 }
-const ORDER = ["Seedance 2.5", "Seedance 2.0", "Seedance (lama)", "Kling", "Google Veo / Gemini", "MiniMax / Hailuo", "Wan", "Grok Imagine", "Lain-lain"];
+const ORDER = ["Seedance 2.5", "Seedance 2.0", "Seedance (older)", "Kling", "Google Veo / Gemini", "MiniMax / Hailuo", "Wan", "Grok Imagine", "Others"];
 
 export function sortModels<T extends { id: string; credits: number | null }>(list: T[]): T[] {
   return list.slice().sort((a, b) => ORDER.indexOf(groupOf(a.id)) - ORDER.indexOf(groupOf(b.id)) || (a.credits ?? 9e9) - (b.credits ?? 9e9));

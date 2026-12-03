@@ -10,10 +10,10 @@ export const runtime = "nodejs";
 // Hidang video dengan sokongan Range (supaya boleh seek di pemain video)
 export async function GET(req: Request, { params }: { params: { id: string } }) {
   const id = String(Number(params.id));
-  if (!owns(await getJob(Number(id)), currentOwner())) return new Response("Tidak dijumpai", { status: 404 });
+  if (!owns(await getJob(Number(id)), currentOwner())) return new Response("Not found", { status: 404 });
   const file = path.join(MEDIA_DIR, `${id}.mp4`);
   let size: number;
-  try { size = statSync(file).size; } catch { return new Response("Tidak dijumpai", { status: 404 }); }
+  try { size = statSync(file).size; } catch { return new Response("Not found", { status: 404 }); }
 
   const range = req.headers.get("range");
   const base = { "Content-Type": "video/mp4", "Accept-Ranges": "bytes", "Cache-Control": "private, max-age=86400",

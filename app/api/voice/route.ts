@@ -16,9 +16,9 @@ export async function POST(req: Request) {
   if (!currentOwner()) return NextResponse.json({ error: NO_KEY, needKey: true }, { status: 401 });
   const { data } = await req.json().catch(() => ({}));
   const m = /^data:(audio\/[\w.+-]+|video\/mp4);base64,(.+)$/.exec(String(data || ""));
-  if (!m) return NextResponse.json({ error: "Format suara tidak disokong (guna MP3, WAV atau M4A)" }, { status: 400 });
+  if (!m) return NextResponse.json({ error: "Unsupported voice format (use MP3, WAV or M4A)" }, { status: 400 });
   const bytes = Buffer.from(m[2], "base64");
-  if (bytes.length > 8 * 1024 * 1024) return NextResponse.json({ error: "Fail suara melebihi 8 MB" }, { status: 400 });
+  if (bytes.length > 8 * 1024 * 1024) return NextResponse.json({ error: "Voice file exceeds 8 MB" }, { status: 400 });
   const dir = path.join(MEDIA_DIR, "voices");
   await mkdir(dir, { recursive: true });
   const token = randomBytes(16).toString("hex");
@@ -28,12 +28,12 @@ export async function POST(req: Request) {
     await run("ffmpeg", ["-y", "-i", src, "-vn", "-t", "30", "-ac", "1", "-ar", "44100", "-b:a", "128k", out], { timeout: 60000 });
     const { stdout } = await run("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", out]);
     const dur = Number(stdout.trim());
-    if (!(dur >= 2)) { await rm(out, { force: true }); return NextResponse.json({ error: "Contoh suara mesti sekurang-kurangnya 2 saat" }, { status: 400 }); }
+    if (!(dur >= 2)) { await rm(out, { force: true }); return NextResponse.json({ error: "Voice sample must be at least 2 seconds" }, { status: 400 }); }
     const h = (k: string) => req.headers.get(k);
     const origin = process.env.PUBLIC_URL || `${h("x-forwarded-proto") || "https"}://${h("x-forwarded-host") || h("host")}`;
     return NextResponse.json({ url: `${origin.replace(/\/$/, "")}/api/voice/${token}`, seconds: Math.round(dur * 10) / 10 });
   } catch {
-    return NextResponse.json({ error: "Fail suara tidak dapat dibaca" }, { status: 400 });
+    return NextResponse.json({ error: "Voice file could not be read" }, { status: 400 });
   } finally {
     await rm(src, { force: true });
   }

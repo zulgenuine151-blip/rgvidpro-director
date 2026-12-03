@@ -17,7 +17,7 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}));
   const urls: string[] = Array.isArray(body.urls) ? body.urls.map(String) : [];
   if (urls.length < 2 || urls.length > 12 || !urls.every((u) => ALLOWED.test(u)))
-    return NextResponse.json({ error: "Beri 2-12 URL klip .mp4 dari swdbot.io" }, { status: 400 });
+    return NextResponse.json({ error: "Provide 2-12 .mp4 clip URLs from swdbot.io" }, { status: 400 });
 
   const name = `film-${Date.now()}`;
   const work = path.join(MEDIA_DIR, "tmp", name);
@@ -26,7 +26,7 @@ export async function POST(req: Request) {
     const parts: string[] = [];
     for (let i = 0; i < urls.length; i++) {
       const res = await fetch(urls[i], { signal: AbortSignal.timeout(120000) });
-      if (!res.ok) throw new Error(`Klip ${i + 1} gagal dimuat turun (${res.status})`);
+      if (!res.ok) throw new Error(`Clip ${i + 1} failed to download (${res.status})`);
       const p = path.join(work, `${i}.mp4`);
       await writeFile(p, Buffer.from(await res.arrayBuffer()));
       parts.push(p);

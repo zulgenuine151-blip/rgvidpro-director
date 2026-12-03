@@ -27,27 +27,27 @@ export async function POST(req: Request) {
   if (!owner) return NextResponse.json({ error: NO_KEY, needKey: true }, { status: 401 });
   const b = await req.json().catch(() => ({}));
   if (/^\d+$/.test(String(b.source)) && !owns(await getJob(Number(b.source)), owner))
-    return NextResponse.json({ error: "Video sumber tidak dijumpai" }, { status: 404 });
-  if (b.confirm !== true) return NextResponse.json({ error: "Sila sahkan ringkasan & kos dahulu" }, { status: 400 });
+    return NextResponse.json({ error: "Source video not found" }, { status: 404 });
+  if (b.confirm !== true) return NextResponse.json({ error: "Please confirm the summary & cost first" }, { status: 400 });
   const src = sourcePath(String(b.source || ""));
-  if (!src) return NextResponse.json({ error: "Video sumber tidak sah" }, { status: 400 });
+  if (!src) return NextResponse.json({ error: "Invalid source video" }, { status: 400 });
   const instruction = String(b.instruction || "").trim().slice(0, 800);
-  if (instruction.length < 8) return NextResponse.json({ error: "Terangkan dengan jelas apa yang perlu ditukar" }, { status: 400 });
+  if (instruction.length < 8) return NextResponse.json({ error: "Describe clearly what needs to change" }, { status: 400 });
   const target = TARGETS[b.target] ? String(b.target) : "lain";
   const family = FAMILIES.some((f) => f.key === b.family) ? String(b.family) : "lain";
 
   const info = await probe(src).catch(() => null);
-  if (!info) return NextResponse.json({ error: "Video sumber tidak dijumpai" }, { status: 404 });
+  if (!info) return NextResponse.json({ error: "Source video not found" }, { status: 404 });
   const start = Math.max(0, Math.round(Number(b.start) * 10) / 10);
   const end = Math.min(info.duration, Math.round(Number(b.end) * 10) / 10);
   const len = end - start;
   if (!(len >= MIN_SLOT && len <= MAX_SLOT + 0.05))
-    return NextResponse.json({ error: `Bahagian yang diedit mesti ${MIN_SLOT}–${MAX_SLOT} saat` }, { status: 400 });
+    return NextResponse.json({ error: `The edited part must be ${MIN_SLOT}–${MAX_SLOT} seconds` }, { status: 400 });
 
   // Model edit mesti salah satu calon yang dibenarkan untuk keluarga ini
   const { list } = await editCandidates(family);
   const m = list.find((x) => x.id === b.model) || list[0];
-  if (!m) return NextResponse.json({ error: "Tiada model edit tersedia" }, { status: 502 });
+  if (!m) return NextResponse.json({ error: "No edit model available" }, { status: 502 });
   const vp = videoParam(m)!;
   const ip = imageParam(m);
   const duration = pickDuration(m, len);
@@ -72,7 +72,7 @@ export async function POST(req: Request) {
     const seg = path.join(work, "seg.mp4");
     await cutSegment(src, start, end, seg);
     const bytes = await readFile(seg);
-    if (bytes.length > 50 * 1024 * 1024) throw new Error("Bahagian video melebihi 50 MB; pilih bahagian lebih pendek");
+    if (bytes.length > 50 * 1024 * 1024) throw new Error("Video section exceeds 50 MB; choose a shorter section");
     const videoUrl = await uploadFile(bytes, "video/mp4", "video", `slot-${job.id}.mp4`);
     const extra: Record<string, unknown> = { [vp]: vp.endsWith("urls") ? [videoUrl] : videoUrl };
     const refs: string[] = (Array.isArray(b.images) ? b.images : b.image ? [b.image] : [])
