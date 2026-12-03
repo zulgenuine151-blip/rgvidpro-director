@@ -5,6 +5,7 @@ import type { Field } from "@/lib/templates";
 import { cn } from "@/lib/cn";
 import ShimmerButton from "@/components/magic/ShimmerButton";
 import RefImages from "@/components/RefImages";
+import { TEMPLATE_DURATIONS, planShots, dialogLines } from "@/lib/shots";
 
 interface Tpl {
   slug: string; name: string; emoji: string; tagline: string;
@@ -56,7 +57,7 @@ function buildBrief(tpl: Tpl, vals: Record<string, string>, aspect: string) {
   ].join("\n");
 }
 
-export default function CreateForm({ tpl, models }: { tpl: Tpl; models: { id: string; label: string; group?: string; credits?: number | null; maxImages?: number; lipsync?: boolean }[] }) {
+export default function CreateForm({ tpl, models }: { tpl: Tpl; models: { id: string; label: string; group?: string; credits?: number | null; maxImages?: number; lipsync?: boolean; durations?: number[]; pricing?: Record<string, number> }[] }) {
   const router = useRouter();
   const [vals, setVals] = useState<Record<string, string>>(() =>
     Object.fromEntries(tpl.fields.map((f) => [f.key, f.type === "select" ? f.options?.[0] || "" : ""]))
@@ -73,7 +74,8 @@ export default function CreateForm({ tpl, models }: { tpl: Tpl; models: { id: st
   const [copied, setCopied] = useState(false);
   const [images, setImages] = useState<string[]>([]);
   const modelMax = models.find((m) => m.id === model)?.maxImages;
-  const lipOk = !!models.find((m) => m.id === model)?.lipsync;
+  const cur = models.find((m) => m.id === model);
+  const lipOk = !!cur?.lipsync;
 
   const set = (k: string, v: string) => setVals((p) => ({ ...p, [k]: v }));
   // Bunyi Seed Audio 1.5 (Nereo): automatik jika kunci Nereo disambung
@@ -87,6 +89,21 @@ export default function CreateForm({ tpl, models }: { tpl: Tpl; models: { id: st
     if (best) setModel(best.id);
   }, [nereoOn, sound, dialog, lipOk]);
   useEffect(() => { fetch("/api/key/nereo", { cache: "no-store" }).then((r) => r.json()).then((d) => setNereoOn(!!d.connected)).catch(() => setNereoOn(false)); }, []);
+
+  // Durasi lebih panjang daripada had model → beberapa shot dicantum
+  const durs = cur?.durations?.length ? cur.durations : model.startsWith("veo-") ? [8] : [5, 10];
+  const nLines = dialogLines(sound ? dialog : "").length;
+  let plan = planShots(durs, duration);
+  if (plan.multi && nereoOn && sound && lipOk && nLines) plan = planShots(durs, duration, true, nLines);
+  const shotCredits = (() => {
+    if (!cur) return null;
+    const p = cur.pricing || {};
+    const v = p[`720p:${plan.sec}`] ?? p[String(plan.sec)];
+    if (typeof v === "number") return v;
+    if (cur.credits == null) return null;
+    return cur.credits * (plan.sec / Math.min(...durs));
+  })();
+  const estCredits = shotCredits != null ? shotCredits * plan.shots : null;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -150,7 +167,13 @@ export default function CreateForm({ tpl, models }: { tpl: Tpl; models: { id: st
           </div>
           <div>
             <label className="field-label">Duration</label>
-            {chips([["5", "5 sec"], ["10", "10 sec"]], String(duration), (v) => setDuration(Number(v)))}
+            {chips(TEMPLATE_DURATIONS.map((d) => [String(d), d === 60 ? "1 min" : `${d} sec`]), String(duration), (v) => setDuration(Number(v)))}
+            <p className="mt-2 text-[11px] text-zinc-400">
+              {plan.multi
+                ? <>🎞️ {plan.shots} shots × {plan.sec} sec{plan.total !== duration ? ` (= ${plan.total} sec)` : ""}, rendered separately and stitched into one video{plan.dialog ? " · one dialogue line per shot for lip-sync" : ""}.</>
+                : plan.sec !== duration ? <>This engine makes {plan.sec} sec in one shot.</> : <>One shot of {plan.sec} sec.</>}
+              {estCredits != null && <> ≈{Number(estCredits.toFixed(1))} credits.</>}
+            </p>
           </div>
           <div>
             <label className="field-label">AI engine</label>
@@ -166,11 +189,14 @@ export default function CreateForm({ tpl, models }: { tpl: Tpl; models: { id: st
             <div className="space-y-2 rounded-2xl border border-white/10 bg-white/[.02] p-3">
               <label className="flex items-center gap-2 text-sm font-semibold">
                 <input type="checkbox" checked={sound} onChange={(e) => setSound(e.target.checked)} />
-                🔊 Seed Audio 1.5 sound — SFX, ambience &amp; music (≈USD {(duration * 0.003125).toFixed(3)})
+                🔊 Seed Audio 1.5 sound — SFX, ambience &amp; music (≈USD {(plan.total * 0.003125).toFixed(3)})
               </label>
               {sound && (
-                <textarea rows={2} maxLength={600} className="input text-sm" value={dialog} onChange={(e) => setDialog(e.target.value)}
+                <textarea rows={plan.multi ? 4 : 2} maxLength={1500} className="input text-sm" value={dialog} onChange={(e) => setDialog(e.target.value)}
                   placeholder={'Dialogue / voice-over (optional) — e.g. WOMAN: "This hijab never wrinkles!" ; NARRATOR: "Try it today."'} />
+              )}
+              {sound && plan.multi && (
+                <p className="text-[11px] text-zinc-400">Separate lines with ; or a new line. Longer videos: each line gets its own shot so the lips match.</p>
               )}
               {lipOk
                 ? <p className="text-[11px] text-emerald-300">👄 Lip-sync: Seed Audio is generated first, then the video is generated from that audio so lips and actions match it.</p>

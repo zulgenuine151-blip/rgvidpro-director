@@ -43,7 +43,7 @@ export default async function Projects() {
               <div className="absolute inset-0 grid place-items-center text-5xl opacity-40">{j.template === "edit-slot" ? "✂️" : j.template === "long-film" ? "🎞️" : tpl(j.template)?.emoji || "🎬"}</div>
             )}
             <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent p-4">
-              <p className="font-semibold">{j.template === "edit-slot" ? "Slot Editing" : j.template === "long-film" ? `Long Film${j.inputs?.title ? ": " + j.inputs.title : ""}` : tpl(j.template)?.name || j.template}</p>
+              <p className="font-semibold">{j.template === "edit-slot" ? "Slot Editing" : j.template === "long-film" ? (j.inputs?.tpl ? j.inputs.title || "Video" : `Long Film${j.inputs?.title ? ": " + j.inputs.title : ""}`) : tpl(j.template)?.name || j.template}</p>
               <p className="text-xs text-zinc-400">#{j.id} · {new Date(j.created_at).toLocaleDateString("ms-MY")}</p>
             </div>
             <span className={cn(

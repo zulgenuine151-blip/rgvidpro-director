@@ -7,6 +7,8 @@ import { allowedChoices, resolveModel } from "@/lib/models";
 import { currentOwner, NO_KEY } from "@/lib/userkey";
 import { nereoKey } from "@/lib/nereo";
 import { saveSound } from "@/lib/sound";
+import { TEMPLATE_DURATIONS, planShots, dialogLines } from "@/lib/shots";
+import { startTemplateFilm } from "@/lib/templateFilm";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -38,19 +40,27 @@ export async function POST(req: Request) {
     const choices = await allowedChoices();
     const model = choices.some((m) => m.id === body.model) ? body.model : resolveModel(t.defaults.model, choices)!;
     const aspect = ASPECTS.includes(body.aspect) ? body.aspect : t.defaults.aspect;
-    let duration = [5, 10].includes(Number(body.duration)) ? Number(body.duration) : t.defaults.duration;
-    if (model.startsWith("veo-")) duration = 8;
+    const want = TEMPLATE_DURATIONS.includes(Number(body.duration)) ? Number(body.duration) : t.defaults.duration;
+    let duration = want;
     // Sesuaikan durasi & resolusi dengan apa yang model ini sokong
     let resolution = t.defaults.resolution;
     const info = (await videoModels().catch(() => [])).find((m) => m.id === model);
-    if (info?.durations.length && !info.durations.includes(duration))
-      duration = info.durations.slice().sort((a, b) => Math.abs(a - duration) - Math.abs(b - duration))[0];
     if (info?.resolutions.length && !info.resolutions.includes(resolution))
       resolution = info.resolutions.includes("720p") ? "720p" : info.resolutions[0];
-
+    const durs = info?.durations.length ? info.durations : model.startsWith("veo-") ? [8] : [5, 10];
+    const dialogIn = typeof body.dialog === "string" ? body.dialog.trim().slice(0, 1500) : "";
+    const nereoOn = body.sound !== false && !!nereoKey();
+    let plan = planShots(durs, want);
+    // Lebih panjang daripada had model: pecah kepada beberapa shot dan cantum (dialog: satu ayat satu shot 5 saat)
+    if (plan.multi && info && nereoOn && audioRefParam(info) && dialogLines(dialogIn).length) plan = planShots(durs, want, true, dialogLines(dialogIn).length);
+    if (!plan.multi || !info) duration = plan.sec;
     const textInputs = { ...inputs, ...(images.length ? { refs: String(images.length) } : {}) };
     let prompt = t.buildPrompt(localizeInputs(t, inputs));
     if (images.length > 1) prompt += ` Use the ${images.length} reference images for the exact appearance of the characters, products and places shown; keep them consistent in every shot.`;
+    if (plan.multi && info) {
+      const r = await startTemplateFilm({ owner, slug: t.slug, name: t.name, prompt, inputs: textInputs, images, model: info, aspect, resolution, plan, dialog: dialogIn, nereo: nereoOn });
+      return NextResponse.json(r, { status: r.error ? 502 : 200 });
+    }
     const job = await createJob({ template: t.slug, model, prompt, inputs: textInputs, aspect, owner });
 
     try {
@@ -60,7 +70,7 @@ export async function POST(req: Request) {
         negative_prompt: "blurry, distorted face, extra fingers, watermark, text, logo artifacts, low quality" };
       // Bunyi Seed Audio 1.5 automatik jika kunci Nereo disambung (boleh dimatikan dengan sound:false)
       if (body.sound !== false && nereoKey()) {
-        const dialog = typeof body.dialog === "string" ? body.dialog.trim().slice(0, 600) : "";
+        const dialog = dialogIn.slice(0, 600);
         const ctx = { template: t.slug, prompt, inputs, dialog, lang: "the same language the lines are written in" };
         const param = info ? audioRefParam(info) : null;
         if (param) {

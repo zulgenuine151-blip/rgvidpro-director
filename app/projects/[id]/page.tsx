@@ -76,7 +76,7 @@ export default function JobPage({ params }: { params: { id: string } }) {
             {job.template === "long-film" && /failed/i.test(job.error || "") && (
               <button onClick={retry} disabled={retrying} className="btn-ghost w-full">{retrying ? "Starting…" : "🔁 Retry failed scenes"}</button>
             )}
-            {job.template !== "edit-slot" && <Link className="btn-ghost w-full" href={job.template === "long-film" ? "/filem" : `/create/${job.template}`}>Make another</Link>}
+            {job.template !== "edit-slot" && <Link className="btn-ghost w-full" href={job.template === "long-film" ? (job.inputs?.tpl ? `/create/${job.inputs.tpl}` : "/filem") : `/create/${job.template}`}>Make another</Link>}
             {job.error && <p className="text-xs text-amber-300">{job.error}</p>}
           </div>
         </div>
@@ -84,7 +84,7 @@ export default function JobPage({ params }: { params: { id: string } }) {
         <div className="mt-6 rounded-3xl border border-red-500/30 bg-red-500/5 p-10 text-center">
           <p className="text-4xl">😕</p>
           <p className="mt-3 font-semibold text-red-300">Failed: {job.error || "unknown error"}</p>
-          <Link href={job.template === "edit-slot" ? "/edit" : job.template === "long-film" ? "/filem" : `/create/${job.template}`} className="btn-ghost mt-6">Try again</Link>
+          <Link href={job.template === "edit-slot" ? "/edit" : job.template === "long-film" ? (job.inputs?.tpl ? `/create/${job.inputs.tpl}` : "/filem") : `/create/${job.template}`} className="btn-ghost mt-6">Try again</Link>
         </div>
       ) : (
         <div className="relative mt-6 overflow-hidden rounded-3xl border border-line bg-panel px-6 py-20 text-center">
