@@ -9,8 +9,8 @@ import { generate, jobStatus, downloadResult, videoModels, audioRefParam, type V
 import { publishAudio, publishVideo, lipsyncPrompt } from "./publicAudio";
 import { updateJob } from "./db";
 import { probe } from "./editing";
-import { SCENE_SEC, LONG_SCENE_SEC } from "./filmPlan";
-import type { Direction } from "./direction";
+import { SCENE_SEC, LONG_SCENE_SEC, scenePrompt } from "./filmPlan";
+import { audioPrompt, type Direction } from "./direction";
 import { estimateCredits } from "./cost";
 import { nereoKey, submitAudio, audioStatus, downloadAudio, NO_NEREO, submitLipsync, videoStatus, estimateLipsync } from "./nereo";
 
@@ -566,5 +566,35 @@ export async function switchFilmModel(id: number, modelId: string): Promise<{ ok
     await saveFilm(f);
     await updateJob(id, { error: `Switched to ${m.name} for scene(s) ${changed.map((i) => i + 1).join(", ") || "—"}` });
     return { ok: true, changed };
+  } finally { busy.delete(id); }
+}
+
+// Betulkan dialog babak filem yang sedang berjalan (cth dialog yang tertinggal).
+// Babak "pending": audio + prompt dibina semula. Babak "done"/"failed": dijana semula (kredit baru).
+// Babak "submitted" (sedang dijana) tidak disentuh — dipulangkan dalam `busyScenes` supaya boleh dicuba lagi kemudian.
+export async function setFilmDialog(id: number, lines: (string | null)[]): Promise<{ ok: boolean; error?: string; updated?: number[]; regenerate?: number[]; busyScenes?: number[] }> {
+  for (let i = 0; i < 40 && busy.has(id); i++) await new Promise((r) => setTimeout(r, 250));
+  if (busy.has(id)) return { ok: false, error: "Film is busy, try again in a few seconds" };
+  busy.add(id);
+  try {
+    const f = await loadFilm(id);
+    if (!f) return { ok: false, error: "Film not found" };
+    if (f.stage !== "scenes") return { ok: false, error: "Film is already being stitched or finished" };
+    const updated: number[] = [], regenerate: number[] = [], busyScenes: number[] = [];
+    const texts = f.scenes.map((x) => x.text);
+    f.scenes.forEach((sc, i) => {
+      const want = lines[i];
+      if (want == null) return;
+      const line = String(want).trim().slice(0, 400);
+      if ((sc.line || "") === line) return;
+      if (sc.status === "submitted") { busyScenes.push(i); return; }
+      sc.line = line || undefined;
+      sc.prompt = scenePrompt({ style: f.style || "Cinematic", character: f.character || "", scenes: texts, i, refs: f.imageUrls.length, title: f.title, line: sc.line, lang: f.lang, sec: f.duration, dir: sc.dir, audio: !!f.audio });
+      if (f.sound === "nereo") sc.aud = { status: "pending", tries: 0, prompt: audioPrompt({ sec: f.duration, text: sc.text, line: sc.line, dir: sc.dir, lang: f.lang, voices: f.voices || [], voiceNotes: f.voiceNotes, i, n: f.scenes.length }) };
+      if (sc.status === "done" || sc.status === "failed") { sc.status = "pending"; sc.tries = 0; sc.error = undefined; sc.charged = undefined; regenerate.push(i); }
+      updated.push(i);
+    });
+    await saveFilm(f);
+    return { ok: true, updated, regenerate, busyScenes };
   } finally { busy.delete(id); }
 }
