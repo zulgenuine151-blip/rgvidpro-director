@@ -55,7 +55,9 @@ export async function POST(req: Request) {
     if (!plan.multi || !info) duration = plan.sec;
     const textInputs = { ...inputs, ...(images.length ? { refs: String(images.length) } : {}) };
     let prompt = t.buildPrompt(localizeInputs(t, inputs));
-    if (images.length && t.slug !== "photo-animate") prompt += ` Use the ${images.length > 1 ? `${images.length} reference images` : "reference image"} for the exact appearance of the characters, products and places shown; keep them consistent in every shot.`;
+    if (images.length && t.slug !== "photo-animate") prompt += ` REFERENCE IMAGES (${images.length}): use them for the exact appearance of the characters, products and places shown; keep them consistent in every shot.` +
+      ` If a reference image shows a person, that exact person is the main character: same face, skin tone, hijab or hair, clothing colours and accessories (e.g. watch, jewellery) as in that image; do not invent a different person or change their outfit colours — this overrides any general description of the character above.` +
+      ` If a reference image shows a product, show that exact product (shape, colour, material, logo placement).`;
     if (plan.multi && info) {
       const r = await startTemplateFilm({ owner, slug: t.slug, name: t.name, prompt, inputs: textInputs, images, model: info, aspect, resolution, plan, dialog: dialogIn, nereo: nereoOn });
       return NextResponse.json(r, { status: r.error ? 502 : 200 });
