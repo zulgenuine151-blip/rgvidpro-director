@@ -5,7 +5,7 @@ import { mkdir, readFile, writeFile, rename, rm } from "fs/promises";
 import { existsSync } from "fs";
 import path from "path";
 import { MEDIA_DIR } from "./media";
-import { generate, jobStatus, downloadResult, videoModels, audioRefParam, type VideoModel } from "./swdbot";
+import { generate, jobStatus, downloadResult, videoModels, audioRefParam, audioRefOk, AUDIO_REF_ERROR, type VideoModel } from "./swdbot";
 import { publishAudio, publishVideo, lipsyncPrompt } from "./publicAudio";
 import { updateJob } from "./db";
 import { probe } from "./editing";
@@ -116,6 +116,8 @@ export async function filmTick(id: number) {
             s.status = "done"; s.error = undefined;
             if (st.charged != null && st.settled) s.charged = st.charged;
           } else if (st.state === "failed") {
+            // Model tolak rujukan audio selepas dihantar: jana semula tanpa lip-sync (suara digabung selepas itu), tanpa kira percubaan
+            if (f.lipsync && !s.noLip && AUDIO_REF_ERROR.test(st.error || "")) { s.noLip = true; s.tries = Math.max(0, s.tries - 1); s.status = "pending"; s.error = undefined; continue; }
             s.error = st.error; s.status = s.tries >= MAX_TRIES ? "failed" : "pending";
           }
         } catch (e: any) { s.error = e.message; }
@@ -128,7 +130,7 @@ export async function filmTick(id: number) {
       const audioReady = (x: Scene) => !f.lipsync || !x.aud || x.aud.status === "done" || x.aud.status === "failed";
       for (const s of f.scenes.filter((x) => x.status === "pending" && audioReady(x))) {
         if (active >= CONCURRENT) break;
-        const lip = !!(f.lipsync && s.aud?.url && !s.noLip);
+        const lip = !!(f.lipsync && s.aud?.url && !s.noLip && audioRefOk(f.model, f.duration, f.imageUrls.length));
         try {
           // Audio lama (sebelum had 30 saat dikuatkuasa): terbit semula versi yang dipotong
           const mp3 = path.join(clipDir(id), `${s.i}.mp3`);

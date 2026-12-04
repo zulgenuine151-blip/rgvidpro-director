@@ -9,7 +9,7 @@ import { MEDIA_DIR } from "./media";
 import { probe } from "./editing";
 import { updateJob } from "./db";
 import { nereoKey, submitAudio, audioStatus, downloadAudio, NO_NEREO } from "./nereo";
-import { generate, type GenerateInput } from "./swdbot";
+import { generate, type GenerateInput, audioRefOk } from "./swdbot";
 import { publishAudio, publicOrigin, lipsyncPrompt } from "./publicAudio";
 
 const run = promisify(execFile);
@@ -137,13 +137,13 @@ async function startVideo(id: number, s: SoundState, audioUrl?: string) {
     extra: lip ? { ...(g.extra || {}), generate_audio: true, [s.param!]: s.param === "audio_url" ? audioUrl : [audioUrl] } : g.extra,
   });
   let r;
-  if (audioUrl && s.param) {
+  if (audioUrl && s.param && audioRefOk(g.model, g.duration || 5, (g.image_urls || []).length)) {
     try { r = await tryGen(true); }
     catch (e: any) {
       if (/429|concurrent|402|Insufficient|401/i.test(e.message)) throw e;
       s.noLip = true; r = await tryGen(false); // model tolak rujukan audio: video biasa, audio tetap digabung
     }
-  } else r = await tryGen(false);
+  } else { if (audioUrl) s.noLip = true; r = await tryGen(false); }
   await updateJob(id, { provider_job_id: r.jobId, status: "processing", progress: 10, error: audioUrl && !s.noLip ? "RG Voice ready · generating video lip-synced to it…" : "Generating video…" });
 }
 

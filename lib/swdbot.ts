@@ -153,6 +153,14 @@ export interface VideoModel {
   pricing?: Record<string, number>; // e.g. {"5": 2.86, "720p:10": 12.22} jika API beri
   promptMax?: number; // had aksara prompt (input_schema.properties.prompt.maxLength)
 }
+// Had rujukan audio (lip-sync) model. Seedance "fusion audio": setiap audio 2–15 s, jumlah ≤ 15 s,
+// dan MESTI bersama rujukan imej/video. Di luar had ini, video dijana biasa dan suara digabung selepas itu.
+export const AUDIO_REF_ERROR = /fusion audio|audio invalid|reference audio|audio.*(duration|length|seconds)/i;
+export function audioRefOk(modelId: string, seconds: number, images: number): boolean {
+  if (/seedance/i.test(modelId)) return seconds <= 15 && images > 0;
+  return seconds <= 30;
+}
+
 // Nama parameter rujukan audio model (cth Seedance 2.x/2.5, Wan 3.0, MAGI-2) — membolehkan lip-sync kepada audio yang diberi
 export function audioRefParam(m: Pick<VideoModel, "params">): string | null {
   return ["audio_urls", "reference_audio_urls", "reference_audios", "audio_url"].find((k) => m.params.includes(k))
