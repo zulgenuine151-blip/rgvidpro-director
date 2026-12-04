@@ -56,7 +56,7 @@ export async function POST(req: Request) {
     if (!plan.multi || !info) duration = plan.sec;
     const textInputs = { ...inputs, ...(images.length ? { refs: String(images.length) } : {}) };
     let prompt = t.buildPrompt(localizeInputs(t, inputs));
-    if (images.length > 1) prompt += ` Use the ${images.length} reference images for the exact appearance of the characters, products and places shown; keep them consistent in every shot.`;
+    if (images.length && t.slug !== "photo-animate") prompt += ` Use the ${images.length > 1 ? `${images.length} reference images` : "reference image"} for the exact appearance of the characters, products and places shown; keep them consistent in every shot.`;
     if (plan.multi && info) {
       const r = await startTemplateFilm({ owner, slug: t.slug, name: t.name, prompt, inputs: textInputs, images, model: info, aspect, resolution, plan, dialog: dialogIn, nereo: nereoOn });
       return NextResponse.json(r, { status: r.error ? 502 : 200 });

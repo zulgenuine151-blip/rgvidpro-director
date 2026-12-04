@@ -41,7 +41,7 @@ const styleField: Field = {
   options: Object.keys(STYLES),
 };
 
-const imageField = (label = "Reference image (optional)"): Field => ({ key: "image", label, type: "image" });
+const imageField = (label = "Character & reference images (optional)"): Field => ({ key: "image", label, type: "image" });
 
 const s = (v: Record<string, string>, fallback = "Cinematic") => STYLES[v.style] || STYLES[fallback];
 const opt = (txt: string | undefined, pre = "") => (txt && txt.trim() ? `${pre}${txt.trim()}. ` : "");
@@ -61,7 +61,7 @@ export const TEMPLATES: Template[] = [
       { key: "benefit", label: "Key benefit", type: "text", placeholder: "e.g. brighter skin in 7 days" },
       { key: "setting", label: "Setting", type: "select", options: ["Minimalist studio", "Marble tabletop", "Natural outdoors", "Modern kitchen", "Cozy bedroom", "City at night"] },
       styleField,
-      imageField("Product image (recommended)"),
+      imageField("Product & character images (product recommended)"),
     ],
     buildPrompt: (v) =>
       `Premium product commercial for "${v.product}". ${opt(v.benefit, "Key message: ")}` +
@@ -80,7 +80,7 @@ export const TEMPLATES: Template[] = [
       { key: "person", label: "Character", type: "select", options: ["Malay woman in her 20s wearing a hijab", "Malay man in his 30s", "Young mother", "University student", "Friendly man in his 50s"] },
       { key: "place", label: "Location", type: "select", options: ["Inside a car", "Bedroom", "Home kitchen", "Cafe", "By the window"] },
       { key: "details", label: "Product details (features, benefits, price/promo)", type: "textarea", placeholder: "e.g. Lightweight sneakers, soft cushioned sole, breathable mesh, comfortable all day, RM89 promo" },
-      imageField("Product image (optional)"),
+      imageField("Product & character images (recommended)"),
     ],
     buildPrompt: (v) =>
       `Authentic UGC-style vertical video. A ${v.person || "young Malaysian woman"} films herself/himself ${v.place ? `in ${v.place.toLowerCase()}` : "at home"}, ` +
@@ -99,7 +99,7 @@ export const TEMPLATES: Template[] = [
       { key: "type", label: "Property type", type: "select", options: ["Modern terrace house", "Luxury bungalow", "Condominium", "Modern kampung house", "Shop office"] },
       { key: "area", label: "Featured space", type: "select", options: ["Exterior facade", "Living room", "Kitchen", "Master bedroom", "Swimming pool", "Aerial view"] },
       { key: "time", label: "Time of day", type: "select", options: ["Golden hour", "Bright daylight", "Evening with lights on"] },
-      imageField("Property image (recommended)"),
+      imageField("Property & presenter images (recommended)"),
     ],
     buildPrompt: (v) =>
       `Real estate showcase video of a ${v.type || "modern home"}, focusing on the ${v.area || "living room"}. ` +
@@ -117,7 +117,7 @@ export const TEMPLATES: Template[] = [
       { key: "dish", label: "Dish name", type: "text", placeholder: "e.g. Nasi lemak with spiced fried chicken", required: true },
       { key: "action", label: "Action", type: "select", options: ["Sauce poured slowly", "Steam rising from the plate", "Melted cheese pull", "Ice dropping into a drink", "Full spoon lifted to camera"] },
       styleField,
-      imageField("Food image (optional)"),
+      imageField("Food & character images (optional)"),
     ],
     buildPrompt: (v) =>
       `Mouth-watering food commercial close-up of ${v.dish}. ${v.action || "Steam rising"} in slow motion, glistening textures, ` +
@@ -133,6 +133,7 @@ export const TEMPLATES: Template[] = [
       { key: "idea", label: "Short idea", type: "textarea", placeholder: "e.g. a cat wearing glasses reading a newspaper at a mamak stall", required: true },
       { key: "mood", label: "Mood", type: "select", options: ["Funny", "Inspirational", "Chill / aesthetic", "Dramatic", "Viral / surprising"] },
       styleField,
+      imageField("Character & reference images (optional)"),
     ],
     buildPrompt: (v) =>
       `Scroll-stopping short social video: ${v.idea}. Mood: ${v.mood || "fun"}. Strong visual hook in the first second, ` +
@@ -148,7 +149,7 @@ export const TEMPLATES: Template[] = [
       { key: "story", label: "Story scene", type: "textarea", placeholder: "e.g. a little boy waits for his father at an old train station in the rain", required: true },
       { key: "genre", label: "Genre", type: "select", options: ["Drama", "Action", "Horror", "Fantasy", "Sci-fi", "Romance", "Comedy"] },
       styleField,
-      imageField("Character image (optional)"),
+      imageField("Character images (optional)"),
     ],
     buildPrompt: (v) =>
       `${v.genre || "Drama"} short film scene: ${v.story}. Establishing wide shot, then medium shot on the character, ` +
@@ -164,6 +165,7 @@ export const TEMPLATES: Template[] = [
       { key: "scene", label: "Situation", type: "textarea", placeholder: "e.g. a wife finds a hotel receipt in her husband's pocket", required: true },
       { key: "emotion", label: "Main emotion", type: "select", options: ["Shock", "Sadness", "Anger", "Tearful joy", "Suspense"] },
       { key: "place", label: "Location", type: "select", options: ["Family living room", "Office", "Hospital", "Restaurant", "Roadside at night"] },
+      imageField("Character & reference images (optional)"),
     ],
     buildPrompt: (v) =>
       `Vertical micro-drama scene, Malaysian characters. ${v.scene}. Location: ${v.place || "living room"}. ` +
@@ -180,7 +182,7 @@ export const TEMPLATES: Template[] = [
       { key: "vibe", label: "Song genre", type: "select", options: ["Pop", "Rock", "Ballad", "Hip-hop", "Nasheed", "Lo-fi", "EDM"] },
       { key: "visual", label: "Visual you imagine", type: "textarea", placeholder: "e.g. a female singer on a KL rooftop at dusk", required: true },
       styleField,
-      imageField("Artist image (optional)"),
+      imageField("Artist & character images (optional)"),
     ],
     buildPrompt: (v) =>
       `Music video shot for a ${v.vibe || "pop"} song: ${v.visual}. Rhythmic camera movement synced to an implied beat, ` +
@@ -197,6 +199,7 @@ export const TEMPLATES: Template[] = [
       { key: "value", label: "Brand value", type: "text", placeholder: "e.g. family heritage since 1978" },
       { key: "audience", label: "Target customers", type: "text", placeholder: "e.g. young urban families" },
       styleField,
+      imageField("Character & reference images (optional)"),
     ],
     buildPrompt: (v) =>
       `Emotional brand film for ${v.brand}. ${opt(v.value, "Core value: ")}${opt(v.audience, "Audience: ")}` +
@@ -211,6 +214,7 @@ export const TEMPLATES: Template[] = [
     fields: [
       { key: "topic", label: "What to explain", type: "textarea", placeholder: "e.g. how solar panels generate electricity for a home", required: true },
       { key: "style", label: "Visual style", type: "select", options: ["3D Pixar-like", "Clean & Modern", "Anime", "Bright & Colourful"] },
+      imageField("Character & reference images (optional)"),
     ],
     buildPrompt: (v) =>
       `Clear educational explainer animation: ${v.topic}. Simple step-by-step visual metaphor, clean background, ` +
@@ -225,6 +229,7 @@ export const TEMPLATES: Template[] = [
     fields: [
       { key: "premise", label: "Premise", type: "textarea", placeholder: "e.g. a Malacca warrior battles a foreign armada on stormy seas", required: true },
       { key: "genre", label: "Genre", type: "select", options: ["Historical epic", "Action", "Horror", "Sci-fi", "Fantasy"] },
+      imageField("Character & reference images (optional)"),
     ],
     buildPrompt: (v) =>
       `Epic ${v.genre || "action"} movie trailer shot: ${v.premise}. Massive scale, dramatic slow motion, sweeping crane shot, ` +
@@ -253,7 +258,7 @@ export const TEMPLATES: Template[] = [
     defaults: { model: "seedance-2-0-fast", aspect: "9:16", duration: 10, resolution: "720p" },
     fields: [
       { key: "prompt", label: "Video prompt", type: "textarea", placeholder: "Paste the full prompt here", required: true },
-      imageField(),
+      imageField("Character & reference images (optional)"),
     ],
     buildPrompt: (v) => v.prompt.trim(),
   },
