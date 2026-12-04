@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { cn } from "@/lib/cn";
 import RefImages from "@/components/RefImages";
 import { DIR_FIELDS, autoDirect, emptyDir, type Direction } from "@/lib/direction";
-import { FILM_STYLES, MAX_MINUTES, QUESTIONS, SCENE_CHOICES, SCENE_TEXT_MAX, STORY_MAX_CHARS, STORY_MAX_WORDS, PASTE_MAX_WORDS, clampWords, isFullStory, isLongStory, wordCount, claudeBrief, contextFromAnswers, langOf, missingRequired, parseScript, planFromAnswers, sceneCount, splitStory, wantsDialog, extractDialog } from "@/lib/filmPlan";
+import { FILM_STYLES, MAX_MINUTES, QUESTIONS, SCENE_CHOICES, SCENE_TEXT_MAX, STORY_MAX_CHARS, STORY_MAX_WORDS, PASTE_MAX_WORDS, clampWords, isFullStory, isLongStory, wordCount, claudeBrief, contextFromAnswers, langOf, missingRequired, parseScript, isBriefText, storyFromBrief, planFromAnswers, sceneCount, splitStory, wantsDialog, extractDialog } from "@/lib/filmPlan";
 
 type Plan = { balance: number | null; cheapest?: string | null; models: { id: string; name: string; group?: string; credits: number | null; maxSec: number; cost?: Record<string, number | null>; resolutions: string[]; maxImages: number; audio: boolean; lipsync?: boolean }[]; error?: string };
 const cr = (n: number) => (Math.round(n * 100) / 100).toString();
@@ -52,6 +52,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
   const dialogOn = wantsDialog(answers) || lines.some((l) => l.trim());
   const [paste, setPaste] = useState("");
   const [showPaste, setShowPaste] = useState(false);
+  const [briefPasted, setBriefPasted] = useState(false);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [model, setModel] = useState("");
   const [resolution, setResolution] = useState("");
@@ -120,7 +121,21 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
     if (l.some(Boolean) && !wantsDialog(answers)) setA("dialog", "Dialogue + narration");
     setScenes(s, l, autoAll(s)); setAgree(false);
   }
+  // Pecah cerita biasa kepada babak (dikongsi oleh tampal cerita & "brief tertampal")
+  function scenesFromStory(body: string) {
+    const s2 = splitStory(body, n); const l2 = s2.map((t) => extractDialog(t, sec));
+    if (l2.some(Boolean) && !wantsDialog(answers)) setA("dialog", "Dialogue + narration");
+    setErr(""); setBriefPasted(false); setScenes(s2, l2, autoAll(s2)); setShowPaste(false); setAgree(false);
+  }
   function importPaste() {
+    if (isBriefText(paste)) {
+      // User tertampal brief (arahan untuk Claude), bukan jawapan Claude
+      const b = storyFromBrief(paste);
+      if (b.characters && !character.trim()) setCharacter(b.characters.slice(0, 1500));
+      setBriefPasted(true);
+      setErr("This is the BRIEF for Claude/ChatGPT, not the scene plan. Paste it into Claude or ChatGPT, answer its questions, then paste the SCENE 1 … SCENE " + n + " it writes back here.");
+      return;
+    }
     const { scenes: got, lines: gotLines, dirs: gotDirs } = parseScript(paste);
     const w = /^\s*[*#-]*\s*(?:watak|characters?)\s*[*]*\s*[:\-–]\s*[*]*\s*(.+)$/im.exec(paste);
     if (w && !character.trim()) setCharacter(w[1].trim());
@@ -128,9 +143,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
       // Tiada "SCENE 1:" — anggap ia cerita penuh (cth jalan cerita dari Claude/ChatGPT) dan pecahkan kepada babak
       const body = paste.replace(/^\s*[*#-]*\s*(?:watak|characters?)\s*[*]*\s*[:\-–].*$/gim, "").trim();
       if (wordCount(body) < 30) { setErr("No scenes detected. Paste a plan with 'SCENE 1:', 'SCENE 2:'… or paste the full story (at least 30 words)."); return; }
-      const s2 = splitStory(body, n); const l2 = s2.map((t) => extractDialog(t, sec));
-      if (l2.some(Boolean) && !wantsDialog(answers)) setA("dialog", "Dialogue + narration");
-      setErr(""); setScenes(s2, l2, autoAll(s2)); setShowPaste(false); setAgree(false);
+      scenesFromStory(body);
       return;
     }
     if (gotLines.some(Boolean) && !wantsDialog(answers)) setA("dialog", "Dialogue + narration");
@@ -287,6 +300,12 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
               placeholder={"SCENE 1: ...\nSCENE 2: ...\nCHARACTERS: ...\n\n— or paste the whole story from Claude / ChatGPT (up to 5,000 words) and it will be split into scenes"} />
             <p className="text-xs text-zinc-500">{wordCount(paste).toLocaleString()} / {PASTE_MAX_WORDS.toLocaleString()} words · each scene keeps up to ±750 words</p>
             <button type="button" onClick={importPaste} className="rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white">Use this plan</button>
+            {briefPasted && storyFromBrief(paste).story && (
+              <div className="rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-sm text-amber-100">
+                <p>⚠️ You pasted the <b>brief</b> (the instructions for Claude/ChatGPT), not Claude's answer. Best result: open Claude or ChatGPT, paste this brief there, answer its questions, then paste the <b>SCENE 1 … SCENE {n}</b> lines it writes back here.</p>
+                <button type="button" onClick={() => scenesFromStory(storyFromBrief(paste).story)} className="btn-ghost mt-2 text-xs">Or split the story inside this brief into {n} scenes now (no AI)</button>
+              </div>
+            )}
           </div>
         )}
         {!scenes.length ? (
@@ -403,6 +422,11 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
               </p>
             )}
             {short && <p className="rounded-xl border border-red-400/40 bg-red-500/10 p-3 text-sm text-red-200">Not enough credits. Shorten the film, pick a cheaper model, or top up.</p>}
+            {lines.some((l) => /(^|;\s*)CHARACTER:/.test(l || "")) && (
+              <p className="rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-sm text-amber-200">
+                ⚠️ Some dialogue lines start with <b>CHARACTER:</b> because the speaker couldn't be worked out from the story. Replace it with the speaker's name (e.g. AMIR: "…") in each scene's 💬 Dialogue box, so the right voice is used.
+              </p>
+            )}
             {missingDialog > 0 && (
               <p className="rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-sm text-amber-200">
                 ⚠️ Your story has {storyQuotes} line(s) of dialogue, but only {dialogCount} are in the scenes' 💬 Dialogue boxes. Lines not in a Dialogue box will NOT be spoken. Check each scene and who is speaking (e.g. HAKIM: "…") before generating.

@@ -63,7 +63,8 @@ const QUOTE_ONLY = /^\s*["“][^"”]{1,600}["”]\s*$/;
 export function characterNames(story: string): string[] {
   const counts = new Map<string, number>();
   for (const m of story.matchAll(/(?<![\p{L}'-])([A-Z][a-z][\p{L}'-]*)(?:\s+([A-Z][a-z][\p{L}'-]*))?/gu)) {
-    for (const w of [m[1], m[2]]) if (w && !NOT_NAMES.has(w) && !TITLES.has(w)) counts.set(w, (counts.get(w) || 0) + 1);
+    // Bukan nama: kata ganti/peranan ("Isterinya", "Suaminya" — berakhir -nya), "Si", "Sang"
+    for (const w of [m[1], m[2]]) if (w && !NOT_NAMES.has(w) && !TITLES.has(w) && !/nya$/i.test(w) && !/^(Si|Sang|Para|Kedua|Mereka)$/.test(w)) counts.set(w, (counts.get(w) || 0) + 1);
   }
   return [...counts].filter(([, c]) => c >= 2).map(([w]) => w);
 }
@@ -131,8 +132,19 @@ export function splitStory(story: string, n: number): string[] {
 
 // Tampal rancangan dari Claude/ChatGPT: "BABAK 1: ...", "Babak 2 - ...", "Scene 3: ..."
 // "BABAK 3: aksi … | Peralihan: … | Dialog: AMIR: "…" ; NARATOR: "…"" → { scenes, lines }
+// Brief yang laman sediakan untuk Claude/ChatGPT (bukan jawapan mereka) — jangan dibaca sebagai babak
+export function isBriefText(text: string) {
+  return /short-film director & screenwriter for RG Vid Pro|^\s*HOW TO WORK:|I will paste this result at https?:\/\/[^\s]*\/filem/im.test(text);
+}
+// Ambil cerita & watak dari dalam brief (bila user tertampal brief, bukan jawapan Claude)
+export function storyFromBrief(text: string): { story: string; characters: string } {
+  const story = (/My idea\/story:\s*([\s\S]*?)(?:\n\s*Characters:|\n\s*What I've told you|\n\s*HOW TO WORK:|$)/i.exec(text)?.[1] || "").trim();
+  const characters = (/\n\s*Characters:\s*([\s\S]*?)(?:\n\s*What I've told you|\n\s*HOW TO WORK:|$)/i.exec(text)?.[1] || "").trim();
+  return { story, characters };
+}
 export function parseScript(text: string): { scenes: string[]; lines: string[]; dirs: Partial<Direction>[] } {
-  const raw = parseScenes(text);
+  // Baris contoh format ("SCENE 1: <what happens, …>", "SCENE 2: ...") bukan babak sebenar
+  const raw = parseScenes(text).filter((r) => !/<\s*what happens|^\s*\.{2,}\s*$|^\s*…\s*$/i.test(r));
   const scenes: string[] = [], lines: string[] = [], dirs: Partial<Direction>[] = [];
   for (const r of raw) {
     const parts = r.split("|").map((x) => x.trim()).filter(Boolean);
