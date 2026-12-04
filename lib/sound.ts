@@ -50,6 +50,16 @@ const LOOK: Record<string, string> = {
   "explainer": "clean light corporate music; soft UI pops and whooshes on transitions",
   "trailer": "epic trailer score with deep impacts, risers and a big hit at the end",
   "photo-animate": "subtle ambience fitting the scene; soft gentle music",
+  "film-teaser": "dark minimal teaser score: low drones, heartbeat pulses, eerie silence, one sharp hit before the cut to black",
+  "event-promo": "high-energy hype music with risers, drops and crowd cheers; whooshes on transitions",
+  "fashion-lookbook": "stylish runway beat (deep house / chic pop); footsteps and fabric swishes",
+  "beauty-ad": "soft elegant music; gentle sparkles, liquid drops and pump sounds on the product shots",
+  "festive-greeting": "warm traditional festive music fitting the celebration; family chatter and ambience",
+  "car-ad": "powerful cinematic music; engine roar, tyre and wind whooshes on the passes",
+  "travel-promo": "uplifting adventurous music; waves, birds, wind and city ambience matching the places",
+  "fitness": "pumping workout music with heavy beat; breathing, impacts and weights clanking",
+  "kids-story": "playful gentle children's music; cute cartoon sound effects",
+  "app-launch": "modern upbeat tech music; UI taps, pops and whooshes on screen moments",
 };
 
 export function soundPrompt(o: { template: string; prompt: string; inputs: Record<string, string>; seconds: number; dialog?: string; lang?: string }) {

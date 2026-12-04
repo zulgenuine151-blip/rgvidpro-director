@@ -236,6 +236,183 @@ export const TEMPLATES: Template[] = [
       `volumetric light, smoke and particles, high stakes atmosphere. ${STYLES.Cinematic}. ${QUALITY}`,
   },
   {
+    slug: "film-teaser",
+    name: "Film Teaser",
+    emoji: "🎞️",
+    tagline: "A mysterious 15–30 sec teaser that leaves people wanting more",
+    badge: "New",
+    defaults: { model: "seedance-2-0-fast", aspect: "16:9", duration: 15, resolution: "720p" },
+    fields: [
+      { key: "title", label: "Film title", type: "text", placeholder: "e.g. Bayangan Kampung Lama", required: true },
+      { key: "hook", label: "The mystery / hook", type: "textarea", placeholder: "e.g. a girl returns to her late grandmother's village and finds a door that should not exist", required: true },
+      { key: "genre", label: "Genre", type: "select", options: ["Horror", "Thriller", "Drama", "Action", "Romance", "Fantasy", "Sci-fi"] },
+      { key: "release", label: "Release line (optional)", type: "text", placeholder: "e.g. Coming soon to cinemas, Raya 2027" },
+      imageField("Character & reference images (optional)"),
+    ],
+    buildPrompt: (v) =>
+      `Cinematic ${v.genre || "thriller"} film TEASER for "${v.title}". Mystery: ${v.hook}. ` +
+      `Reveal very little: quick fragmented glimpses, a slow ominous push-in, silhouettes and partial faces, one striking hero image, ` +
+      `rising tension then a sudden cut to darkness on the final beat. Motivated low-key lighting, atmospheric haze, deliberate pacing. ` +
+      `${opt(v.release, "Final moment: hold an empty dark frame for the title card — ")}${STYLES.Cinematic}. ${QUALITY}`,
+  },
+  {
+    slug: "event-promo",
+    name: "Event Promo",
+    emoji: "📣",
+    tagline: "Hype video for a launch, sale, concert or program",
+    defaults: { model: "seedance-2-0-fast", aspect: "9:16", duration: 10, resolution: "720p" },
+    fields: [
+      { key: "event", label: "Event name", type: "text", placeholder: "e.g. Mega Sale 12.12 / Karnival Usahawan", required: true },
+      { key: "details", label: "What, when, where", type: "textarea", placeholder: "e.g. up to 70% off, 12 Dec, all outlets nationwide" },
+      { key: "mood", label: "Mood", type: "select", options: ["Energetic & hype", "Elegant & classy", "Fun & family", "Festive"] },
+      styleField,
+      imageField("Character & reference images (optional)"),
+    ],
+    buildPrompt: (v) =>
+      `Promotional hype video for the event "${v.event}". ${opt(v.details, "Details: ")}Mood: ${v.mood || "energetic"}. ` +
+      `Fast rhythmic cuts, excited crowd reactions, confetti and light bursts, dynamic camera whips, clean centred space near the end for the event title. ` +
+      `${s(v, "Bright & Colourful")}. ${QUALITY}`,
+  },
+  {
+    slug: "fashion-lookbook",
+    name: "Fashion Lookbook",
+    emoji: "👗",
+    tagline: "Show off clothing, hijab or accessories like a fashion brand",
+    defaults: { model: "seedance-2-0-fast", aspect: "9:16", duration: 10, resolution: "720p" },
+    fields: [
+      { key: "item", label: "Outfit / item", type: "text", placeholder: "e.g. satin baju kurung in emerald green", required: true },
+      { key: "wearer", label: "Model", type: "select", options: ["Malay woman in hijab", "Malay man", "Young woman", "Mother and daughter", "Couple"] },
+      { key: "place", label: "Location", type: "select", options: ["Clean studio", "City street", "Garden", "Luxury hotel lobby", "Beach at sunset"] },
+      styleField,
+      imageField("Outfit & model images (recommended)"),
+    ],
+    buildPrompt: (v) =>
+      `Fashion lookbook video: ${v.wearer || "a model"} wearing ${v.item}, location: ${v.place || "clean studio"}. ` +
+      `Confident walk toward camera, graceful turn to show the back, fabric flowing, close-ups of texture, stitching and details, final full-body pose. ` +
+      `Smooth gimbal tracking, editorial framing. ${s(v, "Luxury / Premium")}. ${QUALITY}`,
+  },
+  {
+    slug: "beauty-ad",
+    name: "Beauty & Skincare",
+    emoji: "💄",
+    tagline: "Skincare, makeup or perfume ad with glowing results",
+    defaults: { model: "seedance-2-0-fast", aspect: "9:16", duration: 10, resolution: "720p" },
+    fields: [
+      { key: "product", label: "Product", type: "text", placeholder: "e.g. Glow Serum Niacinamide 10%", required: true },
+      { key: "result", label: "Result to show", type: "text", placeholder: "e.g. bright, smooth, dewy skin" },
+      { key: "person", label: "Model", type: "select", options: ["Malay woman in hijab", "Young woman", "Young man", "Woman in her 40s"] },
+      styleField,
+      imageField("Product & model images (recommended)"),
+    ],
+    buildPrompt: (v) =>
+      `Beauty commercial for "${v.product}". ${v.person || "A young woman"} applies the product in front of a mirror: dropper or texture macro shot, ` +
+      `gentle fingertips on skin, then the glowing result${v.result ? ` (${v.result})` : ""} with soft light catching the cheekbones. ` +
+      `Final hero shot of the product with water droplets. ${s(v, "Clean & Modern")}. ${QUALITY}`,
+  },
+  {
+    slug: "festive-greeting",
+    name: "Festive Greeting",
+    emoji: "🌙",
+    tagline: "Raya, CNY, Deepavali, Christmas or Merdeka greetings",
+    defaults: { model: "seedance-2-0-fast", aspect: "9:16", duration: 10, resolution: "720p" },
+    fields: [
+      { key: "festival", label: "Festival", type: "select", options: ["Hari Raya Aidilfitri", "Hari Raya Haji", "Chinese New Year", "Deepavali", "Christmas", "Merdeka / Malaysia Day", "Ramadan"] },
+      { key: "from", label: "From (company / family)", type: "text", placeholder: "e.g. Keluarga Encik Ali / Syarikat ABC" },
+      { key: "scene", label: "Scene", type: "textarea", placeholder: "e.g. a family asks for forgiveness in a kampung house, ketupat and pelita" },
+      styleField,
+      imageField("Family & reference images (optional)"),
+    ],
+    buildPrompt: (v) =>
+      `Warm festive greeting video for ${v.festival || "Hari Raya Aidilfitri"} in Malaysia. ${v.scene || "A family gathers happily at home with traditional decorations."} ` +
+      `Golden warm light, traditional decorations and food, genuine smiles and embraces, gentle slow camera, a heartfelt final wide shot with space for a greeting. ` +
+      `${opt(v.from, "Greeting from ")}${s(v)}. ${QUALITY}`,
+  },
+  {
+    slug: "car-ad",
+    name: "Car & Automotive",
+    emoji: "🚗",
+    tagline: "Car, motorcycle or workshop commercial",
+    defaults: { model: "seedance-2-0-fast", aspect: "16:9", duration: 10, resolution: "720p" },
+    fields: [
+      { key: "vehicle", label: "Vehicle / service", type: "text", placeholder: "e.g. white Proton X50 / car detailing service", required: true },
+      { key: "road", label: "Setting", type: "select", options: ["Coastal highway", "City at night", "Mountain road", "Studio with spotlights", "Workshop / garage"] },
+      { key: "message", label: "Key message", type: "text", placeholder: "e.g. power and comfort for the family" },
+      styleField,
+      imageField("Vehicle & reference images (recommended)"),
+    ],
+    buildPrompt: (v) =>
+      `Automotive commercial: ${v.vehicle}. Setting: ${v.road || "coastal highway"}. ${opt(v.message, "Message: ")}` +
+      `Low tracking shots alongside the moving vehicle, sweeping drone shot, close-ups of headlights, wheels and details, reflections gliding over the paint, ` +
+      `final hero shot. ${s(v, "Cinematic")}. ${QUALITY}`,
+  },
+  {
+    slug: "travel-promo",
+    name: "Travel & Tourism",
+    emoji: "✈️",
+    tagline: "Make people want to visit a place, hotel or homestay",
+    defaults: { model: "seedance-2-0-fast", aspect: "9:16", duration: 10, resolution: "720p" },
+    fields: [
+      { key: "place", label: "Destination / property", type: "text", placeholder: "e.g. Langkawi / Homestay Bukit Fraser", required: true },
+      { key: "highlights", label: "Highlights", type: "textarea", placeholder: "e.g. sunrise over the sea, cable car, local seafood, infinity pool" },
+      { key: "traveller", label: "Travellers", type: "select", options: ["Young couple", "Family with kids", "Group of friends", "Solo traveller"] },
+      styleField,
+      imageField("Place & traveller images (optional)"),
+    ],
+    buildPrompt: (v) =>
+      `Travel promo for ${v.place}. ${opt(v.highlights, "Highlights: ")}${v.traveller || "A young couple"} enjoys the trip: ` +
+      `breathtaking drone reveal, golden-hour moments, laughter, local food close-ups, a calm closing wide shot. ${s(v)}. ${QUALITY}`,
+  },
+  {
+    slug: "fitness",
+    name: "Fitness & Sport",
+    emoji: "💪",
+    tagline: "Gym, sports class, coach or supplement promo",
+    defaults: { model: "seedance-2-0-fast", aspect: "9:16", duration: 10, resolution: "720p" },
+    fields: [
+      { key: "offer", label: "Gym / class / product", type: "text", placeholder: "e.g. HIIT class at FitZone / whey protein", required: true },
+      { key: "activity", label: "Activity", type: "select", options: ["Weight training", "HIIT / cardio", "Running", "Badminton", "Futsal", "Yoga", "Martial arts"] },
+      { key: "person", label: "Athlete", type: "select", options: ["Young man", "Woman in sports hijab", "Group class", "Coach with client"] },
+      styleField,
+      imageField("Athlete & reference images (optional)"),
+    ],
+    buildPrompt: (v) =>
+      `High-energy fitness promo for ${v.offer}. ${v.person || "An athlete"} doing ${v.activity || "training"}: sweat, determination, ` +
+      `slow-motion power moments, punchy cuts on the beat, low angles, dramatic side light, a proud final pose. ${s(v, "Cinematic")}. ${QUALITY}`,
+  },
+  {
+    slug: "kids-story",
+    name: "Kids Story",
+    emoji: "🧸",
+    tagline: "Cute animated story or lesson for children",
+    defaults: { model: "seedance-2-0-fast", aspect: "16:9", duration: 10, resolution: "720p" },
+    fields: [
+      { key: "story", label: "Story / lesson", type: "textarea", placeholder: "e.g. a little cat learns to share his toys with friends", required: true },
+      { key: "style", label: "Visual style", type: "select", options: ["3D Pixar-like", "Bright & Colourful", "Anime"] },
+      imageField("Character & reference images (optional)"),
+    ],
+    buildPrompt: (v) =>
+      `Gentle children's animated story: ${v.story}. Cute expressive characters, simple clear actions, soft bright colours, friendly safe world, ` +
+      `a happy ending moment. ${s(v, "3D Pixar-like")}. ${QUALITY}`,
+  },
+  {
+    slug: "app-launch",
+    name: "App & Tech Launch",
+    emoji: "📱",
+    tagline: "Launch video for an app, website, gadget or online service",
+    defaults: { model: "seedance-2-0-fast", aspect: "16:9", duration: 10, resolution: "720p" },
+    fields: [
+      { key: "product", label: "App / product", type: "text", placeholder: "e.g. KedaiKu app — order groceries in 30 min", required: true },
+      { key: "problem", label: "Problem it solves", type: "text", placeholder: "e.g. no time to go to the market" },
+      { key: "user", label: "Main user", type: "select", options: ["Busy working mother", "University student", "Small business owner", "Young professional"] },
+      styleField,
+      imageField("App screen, product & character images (optional)"),
+    ],
+    buildPrompt: (v) =>
+      `Tech launch video for ${v.product}. ${opt(v.problem, "Problem: ")}${v.user || "A young professional"} is frustrated, then discovers the solution: ` +
+      `close-ups of fingers tapping a smartphone, sleek UI glow on the face, quick satisfying moments of the problem solved, confident smile, ` +
+      `final product hero shot. ${s(v, "Clean & Modern")}. ${QUALITY}`,
+  },
+  {
     slug: "photo-animate",
     name: "Animate a Photo",
     emoji: "🖼️",
