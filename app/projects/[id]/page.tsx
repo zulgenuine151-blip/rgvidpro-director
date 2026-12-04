@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { fmtRM, voiceRM, usdToRM } from "@/lib/voicePrice";
 import Link from "next/link";
 import NumberTicker from "@/components/magic/NumberTicker";
 import RetroGrid from "@/components/magic/RetroGrid";
@@ -70,7 +71,7 @@ export default function JobPage({ params }: { params: { id: string } }) {
             <Link className="btn-ghost w-full" href={`/edit?mode=cut&job=${job.id}`}>🗑️ Remove / mute shots</Link>
             {job.template === "long-film" && (lipEst?.scenes ? (
               <div className="space-y-2 rounded-xl border border-white/10 p-3 text-xs text-zinc-300">
-                <p>Re-sync the lips of {lipEst.scenes} scene(s) to the RG Voice dialogue with RG Voice video lip sync. Estimated cost: <b>{lipEst.usd != null ? `≈USD ${lipEst.usd}` : "shown in your RG Voice account"}</b> from your RG Voice balance (refunded if it fails).</p>
+                <p>Re-sync the lips of {lipEst.scenes} scene(s) to the RG Voice dialogue with RG Voice video lip sync. Estimated cost: <b>{lipEst.usd != null ? `≈${fmtRM(usdToRM(lipEst.usd))}` : "shown in your RG Voice account"}</b> from your RG Voice balance (refunded if it fails).</p>
                 <button onClick={lipStart} disabled={retrying} className="w-full rounded-lg bg-brand px-3 py-2 font-semibold text-white">{retrying ? "Starting…" : "Confirm lip-sync"}</button>
               </div>
             ) : (

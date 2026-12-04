@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import { fmtRM, voiceRM, usdToRM } from "@/lib/voicePrice";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/cn";
 import RefImages from "@/components/RefImages";
@@ -360,7 +361,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
                 <a href="/kunci" className="block rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-sm text-amber-200">Connect your RG Voice API key first in the 🔑 API Key menu →</a>
               ) : (
                 <>
-                  <p className="text-xs text-zinc-400">Each scene: RG Voice generates the dialogue, SFX and music <b>first</b>, then the video is generated <b>from that audio</b> (@Audio1) so lips, actions and cuts match it, and the same audio becomes the clip's soundtrack. Sound estimate: <b className="text-zinc-200">≈USD {((scenes.length || n) * sec * 0.003125).toFixed(2)}</b> from your RG Voice balance.</p>
+                  <p className="text-xs text-zinc-400">Each scene: RG Voice generates the dialogue, SFX and music <b>first</b>, then the video is generated <b>from that audio</b> (@Audio1) so lips, actions and cuts match it, and the same audio becomes the clip's soundtrack. Sound estimate: <b className="text-zinc-200">≈{fmtRM(voiceRM((scenes.length || n) * sec))}</b> from your RG Voice balance.</p>
                   {chosen && !chosen.lipsync
                     ? <p className="rounded-lg border border-amber-400/40 bg-amber-400/10 p-2 text-xs text-amber-200">⚠️ {chosen.name} can't take audio as a reference, so lips will NOT match the dialogue. Pick a model marked 👄 (e.g. Seedance 2.x / 2.5, Wan 3.0) for real lip-sync.</p>
                     : chosen && <p className="text-xs text-emerald-300">👄 Lip-sync on: {chosen.name} animates the characters' mouths to the RG Voice audio.</p>}

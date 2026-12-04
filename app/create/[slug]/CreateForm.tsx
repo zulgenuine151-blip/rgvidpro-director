@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { fmtRM, voiceRM, usdToRM } from "@/lib/voicePrice";
 import { estimateCredits } from "@/lib/cost";
 import { setLivePrices, type Price } from "@/lib/prices";
 import { useRouter } from "next/navigation";
@@ -192,7 +193,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
             <div className="space-y-2 rounded-2xl border border-white/10 bg-white/[.02] p-3">
               <label className="flex items-center gap-2 text-sm font-semibold">
                 <input type="checkbox" checked={sound} onChange={(e) => setSound(e.target.checked)} />
-                🔊 RG Voice sound — SFX, ambience &amp; music (≈USD {(plan.total * 0.003125).toFixed(3)})
+                🔊 RG Voice sound — SFX, ambience &amp; music (≈{fmtRM(voiceRM(plan.total))})
               </label>
               {sound && (
                 <textarea rows={plan.multi ? 4 : 2} maxLength={1500} className="input text-sm" value={dialog} onChange={(e) => setDialog(e.target.value)}
