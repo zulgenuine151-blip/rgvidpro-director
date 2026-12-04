@@ -20,7 +20,7 @@ export default function MagicCard({ children, className, beam }: { children: Rea
         className
       )}
     >
-      <div className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100 [background:radial-gradient(320px_circle_at_var(--x)_var(--y),rgba(255,77,109,.18),transparent_70%)]" />
+      <div className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100 [background:radial-gradient(320px_circle_at_var(--x)_var(--y),rgba(139,92,246,.18),transparent_70%)]" />
       {beam && <BorderBeam duration={7} />}
       <div className="relative">{children}</div>
     </div>

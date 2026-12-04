@@ -9,7 +9,7 @@ export default function ShimmerButton({ className, children, ...props }: Props) 
       style={{ "--shimmer-width": "120px" } as React.CSSProperties}
       className={cn(
         "group relative inline-flex w-full items-center justify-center overflow-hidden rounded-2xl px-6 py-4 text-lg font-bold text-white",
-        "bg-gradient-to-r from-brand to-brand-2 shadow-[0_10px_40px_-10px_rgba(255,77,109,.8)] transition-transform active:scale-[.98] disabled:cursor-wait disabled:opacity-60",
+        "bg-gradient-to-r from-brand to-brand-2 shadow-[0_10px_40px_-10px_rgba(139,92,246,.8)] transition-transform active:scale-[.98] disabled:cursor-wait disabled:opacity-60",
         className
       )}
       {...props}

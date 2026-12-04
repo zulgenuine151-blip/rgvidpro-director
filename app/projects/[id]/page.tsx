@@ -56,7 +56,7 @@ export default function JobPage({ params }: { params: { id: string } }) {
 
       {job.status === "completed" && job.result_url ? (
         <div className="mt-6 grid items-start gap-6 md:grid-cols-[1fr_260px]">
-          <div className="relative overflow-hidden rounded-3xl border border-line bg-black shadow-[0_30px_80px_-30px_rgba(255,77,109,.5)]">
+          <div className="relative overflow-hidden rounded-3xl border border-line bg-black shadow-[0_30px_80px_-30px_rgba(139,92,246,.5)]">
             <video className={vertical ? "mx-auto max-h-[75vh]" : "w-full"} src={job.result_url} controls autoPlay loop playsInline />
           </div>
           <div className="glass space-y-3 rounded-3xl p-5">
