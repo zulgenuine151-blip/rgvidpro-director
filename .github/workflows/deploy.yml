@@ -1,0 +1,27 @@
+# Auto-deploy: setiap push ke main, minta Coolify bina semula rgvidpro-director (director.rgvidpro.com).
+# Perlukan GitHub secret COOLIFY_TOKEN = API token Coolify dengan kebenaran "deploy".
+name: Deploy to Coolify
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: coolify-deploy
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Coolify deploy
+        env:
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+        run: |
+          if [ -z "$COOLIFY_TOKEN" ]; then echo "::error::GitHub secret COOLIFY_TOKEN belum ditambah"; exit 1; fi
+          code=$(curl -sS -o resp.txt -w '%{http_code}' --max-time 60 \
+            -H "Authorization: Bearer $COOLIFY_TOKEN" \
+            "https://srv2171521.hstgr.cloud/api/v1/deploy?uuid=xbv4jqshar8afyqxhcnnyepw&force=false")
+          cat resp.txt; echo
+          if [ "$code" -ge 300 ]; then echo "::error::Coolify jawab HTTP $code"; exit 1; fi
