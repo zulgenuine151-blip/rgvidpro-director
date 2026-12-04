@@ -30,7 +30,7 @@ function Step({ n, title, done, children, active }: { n: number; title: string; 
         <span className={cn("grid h-7 w-7 place-items-center rounded-full text-sm", done ? "bg-emerald-400 text-black" : "bg-white/10")}>{done ? "✓" : n}</span>
         {title}
       </h3>
-      {(active || done) && <div className="mt-4">{children}</div>}
+      {(active || done) ? <div className="mt-4">{children}</div> : <p className="mt-2 text-xs text-zinc-500">Finish step {n - 1} first.</p>}
     </section>
   );
 }
@@ -212,6 +212,20 @@ export default function EditSlot({ projects, initial }: { projects: { id: number
             <p className={cn("mt-3 text-sm", rangeValid ? "text-zinc-400" : "text-amber-300")}>
               Part length: <b>{len} seconds</b> {rangeValid ? "" : `— must be ${MIN} to ${MAX} seconds. Longer parts need several edits.`}
             </p>
+            {src && len > MAX && (() => {
+              // Bahagian terlalu panjang: tawar potong kepada 15 saat (awal atau akhir); baki dibuat dalam edit seterusnya
+              const r1 = (x: number) => Math.round(x * 10) / 10;
+              const firstEnd = r1(start + MAX), lastStart = r1(end - MAX);
+              return (
+                <div className="mt-3 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-100">
+                  <p>Each edit can fix up to {MAX} seconds. Pick which {MAX} seconds to fix first — do the rest in the next edit.</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button className="btn-ghost text-xs" onClick={() => setEnd(firstEnd)}>✂️ First {MAX} s ({start} → {firstEnd})</button>
+                    <button className="btn-ghost text-xs" onClick={() => setStart(lastStart)}>✂️ Last {MAX} s ({lastStart} → {end})</button>
+                  </div>
+                </div>
+              );
+            })()}
             <div className="mt-3 flex gap-2">
               <button className="btn-ghost text-sm" onClick={previewSlot}>▶ Play this part</button>
               <button disabled={!rangeValid} onClick={() => setRangeOk(true)} className="rounded-xl bg-white/10 px-4 py-2 text-sm font-semibold disabled:opacity-40">Correct, this part →</button>
