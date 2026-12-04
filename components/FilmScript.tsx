@@ -1,10 +1,17 @@
 "use client";
 import { useEffect, useState } from "react";
+import { Download, MessageSquareQuote, Volume2, VolumeX, Clapperboard } from "lucide-react";
 import { DIR_FIELDS, type Direction } from "@/lib/direction";
+import { cn } from "@/lib/cn";
 
 type Script = { title: string; story: string; character: string; style: string; lang: string; sceneSec: number; model: string; scenes: { i: number; text: string; line: string; dir?: Direction | null; status: string; mute?: boolean }[] };
 const tc = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-const ST: Record<string, string> = { done: "✓ done", failed: "✕ failed", submitted: "⏳ generating", pending: "• waiting" };
+const ST: Record<string, { label: string; cls: string; bar: string }> = {
+  done: { label: "Done", cls: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300", bar: "bg-gradient-to-r from-brand to-brand-2" },
+  failed: { label: "Failed", cls: "border-red-400/30 bg-red-400/10 text-red-300", bar: "bg-red-500/70" },
+  submitted: { label: "Rendering", cls: "border-brand/40 bg-brand/15 text-brand-2", bar: "bg-brand/30" },
+  pending: { label: "Waiting", cls: "border-white/10 bg-white/[.04] text-zinc-400", bar: "bg-white/[.06]" },
+};
 
 export function scriptText(s: Script) {
   const sec = s.sceneSec || 15;
@@ -24,6 +31,7 @@ export function scriptText(s: Script) {
   ].filter((x) => x !== "").join("\n");
 }
 
+// Storyboard + timeline filem (data sebenar dari /api/film/[id]; dikemas kini semasa babak dijana)
 export default function FilmScript({ id }: { id: number }) {
   const [s, setS] = useState<Script | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
@@ -32,46 +40,102 @@ export default function FilmScript({ id }: { id: number }) {
     const r = await fetch(`/api/film/${id}/mute`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scene: i, mute }) }).then((x) => x.json()).catch(() => ({}));
     if (r.ok) window.location.reload(); else { setBusy(null); alert(r.error || "Could not change this scene"); }
   }
-  useEffect(() => { fetch(`/api/film/${id}`).then((r) => (r.ok ? r.json() : null)).then(setS).catch(() => {}); }, [id]);
+  useEffect(() => {
+    let stop = false;
+    const load = async () => {
+      const d = await fetch(`/api/film/${id}`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      if (stop) return;
+      if (d) setS(d);
+      if (d?.scenes?.some((x: { status: string }) => x.status === "pending" || x.status === "submitted")) setTimeout(load, 15000);
+    };
+    load();
+    return () => { stop = true; };
+  }, [id]);
   if (!s) return null;
   const sec = s.sceneSec || 15;
+  const total = s.scenes.length * sec;
   function download() {
     const blob = new Blob([scriptText(s!)], { type: "text/plain;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob); a.download = `script-${(s!.title || "film").replace(/[^\w-]+/g, "-").toLowerCase()}-${id}.txt`; a.click();
   }
+  const jump = (i: number) => document.getElementById(`scene-${id}-${i}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+
   return (
-    <section className="mt-6 rounded-3xl border border-line bg-panel/60 p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-display text-lg font-bold">📜 Skrip{s.title ? `: ${s.title}` : ""}</h3>
-        <button onClick={download} className="btn-ghost text-sm">⬇️ Download script (.txt)</button>
+    <section className="mt-8">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[.2em] text-zinc-500">Storyboard</p>
+          <h3 className="font-display text-xl font-semibold">{s.title || "Script"}</h3>
+          <p className="mt-1 font-mono text-[11px] text-zinc-500">{s.scenes.length} scenes × {sec}s · {tc(total)} · {s.style} · {s.model}</p>
+        </div>
+        <button onClick={download} className="btn-ghost py-2 text-sm"><Download className="h-4 w-4" /> Script (.txt)</button>
       </div>
-      {s.character && <p className="mt-2 text-sm text-zinc-400"><b className="text-zinc-200">Characters:</b> {s.character}</p>}
-      <ol className="mt-4 space-y-3">
-        {s.scenes.map((x) => (
-          <li key={x.i} className="rounded-2xl border border-white/5 bg-white/[.02] p-3 text-sm">
-            <div className="flex justify-between text-xs text-zinc-500">
-              <span className="font-bold text-zinc-300">Scene {x.i + 1} · {tc(x.i * sec)}–{tc((x.i + 1) * sec)}</span>
-              <span>{ST[x.status] || x.status}</span>
-            </div>
-            <p className="mt-1 text-zinc-300">{x.text}</p>
-            {x.line && (
-              <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                <p className={`flex-1 rounded-lg px-2 py-1 ${x.mute ? "bg-white/[.03] text-zinc-500 line-through" : "bg-sky-400/[.06] text-sky-200"}`}>💬 {x.line}</p>
-                {x.status === "done" && (
-                  <button onClick={() => toggleMute(x.i, !x.mute)} disabled={busy !== null} className="rounded-lg border border-white/10 px-2 py-1 text-xs text-zinc-300 hover:bg-white/5 disabled:opacity-40">
-                    {busy === x.i ? "…" : x.mute ? "🔊 Unmute dialogue" : "🔇 Mute dialogue"}
-                  </button>
-                )}
+
+      {/* Timeline */}
+      <div className="panel mt-4 p-3">
+        <div className="flex gap-1">
+          {s.scenes.map((x) => {
+            const st = ST[x.status] || ST.pending;
+            return (
+              <button key={x.i} onClick={() => jump(x.i)} title={`Scene ${x.i + 1} · ${st.label}`}
+                className={cn("relative h-9 flex-1 overflow-hidden rounded-md border border-white/[.06] transition hover:brightness-125", st.bar)}>
+                {x.status === "submitted" && <span className="absolute inset-0 animate-scan bg-gradient-to-r from-transparent via-brand-2/50 to-transparent" />}
+                <span className="relative font-mono text-[10px] font-semibold text-white/80">{String(x.i + 1).padStart(2, "0")}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="mt-1.5 flex justify-between font-mono text-[10px] text-zinc-500">
+          <span>0:00</span><span>{tc(Math.round(total / 2))}</span><span>{tc(total)}</span>
+        </div>
+      </div>
+
+      {s.character && (
+        <div className="panel mt-4 flex gap-3 p-4">
+          <Clapperboard className="mt-0.5 h-4 w-4 shrink-0 text-brand-2" />
+          <p className="text-sm text-zinc-400"><b className="text-zinc-200">Characters · </b>{s.character}</p>
+        </div>
+      )}
+
+      {/* Kad babak */}
+      <ol className="mt-4 grid gap-3 md:grid-cols-2">
+        {s.scenes.map((x) => {
+          const st = ST[x.status] || ST.pending;
+          return (
+            <li key={x.i} id={`scene-${id}-${x.i}`} className="panel group relative overflow-hidden p-4 text-sm transition hover:border-brand/30">
+              <span className="pointer-events-none absolute -right-2 -top-4 font-display text-7xl font-bold text-white/[.03]">{String(x.i + 1).padStart(2, "0")}</span>
+              <div className="relative flex items-center justify-between gap-2">
+                <span className="flex items-center gap-2">
+                  <span className="rounded-md bg-white/[.06] px-2 py-0.5 font-mono text-[11px] font-semibold text-zinc-200">SC {String(x.i + 1).padStart(2, "0")}</span>
+                  <span className="font-mono text-[11px] text-zinc-500">{tc(x.i * sec)} – {tc((x.i + 1) * sec)}</span>
+                </span>
+                <span className={cn("rounded-md border px-2 py-0.5 text-[11px] font-semibold", st.cls)}>{st.label}</span>
               </div>
-            )}
-            {x.dir && DIR_FIELDS.some((f) => x.dir![f.key]) && (
-              <dl className="mt-2 grid gap-1 rounded-lg bg-white/[.03] p-2 text-xs text-zinc-400">
-                {DIR_FIELDS.filter((f) => x.dir![f.key]).map((f) => <div key={f.key}><dt className="inline font-semibold text-zinc-300">{f.label}: </dt><dd className="inline">{x.dir![f.key]}</dd></div>)}
-              </dl>
-            )}
-          </li>
-        ))}
+              <p className="relative mt-3 line-clamp-6 leading-relaxed text-zinc-300">{x.text}</p>
+              {x.line && (
+                <div className="relative mt-3 flex flex-wrap items-start gap-2">
+                  <p className={cn("flex flex-1 gap-2 rounded-xl border px-3 py-2", x.mute ? "border-white/5 bg-white/[.02] text-zinc-500 line-through" : "border-brand/20 bg-brand/[.07] text-violet-100")}>
+                    <MessageSquareQuote className="mt-0.5 h-4 w-4 shrink-0 text-brand-2" />{x.line}
+                  </p>
+                  {x.status === "done" && (
+                    <button onClick={() => toggleMute(x.i, !x.mute)} disabled={busy !== null} className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-zinc-300 hover:bg-white/5 disabled:opacity-40">
+                      {busy === x.i ? "…" : x.mute ? <><Volume2 className="h-3.5 w-3.5" /> Unmute</> : <><VolumeX className="h-3.5 w-3.5" /> Mute</>}
+                    </button>
+                  )}
+                </div>
+              )}
+              {x.dir && DIR_FIELDS.some((f) => x.dir![f.key]) && (
+                <details className="relative mt-3 rounded-xl bg-white/[.03] px-3 py-2 text-xs text-zinc-400">
+                  <summary className="cursor-pointer select-none font-semibold text-zinc-300">Director's notes</summary>
+                  <dl className="mt-2 grid gap-1">
+                    {DIR_FIELDS.filter((f) => x.dir![f.key]).map((f) => <div key={f.key}><dt className="inline font-semibold text-zinc-300">{f.label}: </dt><dd className="inline">{x.dir![f.key]}</dd></div>)}
+                  </dl>
+                </details>
+              )}
+            </li>
+          );
+        })}
       </ol>
     </section>
   );

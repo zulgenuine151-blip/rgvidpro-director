@@ -1,10 +1,38 @@
 "use client";
 import { useEffect, useState } from "react";
-import { fmtRM, voiceRM, usdToRM } from "@/lib/voicePrice";
 import Link from "next/link";
+import { ArrowLeft, Download, Scissors, Trash2, Mic, RotateCcw, Plus, CreditCard, Sparkles, AlertTriangle, ChevronDown } from "lucide-react";
+import { fmtRM, usdToRM } from "@/lib/voicePrice";
 import NumberTicker from "@/components/magic/NumberTicker";
-import RetroGrid from "@/components/magic/RetroGrid";
 import FilmScript from "@/components/FilmScript";
+import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/cn";
+import { TEMPLATES } from "@/lib/templates";
+
+const TITLE = (job: any) =>
+  job.template === "edit-slot" ? "Slot Editing" : job.template === "edit-cut" ? "Cut & clean"
+    : job.template === "long-film" ? (job.inputs?.title || "Long Film") : (TEMPLATES.find((t) => t.slug === job.template)?.name || job.template?.replace(/-/g, " "));
+
+// Cincin kemajuan (SVG)
+function Ring({ value }: { value: number }) {
+  const r = 52, c = 2 * Math.PI * r, v = Math.max(3, Math.min(100, value));
+  return (
+    <svg viewBox="0 0 120 120" className="h-36 w-36 -rotate-90">
+      <circle cx="60" cy="60" r={r} stroke="rgba(255,255,255,.08)" strokeWidth="8" fill="none" />
+      <circle cx="60" cy="60" r={r} stroke="url(#rgv-ring)" strokeWidth="8" fill="none" strokeLinecap="round"
+        strokeDasharray={c} strokeDashoffset={c - (v / 100) * c} style={{ transition: "stroke-dashoffset .7s ease" }} />
+      <defs><linearGradient id="rgv-ring" x1="0" x2="1"><stop offset="0" stopColor="#6366f1" /><stop offset=".5" stopColor="#8b5cf6" /><stop offset="1" stopColor="#c084fc" /></linearGradient></defs>
+    </svg>
+  );
+}
+
+const STEPS = ["Queued", "Generating", "Finishing", "Ready"];
+function stepOf(job: any) {
+  if (job.status === "completed") return 3;
+  if (job.status === "queued") return 0;
+  if (/stitch|lip-sync|sound|voice|mix/i.test(job.error || "") && (job.progress || 0) >= 50) return 2;
+  return 1;
+}
 
 export default function JobPage({ params }: { params: { id: string } }) {
   const [job, setJob] = useState<any>(null);
@@ -42,74 +70,114 @@ export default function JobPage({ params }: { params: { id: string } }) {
     return () => { stop = true; };
   }, [params.id, round]);
 
-  if (!job) return <div className="py-32 text-center text-muted">Loading…</div>;
+  if (!job) return (
+    <div className="mt-10 space-y-4">
+      <div className="h-6 w-40 animate-pulse rounded-lg bg-white/[.05]" />
+      <div className="aspect-video w-full animate-pulse rounded-2xl bg-white/[.04]" />
+    </div>
+  );
   if (!job.status) return (
     <div className="py-32 text-center text-muted">
-      Project not found, or it was generated with a different API key. <Link href="/kunci" className="text-brand">Check API key →</Link>
+      Project not found, or it was generated with a different API key. <Link href="/kunci" className="text-brand-2">Check API key →</Link>
     </div>
   );
   const vertical = job.aspect === "9:16";
+  const again = job.template === "long-film" ? (job.inputs?.tpl ? `/create/${job.inputs.tpl}` : "/filem") : `/create/${job.template}`;
+  const statusBadge = job.status === "completed" ? <Badge variant="success">● Ready</Badge>
+    : job.status === "failed" ? <Badge variant="danger">● Failed</Badge> : <Badge>● Rendering</Badge>;
+  const step = stepOf(job);
 
   return (
-    <div className="mx-auto mt-8 max-w-4xl">
-      <Link href="/projects" className="text-sm text-muted hover:text-white">← My Projects</Link>
+    <div className="mt-8">
+      <Link href="/projects" className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-white"><ArrowLeft className="h-4 w-4" /> My Projects</Link>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <h1 className="font-display text-2xl font-semibold capitalize tracking-tight sm:text-3xl">{TITLE(job)}</h1>
+        {statusBadge}
+      </div>
+      <p className="mt-1 font-mono text-[11px] text-zinc-500">#{job.id} · {job.aspect} · {job.model} · {new Date(job.created_at).toLocaleString("ms-MY")}</p>
 
       {job.status === "completed" && job.result_url ? (
-        <div className="mt-6 grid items-start gap-6 md:grid-cols-[1fr_260px]">
-          <div className="relative overflow-hidden rounded-3xl border border-line bg-black shadow-[0_30px_80px_-30px_rgba(139,92,246,.5)]">
-            <video className={vertical ? "mx-auto max-h-[75vh]" : "w-full"} src={job.result_url} controls autoPlay loop playsInline />
+        <div className="mt-6 grid items-start gap-6 lg:grid-cols-[1fr_300px]">
+          {/* Monitor pratonton */}
+          <div className="overflow-hidden rounded-2xl border border-white/[.08] bg-black shadow-[0_40px_100px_-40px_rgba(139,92,246,.55)]">
+            <div className="flex items-center justify-between border-b border-white/[.06] bg-panel/80 px-4 py-2 font-mono text-[10px] uppercase tracking-[.2em] text-zinc-500">
+              <span className="flex items-center gap-2"><span className="h-1.5 w-1.5 rounded-full bg-brand-2 shadow-[0_0_8px_rgba(192,132,252,.9)]" /> Preview</span>
+              <span>{job.aspect}</span>
+            </div>
+            <div className="grid place-items-center bg-[radial-gradient(ellipse_at_center,rgba(139,92,246,.10),transparent_70%)] p-2 sm:p-4">
+              <video className={vertical ? "max-h-[78vh] w-auto max-w-full rounded-lg" : "w-full rounded-lg"} src={job.result_url} controls autoPlay loop playsInline />
+            </div>
           </div>
-          <div className="glass space-y-3 rounded-3xl p-5">
-            <p className="font-display text-lg font-bold">✨ Video ready!</p>
-            {job.provider_job_id || job.template === "long-film" ? (
-              <p className="rounded-xl border border-white/10 px-3 py-2 text-xs text-zinc-300">
-                💳 Swdbot credits used: {job.credits != null ? <b className="text-white">{Number(job.credits.toFixed(2))}</b> : <span className="text-zinc-400">being settled by Swdbot…</span>}
-              </p>
-            ) : null}
-            <a className="block rounded-xl bg-gradient-to-r from-brand to-brand-2 px-4 py-3 text-center font-bold text-white" href={job.result_url} target="_blank" rel="noreferrer" download>⬇️ Download</a>
-            <Link className="btn-ghost w-full" href={`/edit?job=${job.id}`}>✂️ Fix one part</Link>
-            <Link className="btn-ghost w-full" href={`/edit?mode=cut&job=${job.id}`}>🗑️ Remove / mute shots</Link>
-            {job.template === "long-film" && (lipEst?.scenes ? (
-              <div className="space-y-2 rounded-xl border border-white/10 p-3 text-xs text-zinc-300">
-                <p>Re-sync the lips of {lipEst.scenes} scene(s) to the RG Voice dialogue with RG Voice video lip sync. Estimated cost: <b>{lipEst.usd != null ? `≈${fmtRM(usdToRM(lipEst.usd))}` : "shown in your RG Voice account"}</b> from your RG Voice balance (refunded if it fails).</p>
-                <button onClick={lipStart} disabled={retrying} className="w-full rounded-lg bg-brand px-3 py-2 font-semibold text-white">{retrying ? "Starting…" : "Confirm lip-sync"}</button>
-              </div>
-            ) : (
-              <>
-                <button onClick={lipCheck} disabled={retrying} className="btn-ghost w-full">{retrying ? "Checking…" : "👄 Lip-sync to dialogue"}</button>
-                {lipEst?.error && <p className="text-xs text-red-300">{lipEst.error}</p>}
-              </>
-            ))}
-            {job.template === "long-film" && /failed/i.test(job.error || "") && (
-              <button onClick={retry} disabled={retrying} className="btn-ghost w-full">{retrying ? "Starting…" : "🔁 Retry failed scenes"}</button>
-            )}
-            {job.template !== "edit-slot" && job.template !== "edit-cut" && <Link className="btn-ghost w-full" href={job.template === "long-film" ? (job.inputs?.tpl ? `/create/${job.inputs.tpl}` : "/filem") : `/create/${job.template}`}>Make another</Link>}
-            {job.error && <p className="text-xs text-amber-300">{job.error}</p>}
+
+          {/* Panel inspektor */}
+          <div className="space-y-4 lg:sticky lg:top-6">
+            <div className="panel p-4">
+              <p className="flex items-center gap-2 font-display font-semibold"><Sparkles className="h-4 w-4 text-brand-2" /> Video ready</p>
+              {job.provider_job_id || job.template === "long-film" ? (
+                <div className="mt-3 flex items-center justify-between rounded-xl border border-white/[.07] bg-white/[.03] px-3 py-2.5">
+                  <span className="flex items-center gap-2 text-xs text-zinc-400"><CreditCard className="h-4 w-4" /> Swdbot credits used</span>
+                  {job.credits != null ? <b className="font-mono text-sm text-white">{Number(job.credits.toFixed(2))}</b> : <span className="text-[11px] text-zinc-500">settling…</span>}
+                </div>
+              ) : null}
+            </div>
+            <div className="panel space-y-2 p-3">
+              <a className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-brand-3 via-brand to-brand-2 px-4 py-3 font-semibold text-white shadow-glow transition hover:brightness-110" href={job.result_url} target="_blank" rel="noreferrer" download>
+                <Download className="h-4 w-4" /> Download
+              </a>
+              <Link className="btn-ghost w-full justify-start" href={`/edit?job=${job.id}`}><Scissors className="h-4 w-4 text-brand-2" /> Fix one part</Link>
+              <Link className="btn-ghost w-full justify-start" href={`/edit?mode=cut&job=${job.id}`}><Trash2 className="h-4 w-4 text-brand-2" /> Remove / mute shots</Link>
+              {job.template === "long-film" && (lipEst?.scenes ? (
+                <div className="space-y-2 rounded-xl border border-brand/20 bg-brand/[.06] p-3 text-xs text-zinc-300">
+                  <p>Re-sync the lips of {lipEst.scenes} scene(s) to the RG Voice dialogue with RG Voice video lip sync. Estimated cost: <b>{lipEst.usd != null ? `≈${fmtRM(usdToRM(lipEst.usd))}` : "shown in your RG Voice account"}</b> from your RG Voice balance (refunded if it fails).</p>
+                  <button onClick={lipStart} disabled={retrying} className="w-full rounded-lg bg-brand px-3 py-2 font-semibold text-white">{retrying ? "Starting…" : "Confirm lip-sync"}</button>
+                </div>
+              ) : (
+                <>
+                  <button onClick={lipCheck} disabled={retrying} className="btn-ghost w-full justify-start"><Mic className="h-4 w-4 text-brand-2" /> {retrying ? "Checking…" : "Lip-sync to dialogue"}</button>
+                  {lipEst?.error && <p className="text-xs text-red-300">{lipEst.error}</p>}
+                </>
+              ))}
+              {job.template === "long-film" && /failed/i.test(job.error || "") && (
+                <button onClick={retry} disabled={retrying} className="btn-ghost w-full justify-start"><RotateCcw className="h-4 w-4 text-brand-2" /> {retrying ? "Starting…" : "Retry failed scenes"}</button>
+              )}
+              {job.template !== "edit-slot" && job.template !== "edit-cut" && <Link className="btn-ghost w-full justify-start" href={again}><Plus className="h-4 w-4 text-brand-2" /> Make another</Link>}
+            </div>
+            {job.error && <p className="flex gap-2 rounded-xl border border-amber-400/20 bg-amber-400/[.06] p-3 text-xs text-amber-200"><AlertTriangle className="h-4 w-4 shrink-0" />{job.error}</p>}
           </div>
         </div>
       ) : job.status === "failed" ? (
-        <div className="mt-6 rounded-3xl border border-red-500/30 bg-red-500/5 p-10 text-center">
-          <p className="text-4xl">😕</p>
-          <p className="mt-3 font-semibold text-red-300">Failed: {job.error || "unknown error"}</p>
-          <Link href={job.template === "edit-slot" ? "/edit" : job.template === "edit-cut" ? "/edit?mode=cut" : job.template === "long-film" ? (job.inputs?.tpl ? `/create/${job.inputs.tpl}` : "/filem") : `/create/${job.template}`} className="btn-ghost mt-6">Try again</Link>
+        <div className="panel mt-6 border-red-500/25 p-10 text-center">
+          <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl border border-red-400/30 bg-red-400/10 text-red-300"><AlertTriangle className="h-6 w-6" /></span>
+          <p className="mx-auto mt-4 max-w-xl font-semibold text-red-200">Failed: {job.error || "unknown error"}</p>
+          <Link href={job.template === "edit-slot" ? "/edit" : job.template === "edit-cut" ? "/edit?mode=cut" : again} className="btn-ghost mt-6"><RotateCcw className="h-4 w-4" /> Try again</Link>
         </div>
       ) : (
-        <div className="relative mt-6 overflow-hidden rounded-3xl border border-line bg-panel px-6 py-20 text-center">
-          <RetroGrid />
-          <div className="relative">
-            <div className="mx-auto h-16 w-16 animate-spin rounded-full border-4 border-white/10 border-t-brand" />
-            <p className="mt-6 font-display text-5xl font-extrabold"><NumberTicker value={job.progress || 0} suffix="%" /></p>
-            <h2 className="mt-2 text-lg font-semibold">{job.template === "long-film" ? "Film is being generated…" : "Video is being generated…"}</h2>
-            {job.template === "long-film" ? (
-              <>
-                {job.error && <p className="mx-auto mt-2 max-w-md text-sm font-semibold text-white">{job.error}</p>}
-                <p className="mx-auto mt-2 max-w-md text-sm text-muted">Each scene takes 1–2 minutes (3 scenes at a time). Keep this page open; if you close it, the process resumes when you reopen it.</p>
-              </>
-            ) : (
-              <p className="mx-auto mt-2 max-w-md text-sm text-muted">Usually 1–5 minutes. You can close this page; the video will appear in My Projects.</p>
-            )}
-            <div className="mx-auto mt-6 h-2 max-w-sm overflow-hidden rounded-full bg-white/10">
-              <div className="h-full rounded-full bg-gradient-to-r from-brand to-brand-2 transition-all duration-700" style={{ width: `${job.progress || 3}%` }} />
+        /* Status penjanaan */
+        <div className="panel relative mt-6 overflow-hidden p-6 sm:p-10">
+          <div className="pointer-events-none absolute inset-0 bg-dots [mask-image:radial-gradient(ellipse_at_center,black,transparent_75%)]" />
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-px overflow-hidden"><span className="block h-px w-1/2 animate-scan bg-gradient-to-r from-transparent via-brand-2 to-transparent" /></div>
+          <div className="relative grid items-center gap-8 md:grid-cols-[auto_1fr]">
+            <div className="relative mx-auto grid place-items-center">
+              <Ring value={job.progress || 0} />
+              <p className="absolute font-display text-3xl font-bold"><NumberTicker value={job.progress || 0} suffix="%" /></p>
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[.2em] text-brand-2">Rendering</p>
+              <h2 className="mt-1 font-display text-2xl font-semibold">{job.template === "long-film" ? "Your film is being produced" : "Your video is being generated"}</h2>
+              {job.error && <p className="mt-2 font-mono text-xs text-zinc-300">{job.error}</p>}
+              <p className="mt-2 max-w-md text-sm text-muted">
+                {job.template === "long-film"
+                  ? "Each scene takes 1–2 minutes (3 scenes at a time). Keep this page open; if you close it, the process resumes when you reopen it."
+                  : "Usually 1–5 minutes. You can close this page; the video will appear in My Projects."}
+              </p>
+              <ol className="mt-5 flex flex-wrap gap-2">
+                {STEPS.map((l, i) => (
+                  <li key={l} className={cn("flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold",
+                    i < step ? "border-brand/30 bg-brand/10 text-brand-2" : i === step ? "border-brand/50 bg-brand/20 text-white" : "border-white/[.06] text-zinc-500")}>
+                    <span className={cn("h-1.5 w-1.5 rounded-full", i < step ? "bg-brand-2" : i === step ? "animate-pulse bg-white" : "bg-zinc-600")} />{l}
+                  </li>
+                ))}
+              </ol>
             </div>
           </div>
         </div>
@@ -117,9 +185,11 @@ export default function JobPage({ params }: { params: { id: string } }) {
 
       {job.template === "long-film" && <FilmScript id={job.id} />}
 
-      <details className="mt-6 rounded-2xl border border-line bg-panel/60 p-4">
-        <summary className="cursor-pointer text-sm text-muted">View the generated prompt</summary>
-        <pre className="mt-3 whitespace-pre-wrap text-sm text-zinc-400">{job.prompt}</pre>
+      <details className="panel group mt-6 p-4">
+        <summary className="flex cursor-pointer list-none items-center justify-between text-sm text-muted">
+          View the generated prompt <ChevronDown className="h-4 w-4 transition group-open:rotate-180" />
+        </summary>
+        <pre className="mt-3 whitespace-pre-wrap font-mono text-xs leading-relaxed text-zinc-400">{job.prompt}</pre>
       </details>
     </div>
   );
