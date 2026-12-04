@@ -198,6 +198,10 @@ export function scenePrompt(o: { style: string; character: string; scenes: strin
 export function claudeBrief(o: { title: string; story: string; character: string; minutes: number; style: string; answers?: Partial<Record<string, string>>; sec?: number }) {
   const sec = o.sec || SCENE_SEC;
   const n = sceneCount(o.minutes, sec);
+  // Panjang penerangan setiap babak: 30 s ≈ 450 patah perkataan, 15 s ≈ 225 (muat dalam SCENE_TEXT_MAX)
+  const perSceneWords = sec >= 30 ? "400–500" : sec >= 20 ? "300–350" : "200–250";
+  const totalWords = n * (sec >= 30 ? 450 : sec >= 20 ? 325 : 225);
+  const maxSceneWords = Math.floor(SCENE_TEXT_MAX / 6.5);
   const a = o.answers || {};
   const known = QUESTIONS.map((q) => `- ${q.label}: ${q.key === "idea" && (a.idea || "").trim() && (a.idea || "").trim() === o.story.trim() ? "(see story above)" : (a[q.key] || "").trim() || "(NOT ANSWERED YET)"}`);
   return [
@@ -212,8 +216,11 @@ export function claudeBrief(o: { title: string; story: string; character: string
     "HOW TO WORK:",
     "1. Interview me first. Ask ONE question at a time for every item marked (NOT ANSWERED YET) above, plus anything else you need for a well-structured plot (character motivation, cause and effect, relationships between characters, how the character changes by the end, whether I want character dialogue or voice-over narration and in which language). Give 2–3 suggested options for each question so it's easy to answer.",
     "2. Once everything is clear, summarise the story in 5 lines (opening, conflict, twist, climax, ending) and ask me to confirm.",
-    `3. Then write EXACTLY ${n} scenes following a 3-act structure (setup ~25%, conflict & twist ~50%, climax & resolution ~25%). Every scene must follow directly from the previous one (clear cause and effect), state the location & time, character action, emotion, camera movement, and end with how it transitions to the next scene. Format, one line per scene:`,
-    "SCENE 1: <what happens, who, where, when> | Transition: <how it connects to scene 2> | Dialogue: <NAME: \"line\" ; NARRATOR: \"line\"> (write 'Dialogue: -' if the scene has no speech) | Shot: <2–3 consecutive shots: shot size, camera angle & movement, e.g. wide drone descending → medium dolly-in → close-up> | Lighting: <light source, mood & colour palette> | Acting: <emotion, body language, blocking> | SFX: <ambience & sound effects> | Music: <music type & when it enters/rises/fades> | VFX: <visual effects or 'none'>",
+    `3. Then write EXACTLY ${n} scenes following a 3-act structure (setup ~25%, conflict & twist ~50%, climax & resolution ~25%). Every scene must follow directly from the previous one (clear cause and effect), state the location & time, character action, emotion, camera movement, and end with how it transitions to the next scene.`,
+    `LENGTH: write each scene in DETAIL — about ${perSceneWords} words of scene description per scene (≈${totalWords.toLocaleString("en-US")} words for the whole plan, never more than ${maxSceneWords} words in one scene). Describe moment by moment what each character does, their facial expressions and body language, the setting and props, the weather and light, and what the audience sees and hears, so a video AI can film it exactly. Do NOT summarise in one line.`,
+    "Write the whole plan in your reply; if it is too long, stop after a complete scene and continue from the next SCENE number when I say \"continue\".",
+    "FORMAT: start every scene with \"SCENE <number>:\" on a new line (the description may run over several lines), then the fields separated by \" | \":",
+    "SCENE 1: <detailed description: what happens, who, where, when> | Transition: <how it connects to scene 2> | Dialogue: <NAME: \"line\" ; NARRATOR: \"line\"> (write 'Dialogue: -' if the scene has no speech) | Shot: <2–3 consecutive shots: shot size, camera angle & movement, e.g. wide drone descending → medium dolly-in → close-up> | Lighting: <light source, mood & colour palette> | Acting: <emotion, body language, blocking> | SFX: <ambience & sound effects> | Music: <music type & when it enters/rises/fades> | VFX: <visual effects or 'none'>",
     "Think like a professional film/drama director: every scene must have shot, lighting, acting, sound, music and VFX directions that fit its emotion, and flow smoothly from the scene before and into the scene after.",
     `Dialogue must be short (fits in ${sec} seconds, max ${sec >= 20 ? "4–5" : "2–3"} lines per scene), in the language I choose, and must move the story forward.`,
     sec >= 20 ? `Each scene is ${sec} seconds — describe 2–3 consecutive shots within the scene so it isn't static.` : "",
