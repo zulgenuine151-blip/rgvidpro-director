@@ -482,7 +482,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
         </div>
         <div className="border-t border-white/[.06] px-4 py-3">
           <p className="text-[10px] font-semibold uppercase tracking-[.16em] text-zinc-500">Estimate</p>
-          <p className="mt-0.5 font-display text-2xl font-bold">{total != null ? cr(total) : "—"} <span className="text-sm font-medium text-zinc-400">credits{resolution ? ` @ ${resolution}` : ""}</span></p>
+          <p className="mt-0.5 font-display text-2xl font-bold">{perScene != null ? cr(perScene * (scenes.length || n)) : "—"} <span className="text-sm font-medium text-zinc-400">credits{resolution ? ` @ ${resolution}` : ""}</span></p>
           {plan?.balance != null && <p className="text-[11px] text-zinc-500">Balance: {cr(plan.balance)}</p>}
           <button type="button" onClick={() => document.getElementById("film-generate")?.scrollIntoView({ behavior: "smooth" })}
             className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-brand/30 bg-brand/10 px-3 py-2 text-sm font-semibold text-brand-2 transition hover:bg-brand/20">
