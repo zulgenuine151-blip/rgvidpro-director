@@ -16,7 +16,7 @@ export async function GET() {
 export async function POST(req: Request) {
   const { key } = await req.json().catch(() => ({}));
   const k = cleanKey(String(key || ""));
-  if (k.length < 12 || k.length > 300) return NextResponse.json({ error: "Invalid RG Voice API key" }, { status: 400 });
+  if (k.length < 12 || k.length > 300) return NextResponse.json({ error: "Invalid SWD Voice API key" }, { status: 400 });
   try {
     await checkNereoKey(k);
     const res = NextResponse.json({ ok: true, hint: hint(k) });

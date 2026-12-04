@@ -1,4 +1,4 @@
-// Simpan audio RG Voice sebagai URL awam rawak (laluan /api/voice/<token>) supaya model video boleh membacanya
+// Simpan audio SWD Voice sebagai URL awam rawak (laluan /api/voice/<token>) supaya model video boleh membacanya
 // sebagai rujukan audio untuk lip-sync.
 import { mkdir, copyFile } from "fs/promises";
 import { execFile } from "child_process";
@@ -38,7 +38,7 @@ export function lipsyncPrompt(prompt: string, hasSpeech: boolean) {
   return `${head}\n${prompt}`;
 }
 
-// Klip video sebagai URL awam rawak (untuk RG Voice video lip sync)
+// Klip video sebagai URL awam rawak (untuk SWD Voice video lip sync)
 export async function publishVideo(file: string, origin: string): Promise<string> {
   const dir = path.join(MEDIA_DIR, "voices");
   await mkdir(dir, { recursive: true });

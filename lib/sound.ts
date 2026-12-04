@@ -1,4 +1,4 @@
-// Bunyi automatik RG Voice untuk video tunggal (template & kotak prompt):
+// Bunyi automatik SWD Voice untuk video tunggal (template & kotak prompt):
 // selepas video siap, jana SFX + ambien + muzik (dan dialog jika diberi), kemudian gabung ke dalam video.
 import { execFile } from "child_process";
 import { promisify } from "util";
@@ -89,7 +89,7 @@ async function finish(id: number, note: string | null) {
   await updateJob(id, { status: "completed", progress: 100, result_url: `/api/media/${id}`, error: note });
 }
 
-// Dipanggil oleh poll status job (kunci RG Voice pengguna ada dalam cookie permintaan)
+// Dipanggil oleh poll status job (kunci SWD Voice pengguna ada dalam cookie permintaan)
 export async function soundTick(id: number) {
   if (busy.has(id) || Date.now() - (last.get(id) || 0) < 10000) return;
   busy.add(id); last.set(id, Date.now());
@@ -100,7 +100,7 @@ export async function soundTick(id: number) {
     const video = path.join(MEDIA_DIR, `${id}.mp4`);
     if (!existsSync(video)) return;
     const key = nereoKey();
-    if (!key) { s.status = "failed"; s.error = NO_NEREO; await saveSound(id, s); await finish(id, `Video ready without RG Voice sound: ${NO_NEREO}`); return; }
+    if (!key) { s.status = "failed"; s.error = NO_NEREO; await saveSound(id, s); await finish(id, `Video ready without SWD Voice sound: ${NO_NEREO}`); return; }
     const seconds = Math.max(1, Math.round((await probe(video)).duration || 5));
 
     if (s.status === "pending") {
@@ -130,14 +130,14 @@ export async function soundTick(id: number) {
     }
     await saveSound(id, s);
     if (s.status === "done") await finish(id, null);
-    else if (s.status === "failed") await finish(id, `Video ready, but RG Voice sound failed: ${s.error || "error"}`.slice(0, 500));
-    else await updateJob(id, { status: "processing", progress: 95, error: "Video ready · generating RG Voice sound…" });
+    else if (s.status === "failed") await finish(id, `Video ready, but SWD Voice sound failed: ${s.error || "error"}`.slice(0, 500));
+    else await updateJob(id, { status: "processing", progress: 95, error: "Video ready · generating SWD Voice sound…" });
   } finally {
     busy.delete(id);
   }
 }
 
-// Hantar video ke Swdbot. Dengan lip-sync, audio RG Voice dihantar sebagai rujukan @Audio1.
+// Hantar video ke Swdbot. Dengan lip-sync, audio SWD Voice dihantar sebagai rujukan @Audio1.
 async function startVideo(id: number, s: SoundState, audioUrl?: string) {
   const g = s.gen!;
   const speech = !!s.ctx.dialog?.trim();
@@ -154,7 +154,7 @@ async function startVideo(id: number, s: SoundState, audioUrl?: string) {
       s.noLip = true; r = await tryGen(false); // model tolak rujukan audio: video biasa, audio tetap digabung
     }
   } else { if (audioUrl) s.noLip = true; r = await tryGen(false); }
-  await updateJob(id, { provider_job_id: r.jobId, status: "processing", progress: 10, error: audioUrl && !s.noLip ? "RG Voice ready · generating video lip-synced to it…" : "Generating video…" });
+  await updateJob(id, { provider_job_id: r.jobId, status: "processing", progress: 10, error: audioUrl && !s.noLip ? "SWD Voice ready · generating video lip-synced to it…" : "Generating video…" });
 }
 
 async function firstTick(id: number, s: SoundState) {
@@ -170,7 +170,7 @@ async function firstTick(id: number, s: SoundState) {
           s.tries++;
           const r = await submitAudio(key, { prompt: soundPrompt({ ...s.ctx, seconds }), duration: seconds, reference_audio_urls: s.voices });
           s.statusUrl = r.statusUrl; s.status = "submitted"; s.error = undefined;
-          await updateJob(id, { status: "processing", progress: 4, error: "Generating RG Voice first (voice, SFX, music) so the video can lip-sync to it…" });
+          await updateJob(id, { status: "processing", progress: 4, error: "Generating SWD Voice first (voice, SFX, music) so the video can lip-sync to it…" });
         } catch (e: any) {
           s.error = e.message;
           if (/Insufficient|rejected/i.test(e.message) || s.tries >= MAX_TRIES) { await startVideo(id, s); s.status = "failed"; }
@@ -191,10 +191,10 @@ async function firstTick(id: number, s: SoundState) {
         }
       }
       await saveSound(id, s);
-      if (s.status === "failed") await updateJob(id, { error: `RG Voice failed (${s.error || "error"}) — generating the video without it` .slice(0, 500) });
+      if (s.status === "failed") await updateJob(id, { error: `SWD Voice failed (${s.error || "error"}) — generating the video without it` .slice(0, 500) });
       return;
     }
-    // status "video": tunggu video siap, kemudian gantikan trek audio dengan audio RG Voice yang sama (masa 0:00 sepadan)
+    // status "video": tunggu video siap, kemudian gantikan trek audio dengan audio SWD Voice yang sama (masa 0:00 sepadan)
     if (!existsSync(video) || !existsSync(mp3)) return;
     const tmp = path.join(MEDIA_DIR, `${id}.mix.mp4`);
     const dur = Math.max(1, (await probe(video)).duration || seconds);
@@ -202,7 +202,7 @@ async function firstTick(id: number, s: SoundState) {
     await rename(tmp, video);
     await rm(mp3, { force: true });
     s.status = "done"; await saveSound(id, s);
-    await finish(id, s.noLip ? "This model could not take the audio as a lip-sync reference, so the RG Voice sound was added afterwards." : null);
+    await finish(id, s.noLip ? "This model could not take the audio as a lip-sync reference, so the SWD Voice sound was added afterwards." : null);
   } catch (e: any) {
     s.error = e.message; await saveSound(id, s);
     await updateJob(id, { error: `Temporary error: ${e.message}`.slice(0, 500) });

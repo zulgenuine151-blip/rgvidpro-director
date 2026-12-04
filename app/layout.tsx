@@ -8,7 +8,7 @@ const display = Sora({ subsets: ["latin"], weight: ["600", "700", "800"], variab
 const mono = JetBrains_Mono({ subsets: ["latin"], weight: ["400", "600"], variable: "--font-mono" });
 
 export const metadata = {
-  title: "RG Vid Pro Director — Make AI videos without writing prompts",
+  title: "SWD Vid Pro Director — Make AI videos without writing prompts",
   description: "Pick a template, fill in a few details, and get a finished AI video.",
 };
 

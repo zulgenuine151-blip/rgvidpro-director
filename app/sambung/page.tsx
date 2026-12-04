@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-export const metadata = { title: "Connect your ChatGPT / Claude — RG Vid Pro Director" };
+export const metadata = { title: "Connect your ChatGPT / Claude — SWD Vid Pro Director" };
 
 export default function Sambung() {
   return (

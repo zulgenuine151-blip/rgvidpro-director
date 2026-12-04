@@ -1,4 +1,4 @@
-// Harga RG Voice dipaparkan dalam RINGGIT (pembekal mengebil dalam USD).
+// Harga SWD Voice dipaparkan dalam RINGGIT (pembekal mengebil dalam USD).
 // Kadar tetap sedikit di atas kadar pasaran (≈4.05–4.09 pada Dis 2026) supaya anggaran tidak kurang daripada caj sebenar.
 // Tukar USD_TO_MYR di sini sahaja jika kadar berubah.
 export const USD_TO_MYR = 4.1;

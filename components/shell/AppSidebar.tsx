@@ -22,7 +22,7 @@ function Brand() {
         <Clapperboard className="h-[18px] w-[18px] text-white" />
       </span>
       <span className="leading-tight">
-        <span className="block font-display text-[15px] font-bold tracking-tight">RG Vid Pro</span>
+        <span className="block font-display text-[15px] font-bold tracking-tight">SWD Vid Pro</span>
         <span className="block text-[10px] font-semibold uppercase tracking-[.22em] text-brand-2/80">Director Studio</span>
       </span>
     </Link>
@@ -56,7 +56,7 @@ function NavList({ hasKey, onNavigate }: { hasKey: boolean; onNavigate?: () => v
           <span className="flex-1">{hasKey ? "API key connected" : "Connect API key"}</span>
           <span className={cn("h-2 w-2 rounded-full", hasKey ? "bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,.9)]" : "bg-amber-300")} />
         </Link>
-        <p className="px-3 text-[11px] text-zinc-600">© {new Date().getFullYear()} RG Vid Pro</p>
+        <p className="px-3 text-[11px] text-zinc-600">© {new Date().getFullYear()} SWD Vid Pro</p>
       </div>
     </div>
   );

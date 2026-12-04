@@ -1,7 +1,7 @@
 import * as React from "react";
 import { cn } from "@/lib/cn";
 
-// shadcn/ui Card (tema RG Vid Pro)
+// shadcn/ui Card (tema SWD Vid Pro)
 const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(({ className, ...props }, ref) => (
   <div ref={ref} className={cn("rounded-2xl border border-white/[.07] bg-panel/80 text-zinc-100 shadow-card backdrop-blur", className)} {...props} />
 ));

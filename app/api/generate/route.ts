@@ -69,7 +69,7 @@ export async function POST(req: Request) {
 
       const gen = { model, prompt, duration, aspect_ratio: aspect, resolution, image_urls,
         negative_prompt: "blurry, distorted face, extra fingers, watermark, text, logo artifacts, low quality" };
-      // Bunyi RG Voice automatik jika kunci RG Voice disambung (boleh dimatikan dengan sound:false)
+      // Bunyi SWD Voice automatik jika kunci SWD Voice disambung (boleh dimatikan dengan sound:false)
       if (body.sound !== false && nereoKey()) {
         const dialog = dialogIn.slice(0, 600);
         const ctx = { template: t.slug, prompt, inputs, dialog, lang: "the same language the lines are written in" };
@@ -77,7 +77,7 @@ export async function POST(req: Request) {
         if (param) {
           // Lip-sync: jana audio DAHULU, video kemudian dijana mengikut audio itu (@Audio1)
           await saveSound(job.id, { status: "pending", tries: 0, ctx, first: true, gen, param, origin: publicOrigin() });
-          await updateJob(job.id, { status: "processing", progress: 2, error: "Generating RG Voice first so the video can lip-sync to it…" });
+          await updateJob(job.id, { status: "processing", progress: 2, error: "Generating SWD Voice first so the video can lip-sync to it…" });
           return NextResponse.json({ id: job.id });
         }
         await saveSound(job.id, { status: "pending", tries: 0, ctx }).catch(() => {});

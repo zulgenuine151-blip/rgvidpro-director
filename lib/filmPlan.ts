@@ -135,7 +135,7 @@ export function splitStory(story: string, n: number): string[] {
 // "BABAK 3: aksi … | Peralihan: … | Dialog: AMIR: "…" ; NARATOR: "…"" → { scenes, lines }
 // Brief yang laman sediakan untuk Claude/ChatGPT (bukan jawapan mereka) — jangan dibaca sebagai babak
 export function isBriefText(text: string) {
-  return /short-film director & screenwriter for RG Vid Pro|^\s*HOW TO WORK:|I will paste this result at https?:\/\/[^\s]*\/filem/im.test(text);
+  return /short-film director & screenwriter for SWD Vid Pro|^\s*HOW TO WORK:|I will paste this result at https?:\/\/[^\s]*\/filem/im.test(text);
 }
 // Ambil cerita & watak dari dalam brief (bila user tertampal brief, bukan jawapan Claude)
 export function storyFromBrief(text: string): { story: string; characters: string } {
@@ -206,7 +206,7 @@ export function claudeBrief(o: { title: string; story: string; character: string
   const a = o.answers || {};
   const known = QUESTIONS.map((q) => `- ${q.label}: ${q.key === "idea" && (a.idea || "").trim() && (a.idea || "").trim() === o.story.trim() ? "(see story above)" : (a[q.key] || "").trim() || "(NOT ANSWERED YET)"}`);
   return [
-    "You are a short-film director & screenwriter for RG Vid Pro.",
+    "You are a short-film director & screenwriter for SWD Vid Pro.",
     `Title: ${o.title || "(suggest one)"}. Length: ${o.minutes} minute(s) = ${n} scenes × ${sec} seconds. Visual style: ${o.style}.`,
     o.story ? `My idea/story: ${o.story}` : "",
     o.character ? `Characters: ${o.character}` : "",

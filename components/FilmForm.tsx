@@ -29,7 +29,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
   const [scenes, setScenesRaw] = useState<string[]>([]);
   const [lines, setLines] = useState<string[]>([]);
   const [dirs, setDirs] = useState<Direction[]>([]); // arahan pengarah setiap babak
-  // Sumber bunyi: model video, atau RG Voice dengan suara watak yang konsisten
+  // Sumber bunyi: model video, atau SWD Voice dengan suara watak yang konsisten
   const [sound, setSound] = useState<"video" | "nereo">("video");
   const [nereoOn, setNereoOn] = useState<boolean | null>(null);
   const [voices, setVoices] = useState<{ name: string; url?: string; seconds?: number; busy?: boolean; error?: string }[]>([{ name: "" }]);
@@ -86,7 +86,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
   }, [pool]);
 
   const chosen = pool.find((m) => m.id === model);
-  // RG Voice: pilih model termurah yang boleh lip-sync kepada audio (rujukan audio @Audio1)
+  // SWD Voice: pilih model termurah yang boleh lip-sync kepada audio (rujukan audio @Audio1)
   useEffect(() => {
     if (sound !== "nereo" || !pool.length || chosen?.lipsync) return;
     const a = pool.filter((m) => m.lipsync).sort((x, y) => (costOf(x) ?? 9e9) - (costOf(y) ?? 9e9))[0];
@@ -396,16 +396,16 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
               <p className="field-label">🔊 Sound source (dialogue, narration, SFX, music)</p>
               <div className="flex flex-wrap gap-2">
                 <button type="button" className={chip(sound === "video")} onClick={() => { setSound("video"); setAgree(false); }}>Video model</button>
-                <button type="button" className={chip(sound === "nereo")} onClick={() => { setSound("nereo"); setAgree(false); }}>RG Voice — consistent voices</button>
+                <button type="button" className={chip(sound === "nereo")} onClick={() => { setSound("nereo"); setAgree(false); }}>SWD Voice — consistent voices</button>
               </div>
               {sound === "nereo" && (nereoOn === false ? (
-                <a href="/kunci" className="block rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-sm text-amber-200">Connect your RG Voice API key first in the 🔑 API Key menu →</a>
+                <a href="/kunci" className="block rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-sm text-amber-200">Connect your SWD Voice API key first in the 🔑 API Key menu →</a>
               ) : (
                 <>
-                  <p className="text-xs text-zinc-400">Each scene: RG Voice generates the dialogue, SFX and music <b>first</b>, then the video is generated <b>from that audio</b> (@Audio1) so lips, actions and cuts match it, and the same audio becomes the clip's soundtrack. Sound estimate: <b className="text-zinc-200">≈{fmtRM(voiceRM((scenes.length || n) * sec))}</b> from your RG Voice balance.</p>
+                  <p className="text-xs text-zinc-400">Each scene: SWD Voice generates the dialogue, SFX and music <b>first</b>, then the video is generated <b>from that audio</b> (@Audio1) so lips, actions and cuts match it, and the same audio becomes the clip's soundtrack. Sound estimate: <b className="text-zinc-200">≈{fmtRM(voiceRM((scenes.length || n) * sec))}</b> from your SWD Voice balance.</p>
                   {chosen && !chosen.lipsync
                     ? <p className="rounded-lg border border-amber-400/40 bg-amber-400/10 p-2 text-xs text-amber-200">⚠️ {chosen.name} can't take audio as a reference, so lips will NOT match the dialogue. Pick a model marked 👄 (e.g. Seedance 2.x / 2.5, Wan 3.0) for real lip-sync.</p>
-                    : chosen && <p className="text-xs text-emerald-300">👄 Lip-sync on: {chosen.name} animates the characters' mouths to the RG Voice audio.</p>}
+                    : chosen && <p className="text-xs text-emerald-300">👄 Lip-sync on: {chosen.name} animates the characters' mouths to the SWD Voice audio.</p>}
                   <p className="text-xs font-semibold text-zinc-300">Character voice samples (optional, max 6 · MP3/WAV 2–30 sec) — names must match the dialogue (e.g. AMIR, NARRATOR)</p>
                   {voices.map((v, k) => (
                     <div key={k} className="flex flex-wrap items-center gap-2">
@@ -464,7 +464,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
           <span className="ml-auto font-mono text-[10px] uppercase tracking-[.2em] text-zinc-500">{aspect}</span>
         </div>
         <dl className="grid grid-cols-2 gap-px bg-white/[.04] text-sm">
-          {([["Length", `${minutes} min`], ["Scenes", `${scenes.length || n} × ${sec}s`], ["Style", style], ["Sound", sound === "nereo" ? "RG Voice" : "Video model"], ["Model", chosen?.name || "—"], ["Resolution", resolution || "—"]] as [string, string][]).map(([k, v]) => (
+          {([["Length", `${minutes} min`], ["Scenes", `${scenes.length || n} × ${sec}s`], ["Style", style], ["Sound", sound === "nereo" ? "SWD Voice" : "Video model"], ["Model", chosen?.name || "—"], ["Resolution", resolution || "—"]] as [string, string][]).map(([k, v]) => (
             <div key={k} className="bg-panel px-4 py-3">
               <dt className="text-[10px] font-semibold uppercase tracking-[.16em] text-zinc-500">{k}</dt>
               <dd className="mt-0.5 truncate font-medium text-zinc-100">{v}</dd>

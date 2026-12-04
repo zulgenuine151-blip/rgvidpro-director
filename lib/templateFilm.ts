@@ -1,5 +1,5 @@
 // Template dengan durasi lebih panjang daripada had model: dijana sebagai beberapa shot lalu dicantum,
-// menggunakan enjin filem (lib/film.ts) — termasuk RG Voice, lip-sync dan penyelarasan bibir automatik.
+// menggunakan enjin filem (lib/film.ts) — termasuk SWD Voice, lip-sync dan penyelarasan bibir automatik.
 import { createJob, updateJob } from "./db";
 import { uploadImage, audioRefParam, type VideoModel } from "./swdbot";
 import { publicOrigin } from "./publicAudio";

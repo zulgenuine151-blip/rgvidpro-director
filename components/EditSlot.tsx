@@ -126,7 +126,7 @@ export default function EditSlot({ projects, initial }: { projects: { id: number
   }
 
   const brief = useMemo(() => !src ? "" : [
-    "You are the AI video editor for RG Vid Pro. I want to fix ONLY ONE part of a video.",
+    "You are the AI video editor for SWD Vid Pro. I want to fix ONLY ONE part of a video.",
     `Video: ${location.origin}${src.url}`,
     `Original model: ${src.model || famLabel}`,
     `Part: second ${start} to ${end} (${len} seconds)`,

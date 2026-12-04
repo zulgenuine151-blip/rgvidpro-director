@@ -1,6 +1,6 @@
-// RG Voice (ByteDance BytePlus) melalui RG Voice — jana dialog, naratif, SFX & muzik bagi setiap babak.
+// SWD Voice (ByteDance BytePlus) melalui SWD Voice — jana dialog, naratif, SFX & muzik bagi setiap babak.
 // Docs: https://api.nereo.io/models/byteplus/seed-audio-1.5/text-to-audio
-// Kunci API RG Voice milik pengguna disimpan dalam cookie httpOnly di pelayar mereka sahaja.
+// Kunci API SWD Voice milik pengguna disimpan dalam cookie httpOnly di pelayar mereka sahaja.
 import { cookies } from "next/headers";
 import { cleanKey } from "./userkey";
 
@@ -8,7 +8,7 @@ export const NEREO_COOKIE = "nereo_key";
 export const NEREO_ORIGIN = "https://api.nereo.io";
 const BASE = `${NEREO_ORIGIN}/api/v1`;
 export const AUDIO_PER_SEC_USD = 0.003125; // Teks ke Audio, dibilkan ikut saat
-export const NO_NEREO = "Please connect your RG Voice API key first (🔑 API Key menu) for RG Voice sound.";
+export const NO_NEREO = "Please connect your SWD Voice API key first (🔑 API Key menu) for SWD Voice sound.";
 
 export function nereoKey(): string | null {
   try {
@@ -18,20 +18,20 @@ export function nereoKey(): string | null {
 }
 
 const ERR: Record<string, string> = {
-  INSUFFICIENT_BALANCE: "Insufficient RG Voice balance — top up your RG Voice account",
-  NSFW: "Rejected by RG Voice moderation (charge refunded)",
-  GENERATION_FAILED: "RG Voice failed to generate (charge refunded)",
+  INSUFFICIENT_BALANCE: "Insufficient SWD Voice balance — top up your SWD Voice account",
+  NSFW: "Rejected by SWD Voice moderation (charge refunded)",
+  GENERATION_FAILED: "SWD Voice failed to generate (charge refunded)",
   MEDIA_UNREADABLE: "Voice reference file could not be read",
 };
 function nereoError(status: number, d: any) {
   const code = String(d?.error?.code || d?.code || d?.error || "");
-  if (status === 401 || status === 403) return "RG Voice API key rejected — check it in the 🔑 API Key menu";
+  if (status === 401 || status === 403) return "SWD Voice API key rejected — check it in the 🔑 API Key menu";
   const known = Object.keys(ERR).find((k) => code.includes(k) || JSON.stringify(d || {}).includes(k));
   if (known) return ERR[known];
   const msg = d?.error?.message || d?.message || (typeof d?.error === "string" ? d.error : "");
   // Jangan dedahkan nama enjin/pembekal sebenar dalam mesej ralat yang dilihat pengguna
   const clean = String(msg).replace(/seed[\s_-]*audio[\s_-]*[\d.]*|byteplus|bytedance|doubao|volc\w*|nereo(\.io)?|https?:\/\/\S+/gi, "voice engine").slice(0, 160);
-  return `RG Voice error (${status}${msg ? ": " + clean : ""})`;
+  return `SWD Voice error (${status}${msg ? ": " + clean : ""})`;
 }
 
 async function call(path: string, key: string, body?: unknown) {
@@ -64,14 +64,14 @@ export async function submitAudio(key: string, r: AudioReq): Promise<{ requestId
   let statusUrl = String(d?.status_url ?? "");
   if (statusUrl && statusUrl.startsWith("/")) statusUrl = NEREO_ORIGIN + statusUrl;
   if (!statusUrl && requestId) statusUrl = `${BASE}/requests/${encodeURIComponent(requestId)}`;
-  if (!statusUrl) throw new Error("RG Voice did not return a status_url");
+  if (!statusUrl) throw new Error("SWD Voice did not return a status_url");
   return { requestId, statusUrl };
 }
 
 export type AudioState = { state: "running" | "completed" | "failed"; url?: string; error?: string };
 export async function audioStatus(key: string, statusUrl: string): Promise<AudioState> {
   const u = new URL(statusUrl);
-  if (u.origin !== NEREO_ORIGIN) throw new Error("Invalid RG Voice status_url");
+  if (u.origin !== NEREO_ORIGIN) throw new Error("Invalid SWD Voice status_url");
   const res = await fetch(u, { cache: "no-store", signal: AbortSignal.timeout(30000), headers: { Authorization: `Bearer ${key}`, Accept: "application/json" } });
   const d: any = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -84,7 +84,7 @@ export async function audioStatus(key: string, statusUrl: string): Promise<Audio
     const outs: any[] = Array.isArray(d?.outputs) ? d.outputs : [];
     const first = outs.find((o) => /\.(mp3|wav|ogg|opus)(\?|$)/i.test(String(o?.url || o))) || outs[0];
     const url = typeof first === "string" ? first : first?.url;
-    return url ? { state: "completed", url: String(url) } : { state: "failed", error: "RG Voice finished but returned no audio file" };
+    return url ? { state: "completed", url: String(url) } : { state: "failed", error: "SWD Voice finished but returned no audio file" };
   }
   return { state: "failed", error: nereoError(200, d) };
 }
@@ -106,7 +106,7 @@ export async function submitLipsync(key: string, r: LipReq): Promise<{ statusUrl
   let statusUrl = String(d?.status_url ?? "");
   if (statusUrl && statusUrl.startsWith("/")) statusUrl = NEREO_ORIGIN + statusUrl;
   if (!statusUrl && d?.request_id) statusUrl = `${BASE}/requests/${encodeURIComponent(String(d.request_id))}/status`;
-  if (!statusUrl) throw new Error("RG Voice did not return a status_url");
+  if (!statusUrl) throw new Error("SWD Voice did not return a status_url");
   return { statusUrl };
 }
 export async function estimateLipsync(key: string, r: LipReq): Promise<number | null> {
@@ -116,7 +116,7 @@ export async function estimateLipsync(key: string, r: LipReq): Promise<number | 
 }
 export async function videoStatus(key: string, statusUrl: string): Promise<AudioState> {
   const u = new URL(statusUrl);
-  if (u.origin !== NEREO_ORIGIN) throw new Error("Invalid RG Voice status_url");
+  if (u.origin !== NEREO_ORIGIN) throw new Error("Invalid SWD Voice status_url");
   const res = await fetch(u, { cache: "no-store", signal: AbortSignal.timeout(30000), headers: { Authorization: `Bearer ${key}`, Accept: "application/json" } });
   const d: any = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -129,7 +129,7 @@ export async function videoStatus(key: string, statusUrl: string): Promise<Audio
     const outs: any[] = Array.isArray(d?.outputs) ? d.outputs : [];
     const first = outs.find((o) => /video|mp4/i.test(String(o?.mime_type || o?.url || o))) || outs[0];
     const url = typeof first === "string" ? first : first?.url;
-    return url ? { state: "completed", url: String(url) } : { state: "failed", error: "RG Voice finished but returned no video" };
+    return url ? { state: "completed", url: String(url) } : { state: "failed", error: "SWD Voice finished but returned no video" };
   }
   return { state: "failed", error: nereoError(200, d) };
 }

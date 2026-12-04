@@ -18,7 +18,7 @@ const STARTERS: [string, string, string][] = [
 
 function brief(idea: string) {
   return [
-    "You are the AI Video Director for RG Vid Pro.",
+    "You are the AI Video Director for SWD Vid Pro.",
     "",
     `My idea: ${idea}`,
     "",

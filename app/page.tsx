@@ -64,7 +64,7 @@ export default function Home({ searchParams }: { searchParams: { tab?: string } 
             Direct cinematic <GradientText>AI videos</GradientText> — no prompts needed
           </h1>
           <p className="mx-auto mt-4 max-w-xl text-[15px] text-muted">
-            Describe it, pick a template or write a full story. RG Vid Pro plans the shots, locks your characters, voices the dialogue and delivers the finished cut.
+            Describe it, pick a template or write a full story. SWD Vid Pro plans the shots, locks your characters, voices the dialogue and delivers the finished cut.
           </p>
 
           <div className="mx-auto mt-7 inline-flex rounded-xl border border-white/10 bg-white/[.04] p-1 text-sm backdrop-blur">
@@ -86,7 +86,7 @@ export default function Home({ searchParams }: { searchParams: { tab?: string } 
               )}
               <PromptBox />
               <Link href="/sambung" className="mx-auto mt-6 inline-flex items-center gap-3 rounded-full border border-white/10 bg-white/[.03] px-4 py-2 text-xs text-zinc-400 transition hover:border-brand/40 hover:text-white">
-                <Wand2 className="h-3.5 w-3.5 text-brand-2" /> Use RG Vid Pro directly inside your AI account
+                <Wand2 className="h-3.5 w-3.5 text-brand-2" /> Use SWD Vid Pro directly inside your AI account
                 <span className="rounded-md bg-white/10 px-2 py-0.5 font-semibold text-zinc-200">Claude · ChatGPT · MCP</span>
               </Link>
             </div>

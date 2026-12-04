@@ -1,4 +1,4 @@
-// Template asli RG Vid Pro. User hanya isi borang ringkas;
+// Template asli SWD Vid Pro. User hanya isi borang ringkas;
 // prompt penuh dibina automatik oleh buildPrompt().
 
 export type FieldType = "text" | "textarea" | "select" | "image";

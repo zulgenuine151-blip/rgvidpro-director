@@ -46,7 +46,7 @@ function buildBrief(tpl: Tpl, vals: Record<string, string>, aspect: string) {
     .map((f) => `- ${f.label}: ${vals[f.key]?.trim() || "(not filled in yet, ask me)"}`)
     .join("\n");
   return [
-    `You are the AI Video Director for RG Vid Pro. Help me make a "${tpl.name}" video (${tpl.tagline}).`,
+    `You are the AI Video Director for SWD Vid Pro. Help me make a "${tpl.name}" video (${tpl.tagline}).`,
     ``,
     `What I have so far:`,
     info,
@@ -88,11 +88,11 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
   const resChoices = (cur?.resolutions || []).filter((r) => r === "480p" || r === "720p");
 
   const set = (k: string, v: string) => setVals((p) => ({ ...p, [k]: v }));
-  // Bunyi RG Voice: automatik jika kunci RG Voice disambung
+  // Bunyi SWD Voice: automatik jika kunci SWD Voice disambung
   const [nereoOn, setNereoOn] = useState<boolean | null>(null);
   const [sound, setSound] = useState(true);
   const [dialog, setDialog] = useState("");
-  // Dialog dengan RG Voice: tukar ke enjin termurah yang boleh lip-sync
+  // Dialog dengan SWD Voice: tukar ke enjin termurah yang boleh lip-sync
   useEffect(() => {
     if (!nereoOn || !sound || !dialog.trim() || lipOk) return;
     const est = (m: (typeof models)[number]) => estimateCredits(m, duration, resFor(m)) ?? 9e9;
@@ -206,7 +206,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
             <div className="space-y-2 rounded-2xl border border-brand/20 bg-brand/[.05] p-3">
               <label className="flex items-center gap-2 text-sm font-semibold">
                 <input type="checkbox" checked={sound} onChange={(e) => setSound(e.target.checked)} />
-                🔊 RG Voice sound — SFX, ambience &amp; music (≈{fmtRM(voiceRM(plan.total))})
+                🔊 SWD Voice sound — SFX, ambience &amp; music (≈{fmtRM(voiceRM(plan.total))})
               </label>
               {sound && (
                 <textarea rows={plan.multi ? 4 : 2} maxLength={1500} className="input text-sm" value={dialog} onChange={(e) => setDialog(e.target.value)}
@@ -216,11 +216,11 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
                 <p className="text-[11px] text-zinc-400">Separate lines with ; or a new line. Longer videos: each line gets its own shot so the lips match.</p>
               )}
               {lipOk
-                ? <p className="text-[11px] text-emerald-300">👄 Lip-sync: RG Voice is generated first, then the video is generated from that audio so lips and actions match it.</p>
+                ? <p className="text-[11px] text-emerald-300">👄 Lip-sync: SWD Voice is generated first, then the video is generated from that audio so lips and actions match it.</p>
                 : <p className="text-[11px] text-amber-200">⚠️ This engine can't follow audio, so lips won't match. Pick an engine marked 👄 (e.g. Seedance) for lip-sync.</p>}
             </div>
           ) : nereoOn === false ? (
-            <a href="/kunci" className="block text-xs text-zinc-500 hover:text-zinc-300">🔊 Connect a RG Voice key for automatic RG Voice sound →</a>
+            <a href="/kunci" className="block text-xs text-zinc-500 hover:text-zinc-300">🔊 Connect a SWD Voice key for automatic SWD Voice sound →</a>
           ) : null}
           {err && <p className="rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-300">{err}</p>}
           <ShimmerButton disabled={busy}>{busy ? "Sending…" : "🎬 Generate Video"}</ShimmerButton>

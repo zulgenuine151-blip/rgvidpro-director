@@ -11,7 +11,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const run = promisify(execFile);
 
-// Muat naik contoh suara watak (MP3/WAV/M4A, 2–30 saat) → URL awam rawak untuk rujukan RG Voice (@audio1…@audio6)
+// Muat naik contoh suara watak (MP3/WAV/M4A, 2–30 saat) → URL awam rawak untuk rujukan SWD Voice (@audio1…@audio6)
 export async function POST(req: Request) {
   if (!currentOwner()) return NextResponse.json({ error: NO_KEY, needKey: true }, { status: 401 });
   const { data } = await req.json().catch(() => ({}));
