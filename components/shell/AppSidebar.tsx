@@ -32,7 +32,7 @@ function Brand() {
 function NavList({ hasKey, onNavigate }: { hasKey: boolean; onNavigate?: () => void }) {
   const path = usePathname() || "/";
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       <nav className="mt-6 flex flex-col gap-1">
         <p className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[.2em] text-zinc-500">Production</p>
         {NAV.map(({ href, label, icon: Icon, match }) => {
