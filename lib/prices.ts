@@ -1,4 +1,6 @@
-// Harga video Swdbot dalam KREDIT (1 kredit = RM0.25), disalin daripada https://api.swdbot.io/harga (4 Dis 2026).
+// Harga video Swdbot dalam KREDIT (1 kredit = RM0.25).
+// Sumber utama: GET https://api.swdbot.io/api/v1/pricing (lib/livePrices.ts, dimuat semula setiap 10 minit).
+// Jadual PRICES di bawah hanya SANDARAN jika endpoint itu tidak dapat dicapai (disalin dari /harga, 4 Dis 2026).
 // Disahkan dengan caj sebenar: seedance-2-5-flash 480p 60 s = 19.08 (0.318/s), seedance-2-0-mini 480p 5 s = 0.65 (0.130/s).
 // Kemas kini jadual ini bila harga di /harga berubah.
 //   sec: kredit SESAAT ikut resolusi · job: kredit SETIAP JOB ikut "resolusi:saat", "saat" atau "job"
@@ -44,11 +46,16 @@ export const PRICES: Record<string, Price> = {
   "veo-3-1": { job: { "720p": 2.237, "1080p": 2.591, "4k": 3.297 } }, // veo3.1-lite (termurah)
 };
 
+// Harga langsung dari Swdbot — ditetapkan oleh pelayan (loadLivePrices) atau oleh client (prop daripada pelayan)
+let LIVE: Record<string, Price> | null = null;
+export function setLivePrices(p: Record<string, Price> | null | undefined) { if (p && Object.keys(p).length) LIVE = p; }
+export function livePricesActive() { return !!LIVE; }
+
 const num = (r: string) => (r.toLowerCase() === "4k" ? 2160 : parseInt(r, 10) || 0);
 
 // Kredit tepat ikut senarai harga Swdbot, atau null jika model/pilihan tiada dalam jadual
 export function listPrice(id: string, sec: number, resolution?: string): number | null {
-  const p = PRICES[id];
+  const p = LIVE?.[id] ?? PRICES[id];
   if (!p) return null;
   const pick = (t: Record<string, number>) => {
     const keys = Object.keys(t);

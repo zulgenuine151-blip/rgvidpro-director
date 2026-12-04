@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { loadLivePrices } from "@/lib/livePrices";
 import { audioCapable, filmModels, maxSceneSec, sceneCost } from "@/lib/film";
 import { credits, audioRefParam } from "@/lib/swdbot";
 import { groupOf, sortModels } from "@/lib/models";
@@ -11,6 +12,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   if (!currentOwner()) return NextResponse.json({ error: NO_KEY, needKey: true }, { status: 401 });
   try {
+    await loadLivePrices(); // harga terkini dari Swdbot /api/v1/pricing
     const list = await filmModels();
     let balance: number | null = null;
     try { balance = await credits(); } catch {}

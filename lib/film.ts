@@ -51,7 +51,7 @@ export function filmCapable(m: VideoModel) {
     && m.durations.some((d) => d >= SCENE_SEC) && !m.required.some((r) => /image|video|audio/.test(r));
 }
 export async function filmModels() {
-  return (await videoModels()).filter(filmCapable).sort((a, b) => (a.credits ?? 9e9) - (b.credits ?? 9e9));
+  return (await videoModels()).filter(filmCapable).sort((a, b) => (sceneCost(a, 15) ?? 9e9) - (sceneCost(b, 15) ?? 9e9));
   // (paparan dikumpul ikut keluarga di route plan; susunan di sini termurah dahulu)
 }
 

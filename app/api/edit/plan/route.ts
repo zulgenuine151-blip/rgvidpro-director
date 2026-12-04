@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { loadLivePrices } from "@/lib/livePrices";
 import { editCandidates, FAMILIES, pickDuration, pickResolution } from "@/lib/editing";
 import { estimateCredits } from "@/lib/cost";
 import { credits } from "@/lib/swdbot";
@@ -13,6 +14,7 @@ export async function GET(req: Request) {
   const seconds = Math.min(15, Math.max(1, Number(q.get("seconds")) || 5));
   const height = Math.max(0, Number(q.get("height")) || 480);
   try {
+    await loadLivePrices(); // harga terkini dari Swdbot /api/v1/pricing
     const { sameFamily, list } = await editCandidates(family);
     let balance: number | null = null;
     try { balance = await credits(); } catch {}

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { estimateCredits } from "@/lib/cost";
+import { setLivePrices, type Price } from "@/lib/prices";
 import { useRouter } from "next/navigation";
 import type { Field } from "@/lib/templates";
 import { cn } from "@/lib/cn";
@@ -58,7 +59,8 @@ function buildBrief(tpl: Tpl, vals: Record<string, string>, aspect: string) {
   ].join("\n");
 }
 
-export default function CreateForm({ tpl, models }: { tpl: Tpl; models: { id: string; label: string; group?: string; credits?: number | null; maxImages?: number; lipsync?: boolean; durations?: number[]; resolutions?: string[]; pricing?: Record<string, number> }[] }) {
+export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?: Record<string, Price> | null; models: { id: string; label: string; group?: string; credits?: number | null; maxImages?: number; lipsync?: boolean; durations?: number[]; resolutions?: string[]; pricing?: Record<string, number> }[] }) {
+  setLivePrices(prices); // harga terkini dari Swdbot (dihantar oleh pelayan)
   const router = useRouter();
   const [vals, setVals] = useState<Record<string, string>>(() =>
     Object.fromEntries(tpl.fields.map((f) => [f.key, f.type === "select" ? f.options?.[0] || "" : ""]))
