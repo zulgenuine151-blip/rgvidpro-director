@@ -86,7 +86,8 @@ export default function CreateForm({ tpl, models }: { tpl: Tpl; models: { id: st
   // Dialog dengan RG Voice: tukar ke enjin termurah yang boleh lip-sync
   useEffect(() => {
     if (!nereoOn || !sound || !dialog.trim() || lipOk) return;
-    const best = models.filter((m) => m.lipsync).sort((a, b) => (a.credits ?? 9e9) - (b.credits ?? 9e9))[0];
+    const est = (m: (typeof models)[number]) => estimateCredits(m, duration, m.resolutions?.includes("720p") ? "720p" : m.resolutions?.[0]) ?? 9e9;
+    const best = models.filter((m) => m.lipsync).sort((a, b) => est(a) - est(b))[0];
     if (best) setModel(best.id);
   }, [nereoOn, sound, dialog, lipOk]);
   useEffect(() => { fetch("/api/key/nereo", { cache: "no-store" }).then((r) => r.json()).then((d) => setNereoOn(!!d.connected)).catch(() => setNereoOn(false)); }, []);
@@ -96,11 +97,12 @@ export default function CreateForm({ tpl, models }: { tpl: Tpl; models: { id: st
   const nLines = dialogLines(sound ? dialog : "").length;
   let plan = planShots(durs, duration);
   if (plan.multi && nereoOn && sound && lipOk && nLines) plan = planShots(durs, duration, true, nLines);
+  // Resolusi sebenar yang dijana oleh pelayan untuk templat (720p jika model sokong)
+  const genRes = cur?.resolutions?.includes("720p") ? "720p" : cur?.resolutions?.[0];
   const shotCredits = (() => {
     if (!cur) return null;
     // Pelayan jana pada 720p jika model sokong, jika tidak resolusi pertama
-    const res = cur.resolutions?.includes("720p") ? "720p" : cur.resolutions?.[0];
-    return estimateCredits({ ...cur, durations: durs }, plan.sec, res);
+    return estimateCredits({ ...cur, durations: durs }, plan.sec, genRes);
   })();
   const estCredits = shotCredits != null ? shotCredits * plan.shots : null;
 
@@ -171,7 +173,7 @@ export default function CreateForm({ tpl, models }: { tpl: Tpl; models: { id: st
               {plan.multi
                 ? <>🎞️ {plan.shots} shots × {plan.sec} sec{plan.total !== duration ? ` (= ${plan.total} sec)` : ""}, rendered separately and stitched into one video{plan.dialog ? " · one dialogue line per shot for lip-sync" : ""}.</>
                 : plan.sec !== duration ? <>This engine makes {plan.sec} sec in one shot.</> : <>One shot of {plan.sec} sec.</>}
-              {estCredits != null && <> ≈{Number(estCredits.toFixed(1))} credits.</>}
+              {estCredits != null && <> ≈<b className="text-zinc-200">{Number(estCredits.toFixed(2))} credits{genRes ? ` @ ${genRes}` : ""}</b> (Swdbot price list; a larger amount is held briefly while generating and the difference is refunded).</>}
             </p>
           </div>
           <div>
@@ -179,7 +181,7 @@ export default function CreateForm({ tpl, models }: { tpl: Tpl; models: { id: st
             <select className="input [color-scheme:dark]" value={model} onChange={(e) => setModel(e.target.value)}>
               {Array.from(new Set(models.map((m) => m.group || "Model"))).map((g) => (
                 <optgroup key={g} label={g}>
-                  {models.filter((m) => (m.group || "Model") === g).map((m) => <option key={m.id} value={m.id}>{m.label}{nereoOn && m.lipsync ? " 👄" : ""}{(() => { const c = estimateCredits(m, plan.sec, m.resolutions?.includes("720p") ? "720p" : m.resolutions?.[0]); return c != null ? ` · ≈${Number(c.toFixed(2))} credits` : ""; })()}</option>)}
+                  {models.filter((m) => (m.group || "Model") === g).map((m) => <option key={m.id} value={m.id}>{m.label}{nereoOn && m.lipsync ? " 👄" : ""}{(() => { const r = m.resolutions?.includes("720p") ? "720p" : m.resolutions?.[0]; const c = estimateCredits(m, plan.sec, r); return c != null ? ` · ≈${Number(c.toFixed(2))} credits${r ? ` @ ${r}` : ""}` : ""; })()}</option>)}
                 </optgroup>
               ))}
             </select>

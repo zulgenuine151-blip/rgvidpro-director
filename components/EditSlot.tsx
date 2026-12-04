@@ -5,7 +5,7 @@ import { cn } from "@/lib/cn";
 import RefImages from "@/components/RefImages";
 
 type Src = { source: string; url: string; duration: number; width: number; height: number; model?: string | null; family?: string | null };
-type Plan = { family: string; sameFamily: boolean; balance: number | null; models: { id: string; name: string; credits: number | null; duration: number }[] };
+type Plan = { family: string; sameFamily: boolean; balance: number | null; models: { id: string; name: string; credits: number | null; duration: number; resolution?: string | null }[] };
 
 const FAMILIES: [string, string][] = [
   ["seedance", "Seedance (ByteDance)"], ["kling", "Kling"], ["minimax", "MiniMax / Hailuo"], ["wan", "Wan"],
@@ -262,7 +262,7 @@ export default function EditSlot({ projects, initial }: { projects: { id: number
               <dt className="text-zinc-500">Edit model</dt>
               <dd>
                 <select value={model} onChange={(e) => { setModel(e.target.value); setAgree(false); }} className="input [color-scheme:dark]">
-                  {plan.models.map((m, i) => <option key={m.id} value={m.id}>{m.name}{m.credits != null ? ` · ≈${cr(m.credits)} credits` : ""}{i === 0 ? " (cheapest)" : ""}</option>)}
+                  {plan.models.map((m, i) => <option key={m.id} value={m.id}>{m.name}{m.credits != null ? ` · ≈${cr(m.credits)} credits${m.resolution ? ` @ ${m.resolution}` : ""}` : ""}{i === 0 ? " (cheapest)" : ""}</option>)}
                 </select>
               </dd>
             </dl>
@@ -273,8 +273,8 @@ export default function EditSlot({ projects, initial }: { projects: { id: number
             )}
             {chosen && (
               <div className="rounded-2xl bg-gradient-to-r from-brand/15 to-brand-3/15 p-4">
-                <p className="text-base font-bold">Estimated cost: {chosen.credits != null ? `${cr(chosen.credits)} credits` : "unknown"}</p>
-                <p className="mt-1 text-zinc-400">Credits Swdbot holds while generating. The AI generates {chosen.duration} seconds, then we trim exactly {len} seconds and splice it back into your video.
+                <p className="text-base font-bold">Estimated cost: {chosen.credits != null ? `${cr(chosen.credits)} credits` : "unknown"}{chosen.resolution ? <span className="ml-1 rounded-md bg-white/10 px-1.5 py-0.5 text-xs font-semibold text-zinc-200">@ {chosen.resolution}</span> : null}</p>
+                <p className="mt-1 text-zinc-400">Swdbot price list{chosen.resolution ? ` at ${chosen.resolution} (matched to your video)` : ""}. A larger amount is held briefly while generating and the difference is refunded automatically. The AI generates {chosen.duration} seconds, then we trim exactly {len} seconds and splice it back into your video.
                   {plan.balance != null && <> Current balance: <b className="text-white">{plan.balance.toFixed(2)}</b> credits.</>}</p>
               </div>
             )}
@@ -290,7 +290,7 @@ export default function EditSlot({ projects, initial }: { projects: { id: number
             <div className="flex flex-wrap gap-2">
               <button disabled={!agree || busy || !chosen || short} onClick={submit}
                 className="rounded-xl bg-gradient-to-r from-brand to-pink-400 px-5 py-3 font-bold text-white disabled:opacity-40">
-                {busy ? "Starting…" : `✂️ Generate edit${chosen?.credits != null ? ` (≈${cr(chosen.credits)} credits)` : ""}`}
+                {busy ? "Starting…" : `✂️ Generate edit${chosen?.credits != null ? ` (≈${cr(chosen.credits)} credits${chosen.resolution ? ` @ ${chosen.resolution}` : ""})` : ""}`}
               </button>
               <button className="btn-ghost" onClick={() => window.open(`https://claude.ai/new?q=${encodeURIComponent(brief)}`, "_blank")}>Discuss with Claude first</button>
               <button className="btn-ghost" onClick={() => window.open(`https://chatgpt.com/?q=${encodeURIComponent(brief)}`, "_blank")}>ChatGPT</button>

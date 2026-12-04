@@ -18,7 +18,7 @@ export async function GET(req: Request) {
     try { balance = await credits(); } catch {}
     return NextResponse.json({
       family, sameFamily, balance,
-      models: list.slice(0, 20).map((m) => { const d = pickDuration(m, seconds); return { id: m.id, name: m.name, credits: estimateCredits(m, d, pickResolution(m, height)), duration: d }; })
+      models: list.slice(0, 20).map((m) => { const d = pickDuration(m, seconds); const resolution = pickResolution(m, height); return { id: m.id, name: m.name, credits: estimateCredits(m, d, resolution), duration: d, resolution: resolution || null }; })
         .sort((a, b) => (a.credits ?? 9e9) - (b.credits ?? 9e9)),
     });
   } catch (e: any) {

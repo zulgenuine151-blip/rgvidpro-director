@@ -345,8 +345,8 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
               )}
             </div>
             <div className="rounded-2xl bg-gradient-to-r from-brand/15 to-brand-3/15 p-4 text-sm">
-              <p className="text-base font-bold">Estimate: {total != null ? `${cr(total)} credits` : "—"} <span className="font-normal text-zinc-400">({scenes.length || n} scenes × {sec} sec × {perScene != null ? cr(perScene) : "?"})</span></p>
-              <p className="mt-1 text-zinc-400">Swdbot holds credits for each scene. Failed scenes are retried up to 3 times; Swdbot refunds credits for failed scenes.
+              <p className="text-base font-bold">Estimate: {total != null ? `${cr(total)} credits` : "—"}{resolution ? <span className="ml-1 rounded-md bg-white/10 px-1.5 py-0.5 text-xs font-semibold text-zinc-200">@ {resolution}</span> : null} <span className="font-normal text-zinc-400">({scenes.length || n} scenes × {sec} sec × {perScene != null ? cr(perScene) : "?"})</span></p>
+              <p className="mt-1 text-zinc-400">Based on the Swdbot price list for {chosen?.name || "this model"}{resolution ? ` at ${resolution}` : ""} — change the resolution and this price updates. While a scene is generating, Swdbot temporarily holds {chosen?.credits != null ? <b className="text-zinc-200">≈{cr(chosen.credits)}</b> : "a larger amount"} per scene (its highest setting) and automatically returns the difference when the scene finishes, so you only pay the price above. Failed scenes are retried up to 3 times and refunded.
                 {plan.balance != null && <> Your balance: <b className="text-white">{cr(plan.balance)}</b>.</>}</p>
               <p className="mt-1 text-zinc-400">This takes a while (about 1–2 minutes per scene, 3 scenes at a time). Keep the project page open until the film is stitched together.</p>
             </div>
@@ -394,7 +394,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
             </label>
             <button type="button" disabled={!agree || !filled || busy || short || !chosen || (sound === "nereo" && (nereoOn === false || voices.some((v) => v.busy)))} onClick={submit}
               className="w-full rounded-xl bg-gradient-to-r from-brand to-pink-400 px-5 py-3 font-bold text-white disabled:opacity-40">
-              {busy ? "Starting…" : `🎬 Generate ${Math.round((scenes.length * sec) / 6) / 10}-minute film${total != null ? ` (≈${cr(total)} credits)` : ""}`}
+              {busy ? "Starting…" : `🎬 Generate ${Math.round((scenes.length * sec) / 6) / 10}-minute film${total != null ? ` (≈${cr(total)} credits${resolution ? ` @ ${resolution}` : ""})` : ""}`}
             </button>
             {!filled && <p className="text-center text-xs text-zinc-500">Fill in at least 2 scenes (10 characters or more each).</p>}
           </>
