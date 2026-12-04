@@ -23,6 +23,14 @@ export default function CutShots({ projects, initial }: { projects: { id: number
   const [err, setErr] = useState("");
   const [now, setNow] = useState(0);
   const [playing, setPlaying] = useState<number | null>(null);
+  // Buang bahagian ikut masa (mana-mana panjang, percuma). Boleh diisi dari Slot Editing: /edit?mode=cut&job=X&from=87.4&to=121.9
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    if (q.get("from")) setFrom(q.get("from")!);
+    if (q.get("to")) setTo(q.get("to")!);
+  }, []);
 
   useEffect(() => {
     if (!source) return;
@@ -51,6 +59,23 @@ export default function CutShots({ projects, initial }: { projects: { id: number
     const s = segs[i];
     setSegs([...segs.slice(0, i), { ...s, end: t }, { ...s, start: t, line: s.line ? `(continued) ${s.line}` : undefined }, ...segs.slice(i + 1)]);
   }
+  // Belah shot pada `a` dan `b`, kemudian tanda semua bahagian di antaranya sebagai Remove
+  function removeRange() {
+    const a = Math.max(0, Math.min(Number(from), Number(to))), b = Math.min(dur, Math.max(Number(from), Number(to)));
+    if (!(b - a >= 0.2) || !Number.isFinite(a) || !Number.isFinite(b)) { setErr("Enter a From and To time at least 0.2 seconds apart (in seconds, e.g. 87.4 and 121.9)."); return; }
+    if (b - a >= dur - 0.3) { setErr("That would remove the whole video. Keep at least part of it."); return; }
+    setErr("");
+    const out: Seg[] = [];
+    for (const sg of segs) {
+      const cuts = [sg.start, ...[a, b].filter((t) => t > sg.start + 0.05 && t < sg.end - 0.05), sg.end];
+      for (let k = 0; k < cuts.length - 1; k++) {
+        const piece = { ...sg, start: cuts[k], end: cuts[k + 1] };
+        const mid = (piece.start + piece.end) / 2;
+        out.push(mid > a && mid < b ? { ...piece, action: "remove" } : piece);
+      }
+    }
+    setSegs(out); setFrom(""); setTo("");
+  }
   const setAct = (i: number, a: Act) => setSegs(segs.map((s, k) => (k === i ? { ...s, action: a } : s)));
   const reset = () => setSegs(segs.map((s) => ({ ...s, action: "keep" })));
 
@@ -71,7 +96,7 @@ export default function CutShots({ projects, initial }: { projects: { id: number
   return (
     <div className="mx-auto max-w-5xl space-y-5 px-4 pb-20">
       <div className="rounded-3xl border border-white/10 bg-white/[.02] p-5">
-        <p className="text-sm text-muted">Remove shots where the voice plays but the lips don't move (or the voice sounds doubled), or keep the picture and just mute the voice. <b className="text-white">Free</b> — no credits are used.</p>
+        <p className="text-sm text-muted">Cut out any part you don't want (by time, any length), remove shots where the voice plays but the lips don't move (or the voice sounds doubled), or keep the picture and just mute the voice. <b className="text-white">Free</b> — no credits are used.</p>
         <select className="input mt-3 [color-scheme:dark]" value={source} onChange={(e) => setSource(e.target.value)}>
           <option value="">— Choose a video from My Projects —</option>
           {projects.map((p) => <option key={p.id} value={String(p.id)}>#{p.id} · {p.label}</option>)}
@@ -94,6 +119,23 @@ export default function CutShots({ projects, initial }: { projects: { id: number
                 </button>
               ))}
               <div className="pointer-events-none absolute inset-y-0 w-0.5 bg-white" style={{ left: `${(now / (dur || 1)) * 100}%` }} />
+            </div>
+            <div className="rounded-2xl border border-red-400/30 bg-red-500/5 p-3">
+              <p className="text-sm font-semibold">🗑️ Remove a part by time <span className="font-normal text-muted">— any length, free</span></p>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                {([["From (sec)", from, setFrom], ["To (sec)", to, setTo]] as const).map(([l, v, set]) => (
+                  <label key={l} className="text-xs text-muted">{l}
+                    <div className="mt-1 flex gap-1.5">
+                      <input type="number" step={0.1} min={0} max={dur} value={v} onChange={(e) => set(e.target.value)} className="input w-full" placeholder="0.0" />
+                      <button type="button" className="btn-ghost !px-2 !py-1 text-[11px]" onClick={() => set(String(Math.round((vid.current?.currentTime || 0) * 10) / 10))}>⏱ Now</button>
+                    </div>
+                  </label>
+                ))}
+              </div>
+              <button type="button" onClick={removeRange} className="mt-2 w-full rounded-xl bg-red-600/70 px-3 py-2 text-sm font-semibold text-white">
+                🗑️ Remove {from && to ? `${Math.min(+from, +to)}s → ${Math.max(+from, +to)}s (${Math.abs(+to - +from).toFixed(1)}s)` : "this part"}
+              </button>
+              <p className="mt-1 text-[11px] text-muted">Pause the video at the start of the part you don't want, press ⏱ Now under From, then at the end press ⏱ Now under To. Add as many parts as you like, then Save.</p>
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <button type="button" className="btn-ghost !px-3 !py-1.5" onClick={splitHere}>✂️ Split shot here ({fmt(now)})</button>

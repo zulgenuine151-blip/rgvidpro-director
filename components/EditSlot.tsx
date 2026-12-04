@@ -219,6 +219,7 @@ export default function EditSlot({ projects, initial }: { projects: { id: number
               return (
                 <div className="mt-3 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-100">
                   <p>Each edit can fix up to {MAX} seconds. Pick which {MAX} seconds to fix first — do the rest in the next edit.</p>
+                  <p className="mt-1">Just want to <b>delete</b> this part instead? <a className="font-semibold text-white underline" href={`/edit?mode=cut&job=${src.source}&from=${start}&to=${end}`}>🗑️ Remove {start}s → {end}s for free</a> (any length, no credits).</p>
                   <div className="mt-2 flex flex-wrap gap-2">
                     <button className="btn-ghost text-xs" onClick={() => setEnd(firstEnd)}>✂️ First {MAX} s ({start} → {firstEnd})</button>
                     <button className="btn-ghost text-xs" onClick={() => setStart(lastStart)}>✂️ Last {MAX} s ({lastStart} → {end})</button>
