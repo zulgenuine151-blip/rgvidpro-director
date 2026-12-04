@@ -5,7 +5,7 @@ import { mkdir, readFile, writeFile, rename, rm } from "fs/promises";
 import { existsSync } from "fs";
 import path from "path";
 import { MEDIA_DIR } from "./media";
-import { generate, jobStatus, downloadResult, videoModels, type VideoModel } from "./swdbot";
+import { generate, jobStatus, downloadResult, videoModels, audioRefParam, type VideoModel } from "./swdbot";
 import { publishAudio, publishVideo, lipsyncPrompt } from "./publicAudio";
 import { updateJob } from "./db";
 import { probe } from "./editing";
@@ -543,4 +543,28 @@ export async function filmCredits(id: number): Promise<number | null> {
   const total = Math.round(done.reduce((a, s) => a + (s.charged || 0), 0) * 100) / 100;
   await updateJob(id, { credits: total });
   return total;
+}
+
+// Tukar model untuk babak yang BELUM dihantar (pending/failed) — cth bila server satu model sesak.
+// Babak yang sedang dijana atau siap tidak disentuh. Dikunci bersama filmTick supaya fail filem tidak bertindih.
+export async function switchFilmModel(id: number, modelId: string): Promise<{ ok: boolean; error?: string; changed?: number[] }> {
+  for (let i = 0; i < 40 && busy.has(id); i++) await new Promise((r) => setTimeout(r, 250));
+  if (busy.has(id)) return { ok: false, error: "Film is busy, try again in a few seconds" };
+  busy.add(id);
+  try {
+    const f = await loadFilm(id);
+    if (!f) return { ok: false, error: "Film not found" };
+    const m = (await filmModels()).find((x) => x.id === modelId);
+    if (!m) return { ok: false, error: "This model is not available for your API key" };
+    if (m.durations.length && !m.durations.includes(f.duration) && Math.max(...m.durations) < f.duration)
+      return { ok: false, error: `${m.name} cannot make ${f.duration}-second scenes` };
+    const res = f.resolution && m.resolutions.includes(f.resolution) ? f.resolution : m.resolutions.includes("720p") ? "720p" : m.resolutions[0];
+    const lip = f.lipsync ? audioRefParam(m) || undefined : undefined;
+    const changed = f.scenes.filter((s) => s.status === "pending" || s.status === "failed").map((s) => s.i);
+    f.model = m.id; f.resolution = res; if (f.lipsync) f.lipsync = lip;
+    for (const s of f.scenes) if (s.status === "failed") { s.status = "pending"; s.tries = 0; s.error = undefined; }
+    await saveFilm(f);
+    await updateJob(id, { error: `Switched to ${m.name} for scene(s) ${changed.map((i) => i + 1).join(", ") || "—"}` });
+    return { ok: true, changed };
+  } finally { busy.delete(id); }
 }
