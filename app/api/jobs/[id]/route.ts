@@ -30,12 +30,12 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
     else if (job.status === "completed" && job.credits == null) { await filmCredits(id).catch(() => null); job = (await getJob(id))!; }
     return NextResponse.json(job);
   }
-  // Lip-sync: audio Seed Audio dijana dahulu, video belum dihantar
+  // Lip-sync: audio RG Voice dijana dahulu, video belum dihantar
   if (pending && !job.provider_job_id && job.template !== "edit-slot" && soundFirstWaiting(await loadSound(id))) {
     await soundTick(id);
     return NextResponse.json(await getJob(id));
   }
-  // Video siap, sedang menunggu bunyi Seed Audio 1.5
+  // Video siap, sedang menunggu bunyi RG Voice
   if (pending && job.result_url && job.template !== "edit-slot" && soundActive(await loadSound(id))) {
     await soundTick(id);
     return NextResponse.json(await getJob(id));
@@ -52,9 +52,9 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
         try { patch.result_url = await saveVideo(id, job.provider_job_id, s.mediaPath); patch.error = null; }
         catch (e: any) { patch.status = "processing"; patch.error = e.message; } // cuba lagi pada poll seterusnya
         // Slot Editing: cantum klip baru ke dalam video asal
-        // Bunyi automatik: tahan status "processing" sehingga Seed Audio siap digabung
+        // Bunyi automatik: tahan status "processing" sehingga RG Voice siap digabung
         if (patch.result_url && job.template !== "edit-slot" && soundActive(await loadSound(id))) {
-          patch.status = "processing"; patch.progress = 95; patch.error = "Video ready · generating Seed Audio 1.5 sound…";
+          patch.status = "processing"; patch.progress = 95; patch.error = "Video ready · generating RG Voice sound…";
         }
         if (patch.result_url && job.template === "edit-slot") {
           try { await finishEdit(id, job.inputs); }

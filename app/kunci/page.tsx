@@ -10,7 +10,7 @@ export default function KunciPage() {
       <div className="mt-6"><NereoForm /></div>
       <ul className="mt-6 space-y-2 text-sm text-muted">
         <li>• Get your API key from your Swdbot account dashboard (API section), then paste it above.</li>
-        <li>• Swdbot & Nereo keys are stored only in your browser (secure cookie, 30 days) and are never saved in our database.</li>
+        <li>• Swdbot & RG Voice keys are stored only in your browser (secure cookie, 30 days) and are never saved in our database.</li>
         <li>• My Projects only shows videos generated with your key.</li>
         <li>• Don't connect your key on a public computer. Press "Disconnect this key" after use.</li>
       </ul>

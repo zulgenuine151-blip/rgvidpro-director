@@ -164,7 +164,7 @@ export function cleanDir(x: unknown): Direction {
   return d;
 }
 
-// Prompt Seed Audio 1.5 (Nereo) untuk satu babak: dialog bertempoh, SFX, ambien & muzik dalam satu campuran
+// Prompt RG Voice untuk satu babak: dialog bertempoh, SFX, ambien & muzik dalam satu campuran
 export function audioPrompt(o: { sec: number; text: string; line?: string; dir?: Partial<Direction>; lang?: string; voices?: { name: string }[]; voiceNotes?: string; i: number; n: number }) {
   const lang = o.lang || "the same language the lines are written in";
   const voices = (o.voices || []).filter((v) => v.name.trim());

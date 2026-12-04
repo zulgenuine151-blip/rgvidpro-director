@@ -79,11 +79,11 @@ export default function CreateForm({ tpl, models }: { tpl: Tpl; models: { id: st
   const lipOk = !!cur?.lipsync;
 
   const set = (k: string, v: string) => setVals((p) => ({ ...p, [k]: v }));
-  // Bunyi Seed Audio 1.5 (Nereo): automatik jika kunci Nereo disambung
+  // Bunyi RG Voice: automatik jika kunci RG Voice disambung
   const [nereoOn, setNereoOn] = useState<boolean | null>(null);
   const [sound, setSound] = useState(true);
   const [dialog, setDialog] = useState("");
-  // Dialog dengan Seed Audio: tukar ke enjin termurah yang boleh lip-sync
+  // Dialog dengan RG Voice: tukar ke enjin termurah yang boleh lip-sync
   useEffect(() => {
     if (!nereoOn || !sound || !dialog.trim() || lipOk) return;
     const best = models.filter((m) => m.lipsync).sort((a, b) => (a.credits ?? 9e9) - (b.credits ?? 9e9))[0];
@@ -188,7 +188,7 @@ export default function CreateForm({ tpl, models }: { tpl: Tpl; models: { id: st
             <div className="space-y-2 rounded-2xl border border-white/10 bg-white/[.02] p-3">
               <label className="flex items-center gap-2 text-sm font-semibold">
                 <input type="checkbox" checked={sound} onChange={(e) => setSound(e.target.checked)} />
-                🔊 Seed Audio 1.5 sound — SFX, ambience &amp; music (≈USD {(plan.total * 0.003125).toFixed(3)})
+                🔊 RG Voice sound — SFX, ambience &amp; music (≈USD {(plan.total * 0.003125).toFixed(3)})
               </label>
               {sound && (
                 <textarea rows={plan.multi ? 4 : 2} maxLength={1500} className="input text-sm" value={dialog} onChange={(e) => setDialog(e.target.value)}
@@ -198,11 +198,11 @@ export default function CreateForm({ tpl, models }: { tpl: Tpl; models: { id: st
                 <p className="text-[11px] text-zinc-400">Separate lines with ; or a new line. Longer videos: each line gets its own shot so the lips match.</p>
               )}
               {lipOk
-                ? <p className="text-[11px] text-emerald-300">👄 Lip-sync: Seed Audio is generated first, then the video is generated from that audio so lips and actions match it.</p>
+                ? <p className="text-[11px] text-emerald-300">👄 Lip-sync: RG Voice is generated first, then the video is generated from that audio so lips and actions match it.</p>
                 : <p className="text-[11px] text-amber-200">⚠️ This engine can't follow audio, so lips won't match. Pick an engine marked 👄 (e.g. Seedance) for lip-sync.</p>}
             </div>
           ) : nereoOn === false ? (
-            <a href="/kunci" className="block text-xs text-zinc-500 hover:text-zinc-300">🔊 Connect a Nereo key for automatic Seed Audio sound →</a>
+            <a href="/kunci" className="block text-xs text-zinc-500 hover:text-zinc-300">🔊 Connect a RG Voice key for automatic RG Voice sound →</a>
           ) : null}
           {err && <p className="rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-300">{err}</p>}
           <ShimmerButton disabled={busy}>{busy ? "Sending…" : "🎬 Generate Video"}</ShimmerButton>

@@ -7,8 +7,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
-// Lip-sync semula filem yang sudah siap (Nereo video lip sync).
-// GET: anggaran kos · POST {confirm:true}: mula (kos ditolak daripada baki Nereo pengguna)
+// Lip-sync semula filem yang sudah siap (RG Voice video lip sync).
+// GET: anggaran kos · POST {confirm:true}: mula (kos ditolak daripada baki RG Voice pengguna)
 async function guard(id: number) {
   const job = await getJob(id);
   return !!job && job.template === "long-film" && owns(job, currentOwner());
@@ -25,6 +25,6 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const b = await req.json().catch(() => ({}));
   if (b.confirm !== true) return NextResponse.json({ error: "Please confirm the cost first" }, { status: 400 });
   const n = await startLipsync(id);
-  if (!n) return NextResponse.json({ error: "Nothing to lip-sync (film must be finished, with Seed Audio sound)" }, { status: 400 });
+  if (!n) return NextResponse.json({ error: "Nothing to lip-sync (film must be finished, with RG Voice sound)" }, { status: 400 });
   return NextResponse.json({ started: n });
 }

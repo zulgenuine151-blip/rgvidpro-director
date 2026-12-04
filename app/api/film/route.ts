@@ -28,11 +28,11 @@ export async function POST(req: Request) {
   // Mod "shots": satu ayat satu shot pendek (5/10 saat) supaya lip-sync tepat
   const shots = b.mode === "shots";
   const want = shots ? (Number(b.sceneSec) === 10 ? 10 : 5) : Number(b.sceneSec) === 30 ? 30 : 15;
-  // Dialog kosong tetapi teks babak mengandungi NAMA: "ayat" → ambil dialog itu supaya Seed Audio menyuarakannya
+  // Dialog kosong tetapi teks babak mengandungi NAMA: "ayat" → ambil dialog itu supaya RG Voice menyuarakannya
   const lines: string[] = scenes.map((t, i) => (String((Array.isArray(b.lines) ? b.lines[i] : "") || "").trim() || (shots ? "" : extractDialog(t, want))).slice(0, 400));
   const hasDialog = lines.some(Boolean);
   const dirs = scenes.map((_, i) => cleanDir(Array.isArray(b.dirs) ? b.dirs[i] : null));
-  // Bunyi oleh Seed Audio 1.5 (Nereo): suara watak dari contoh suara yang dimuat naik (@audio1…@audio6)
+  // Bunyi oleh RG Voice: suara watak dari contoh suara yang dimuat naik (@audio1…@audio6)
   const sound: "video" | "nereo" = b.sound === "nereo" ? "nereo" : "video";
   if (sound === "nereo" && !nereoKey()) return NextResponse.json({ error: NO_NEREO, needNereo: true }, { status: 400 });
   const voices = (Array.isArray(b.voices) ? b.voices : [])
@@ -49,7 +49,7 @@ export async function POST(req: Request) {
   if (!m) return NextResponse.json({ error: "No model can generate film scenes for your API key" }, { status: 502 });
   const resolution = m.resolutions.includes(b.resolution) ? String(b.resolution) : m.resolutions[0];
   const sec = sceneDuration(m, want);
-  if (shots && sound !== "nereo") return NextResponse.json({ error: "Shot mode needs Seed Audio (Nereo) for the dialogue" }, { status: 400 });
+  if (shots && sound !== "nereo") return NextResponse.json({ error: "Shot mode needs RG Voice for the dialogue" }, { status: 400 });
 
   const job = await createJob({
     template: "long-film", model: m.id, aspect, owner,
@@ -61,7 +61,7 @@ export async function POST(req: Request) {
     const film: Film = {
       id: job.id, model: m.id, aspect, resolution, duration: sec, imageUrls, stage: "scenes", created: new Date().toISOString(),
       title, story: String(b.story || "").slice(0, STORY_MAX_CHARS), character, style, lang, audio: sound === "video" && hasDialog, sound, voices, voiceNotes,
-      // Lip-sync: model terima rujukan audio → Seed Audio dijana dahulu dan video dijana mengikut audio itu
+      // Lip-sync: model terima rujukan audio → RG Voice dijana dahulu dan video dijana mengikut audio itu
       lipsync: sound === "nereo" ? audioRefParam(m) || undefined : undefined, origin: publicOrigin(), mode: shots ? "shots" : undefined,
       scenes: scenes.map((text, i) => ({ i, text: shots && !lines[i] ? `${text} No dialogue in this shot: nobody speaks, mouths stay closed.` : text, line: lines[i] || undefined, dir: dirs[i], tries: 0,
         aud: sound === "nereo" && (!shots || lines[i]) ? { status: "pending" as const, tries: 0, prompt: audioPrompt({ sec, text, line: lines[i], dir: dirs[i], lang, voices, voiceNotes, i, n: scenes.length }) } : undefined, status: "pending", prompt: scenePrompt({ style, character, scenes, i, refs: imageUrls.length, title, context, line: lines[i], lang, sec, dir: dirs[i], audio: sound === "video" && audioCapable(m) }) })),

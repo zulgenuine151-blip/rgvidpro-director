@@ -26,8 +26,8 @@ export interface Film {
   id: number; model: string; aspect: string; resolution?: string; duration: number;
   imageUrls: string[]; scenes: Scene[]; stage: "scenes" | "lipsync" | "stitching" | "done" | "failed"; created: string;
   title?: string; story?: string; character?: string; style?: string; lang?: string; audio?: boolean;
-  sound?: "video" | "nereo"; voices?: { name: string; url: string }[]; voiceNotes?: string; // bunyi oleh Seed Audio 1.5 (Nereo)
-  // Lip-sync: audio Seed Audio dijana DAHULU, kemudian dihantar sebagai rujukan audio (@Audio1) kepada model video
+  sound?: "video" | "nereo"; voices?: { name: string; url: string }[]; voiceNotes?: string; // bunyi oleh RG Voice
+  // Lip-sync: audio RG Voice dijana DAHULU, kemudian dihantar sebagai rujukan audio (@Audio1) kepada model video
   lipsync?: string; origin?: string;
   // Mod "shots": satu ayat satu shot; suara bersih ayat demi ayat, suara watak diambil daripada ayat pertama watak itu
   mode?: "shots"; autoVoice?: Record<string, string>;
@@ -91,7 +91,7 @@ export async function filmTick(id: number) {
   try {
     const f = await loadFilm(id);
     if (!f || f.stage === "done" || f.stage === "failed") return;
-    // Lip-sync semula (Nereo video lip sync) bagi klip yang sudah siap
+    // Lip-sync semula (RG Voice video lip sync) bagi klip yang sudah siap
     if (f.stage === "lipsync") {
       const note = await lipTick(f);
       const waiting = f.scenes.some((s) => s.lip && (s.lip.status === "pending" || s.lip.status === "submitted"));
@@ -120,7 +120,7 @@ export async function filmTick(id: number) {
           }
         } catch (e: any) { s.error = e.message; }
       }
-      // 2) Seed Audio 1.5 (Nereo): mod lip-sync jana audio DAHULU; mod biasa jana selepas video siap
+      // 2) RG Voice: mod lip-sync jana audio DAHULU; mod biasa jana selepas video siap
       let audNote = "";
       if (f.sound === "nereo") audNote = await audioTick(f);
       // 3) hantar babak seterusnya (ikut turutan), maks 3 serentak
@@ -178,7 +178,7 @@ export async function filmTick(id: number) {
     const bad = f.scenes.filter((s) => s.status === "failed").map((s) => s.i + 1);
     const noAud = f.sound === "nereo" ? f.scenes.filter((s) => s.status === "done" && s.aud?.status === "failed").map((s) => s.i + 1) : [];
     const lipBad = f.scenes.filter((s) => s.lip?.status === "failed").map((s) => s.i + 1);
-    const notes = [bad.length ? `Scene ${bad.join(", ")} failed and was skipped.` : "", lipBad.length ? `Lip-sync failed for scene ${lipBad.join(", ")} (${f.scenes.find((s) => s.lip?.error)?.lip?.error || "error"}); the original clip was kept.` : "", noAud.length ? `Seed Audio sound failed for scene ${noAud.join(", ")} (${f.scenes.find((s) => s.aud?.error)?.aud?.error || "error"}).` : ""].filter(Boolean).join(" ");
+    const notes = [bad.length ? `Scene ${bad.join(", ")} failed and was skipped.` : "", lipBad.length ? `Lip-sync failed for scene ${lipBad.join(", ")} (${f.scenes.find((s) => s.lip?.error)?.lip?.error || "error"}); the original clip was kept.` : "", noAud.length ? `RG Voice sound failed for scene ${noAud.join(", ")} (${f.scenes.find((s) => s.aud?.error)?.aud?.error || "error"}).` : ""].filter(Boolean).join(" ");
     await updateJob(id, { status: "completed", progress: 100, result_url: `/api/media/${id}`, error: notes || null });
   } catch (e: any) {
     await updateJob(id, { error: `Temporary error: ${e.message}`.slice(0, 500) });
@@ -209,7 +209,7 @@ export async function retryFailed(id: number): Promise<number> {
   } finally { busy.delete(id); }
 }
 
-// ===== Lip-sync semula: klip siap + audio Seed Audio yang sama → Nereo video lip sync =====
+// ===== Lip-sync semula: klip siap + audio RG Voice yang sama → RG Voice video lip sync =====
 const LIP_CONCURRENT = 3;
 const lipClips = (f: Film) => f.scenes.filter((s) => s.status === "done" && existsSync(path.join(clipDir(f.id), `${s.i}.mp4`)) && existsSync(path.join(clipDir(f.id), `${s.i}.mp3`)));
 
@@ -227,7 +227,7 @@ export async function lipsyncEstimate(id: number): Promise<{ scenes: number; usd
   const key = nereoKey();
   if (!f || !key) throw new Error(key ? "Film not found" : NO_NEREO);
   const list = lipClips(f);
-  if (!list.length) throw new Error("No finished scenes with Seed Audio to lip-sync");
+  if (!list.length) throw new Error("No finished scenes with RG Voice to lip-sync");
   const one = await estimateLipsync(key, await lipInputs(f, list[0])).catch(() => null);
   return { scenes: list.length, usd: one == null ? null : Math.round(one * list.length * 100) / 100 };
 }
@@ -330,7 +330,7 @@ async function speechCheck(file: string, line: string): Promise<{ speech: number
     return { speech: Math.max(0, total - silent - open), expected };
   } catch { return { speech: expected, expected }; }
 }
-// Hantar / semak bunyi Seed Audio bagi setiap babak yang videonya sudah siap
+// Hantar / semak bunyi RG Voice bagi setiap babak yang videonya sudah siap
 async function audioTick(f: Film): Promise<string> {
   const key = nereoKey();
   // Mod lip-sync: audio dijana untuk babak yang belum dihantar ke model video; mod biasa: selepas video siap
@@ -391,7 +391,7 @@ async function audioTick(f: Film): Promise<string> {
 }
 
 // Seragamkan semua klip (saiz, fps, audio) kemudian cantum tanpa encode semula
-// ===== Penyelarasan masa: bandingkan audio asal klip (yang bibirnya dijana ikut audio itu) dengan audio Seed Audio =====
+// ===== Penyelarasan masa: bandingkan audio asal klip (yang bibirnya dijana ikut audio itu) dengan audio RG Voice =====
 const execBuf = (args: string[]) => new Promise<Buffer>((res, rej) =>
   execFile("ffmpeg", args, { encoding: "buffer", maxBuffer: 64 * 1024 * 1024, timeout: 60000 }, (e, out) => (e ? rej(e) : res(out as Buffer))));
 // Tenaga log setiap 10 ms (8 kHz mono)
@@ -486,7 +486,7 @@ async function stitch(clips: { video: string; audio?: string; mute?: boolean }[]
     const p = await probe(c.video);
     const o = path.join(work, `${k}.mp4`);
     const v = `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=24,format=yuv420p`;
-    // Bunyi Seed Audio menggantikan audio klip; dipanjangkan dengan senyap jika lebih pendek, dipotong ikut panjang video
+    // Bunyi RG Voice menggantikan audio klip; dipanjangkan dengan senyap jika lebih pendek, dipotong ikut panjang video
     // Dialog dimatikan (bibir tak sepadan): klip tanpa bunyi
     // Selaraskan audio Seed dengan bibir: guna audio asal klip sebagai rujukan masa
     // Selaraskan audio Seed dengan bibir: setiap frasa diletak (dan dilaras tempo) ikut audio asal klip
