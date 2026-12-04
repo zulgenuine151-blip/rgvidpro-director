@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { estimateCredits } from "@/lib/cost";
 import { useRouter } from "next/navigation";
 import type { Field } from "@/lib/templates";
 import { cn } from "@/lib/cn";
@@ -57,7 +58,7 @@ function buildBrief(tpl: Tpl, vals: Record<string, string>, aspect: string) {
   ].join("\n");
 }
 
-export default function CreateForm({ tpl, models }: { tpl: Tpl; models: { id: string; label: string; group?: string; credits?: number | null; maxImages?: number; lipsync?: boolean; durations?: number[]; pricing?: Record<string, number> }[] }) {
+export default function CreateForm({ tpl, models }: { tpl: Tpl; models: { id: string; label: string; group?: string; credits?: number | null; maxImages?: number; lipsync?: boolean; durations?: number[]; resolutions?: string[]; pricing?: Record<string, number> }[] }) {
   const router = useRouter();
   const [vals, setVals] = useState<Record<string, string>>(() =>
     Object.fromEntries(tpl.fields.map((f) => [f.key, f.type === "select" ? f.options?.[0] || "" : ""]))
@@ -97,11 +98,9 @@ export default function CreateForm({ tpl, models }: { tpl: Tpl; models: { id: st
   if (plan.multi && nereoOn && sound && lipOk && nLines) plan = planShots(durs, duration, true, nLines);
   const shotCredits = (() => {
     if (!cur) return null;
-    const p = cur.pricing || {};
-    const v = p[`720p:${plan.sec}`] ?? p[String(plan.sec)];
-    if (typeof v === "number") return v;
-    if (cur.credits == null) return null;
-    return cur.credits * (plan.sec / Math.min(...durs));
+    // Pelayan jana pada 720p jika model sokong, jika tidak resolusi pertama
+    const res = cur.resolutions?.includes("720p") ? "720p" : cur.resolutions?.[0];
+    return estimateCredits({ ...cur, durations: durs }, plan.sec, res);
   })();
   const estCredits = shotCredits != null ? shotCredits * plan.shots : null;
 
@@ -180,7 +179,7 @@ export default function CreateForm({ tpl, models }: { tpl: Tpl; models: { id: st
             <select className="input [color-scheme:dark]" value={model} onChange={(e) => setModel(e.target.value)}>
               {Array.from(new Set(models.map((m) => m.group || "Model"))).map((g) => (
                 <optgroup key={g} label={g}>
-                  {models.filter((m) => (m.group || "Model") === g).map((m) => <option key={m.id} value={m.id}>{m.label}{nereoOn && m.lipsync ? " 👄" : ""}{m.credits != null ? ` · ≈${Number(m.credits.toFixed(2))} credits` : ""}</option>)}
+                  {models.filter((m) => (m.group || "Model") === g).map((m) => <option key={m.id} value={m.id}>{m.label}{nereoOn && m.lipsync ? " 👄" : ""}{(() => { const c = estimateCredits(m, plan.sec, m.resolutions?.includes("720p") ? "720p" : m.resolutions?.[0]); return c != null ? ` · ≈${Number(c.toFixed(2))} credits` : ""; })()}</option>)}
                 </optgroup>
               ))}
             </select>

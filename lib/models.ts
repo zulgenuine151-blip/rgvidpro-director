@@ -1,7 +1,7 @@
 import { videoModels, type VideoModel, audioRefParam } from "./swdbot";
 import { MODEL_CHOICES } from "./templates";
 
-export type Choice = { id: string; label: string; group: string; credits: number | null; maxImages?: number; lipsync?: boolean; durations?: number[]; pricing?: Record<string, number> };
+export type Choice = { id: string; label: string; group: string; credits: number | null; maxImages?: number; lipsync?: boolean; durations?: number[]; resolutions?: string[]; pricing?: Record<string, number> };
 
 // Model khas (avatar, tukar gerakan, face swap, lip-sync) tidak sesuai untuk template biasa
 const SKIP = /motion|avatar|swap|omnihuman|lipsync|lip-sync/;
@@ -35,7 +35,7 @@ export async function allowedChoices(): Promise<Choice[]> {
   let list: VideoModel[] = [];
   try { list = await videoModels(); } catch {}
   if (!list.length) return MODEL_CHOICES.map((m) => ({ ...m, group: groupOf(m.id), credits: null }));
-  return sortModels(list.filter(usable)).map((m) => ({ id: m.id, label: m.name, group: groupOf(m.id), credits: m.credits, maxImages: m.maxImages, lipsync: !!audioRefParam(m), durations: m.durations, pricing: m.pricing }));
+  return sortModels(list.filter(usable)).map((m) => ({ id: m.id, label: m.name, group: groupOf(m.id), credits: m.credits, maxImages: m.maxImages, lipsync: !!audioRefParam(m), durations: m.durations, resolutions: m.resolutions, pricing: m.pricing }));
 }
 
 // Model lalai template (cth "seedance-2-0-fast") dipadankan dengan id katalog semasa (cth "seedance-2.0-fast-pe")

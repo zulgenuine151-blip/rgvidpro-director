@@ -11,6 +11,7 @@ import { updateJob } from "./db";
 import { probe } from "./editing";
 import { SCENE_SEC, LONG_SCENE_SEC } from "./filmPlan";
 import type { Direction } from "./direction";
+import { estimateCredits } from "./cost";
 import { nereoKey, submitAudio, audioStatus, downloadAudio, NO_NEREO, submitLipsync, videoStatus, estimateLipsync } from "./nereo";
 
 const run = promisify(execFile);
@@ -68,12 +69,7 @@ export const maxSceneSec = (m: VideoModel) => sceneDuration(m, LONG_SCENE_SEC);
 
 // Anggaran kredit satu babak: guna jadual harga model jika ada, jika tidak skala harga asas ikut durasi
 export function sceneCost(m: VideoModel, sec: number, resolution?: string): number | null {
-  const p = m.pricing || {};
-  const v = (resolution && p[`${resolution}:${sec}`]) ?? p[String(sec)];
-  if (typeof v === "number") return v;
-  if (m.credits == null) return null;
-  const base = m.durations.length ? Math.min(...m.durations) : 5;
-  return m.credits * (sec / base);
+  return estimateCredits(m, sec, resolution);
 }
 
 const g = globalThis as any;

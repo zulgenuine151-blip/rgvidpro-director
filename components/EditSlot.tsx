@@ -92,12 +92,12 @@ export default function EditSlot({ projects, initial }: { projects: { id: number
   useEffect(() => {
     if (!(familyOk && rangeOk && detailOk)) return;
     let stop = false;
-    fetch(`/api/edit/plan?family=${family}&seconds=${len}`).then((r) => r.json()).then((d) => {
+    fetch(`/api/edit/plan?family=${family}&seconds=${len}&height=${src?.height || 480}`).then((r) => r.json()).then((d) => {
       if (stop) return;
       if (d.error) setErr(d.error); else { setPlan(d); setModel(d.models[0]?.id || ""); }
     });
     return () => { stop = true; };
-  }, [familyOk, rangeOk, !!detailOk, family, len]);
+  }, [familyOk, rangeOk, !!detailOk, family, len, src?.height]);
 
   const chosen = plan?.models.find((m) => m.id === model);
   const short = !!(plan && chosen && plan.balance != null && chosen.credits != null && plan.balance < chosen.credits);

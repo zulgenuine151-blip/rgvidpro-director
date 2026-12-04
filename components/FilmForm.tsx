@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { cn } from "@/lib/cn";
 import RefImages from "@/components/RefImages";
 import { DIR_FIELDS, autoDirect, emptyDir, type Direction } from "@/lib/direction";
-import { FILM_STYLES, MAX_MINUTES, QUESTIONS, SCENE_CHOICES, SCENE_TEXT_MAX, STORY_MAX_CHARS, STORY_MAX_WORDS, clampWords, isFullStory, isLongStory, wordCount, claudeBrief, contextFromAnswers, langOf, missingRequired, parseScript, planFromAnswers, sceneCount, splitStory, wantsDialog } from "@/lib/filmPlan";
+import { FILM_STYLES, MAX_MINUTES, QUESTIONS, SCENE_CHOICES, SCENE_TEXT_MAX, STORY_MAX_CHARS, STORY_MAX_WORDS, clampWords, isFullStory, isLongStory, wordCount, claudeBrief, contextFromAnswers, langOf, missingRequired, parseScript, planFromAnswers, sceneCount, splitStory, wantsDialog, extractDialog } from "@/lib/filmPlan";
 
 type Plan = { balance: number | null; cheapest?: string | null; models: { id: string; name: string; group?: string; credits: number | null; maxSec: number; cost?: Record<string, number | null>; resolutions: string[]; maxImages: number; audio: boolean; lipsync?: boolean }[]; error?: string };
 const cr = (n: number) => (Math.round(n * 100) / 100).toString();
@@ -65,7 +65,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
   const costOf = (m: PM | undefined, res?: string): number | null => {
     if (!m) return null;
     const v = m.cost?.[`${res || m.resolutions[0]}:${sec}`];
-    return typeof v === "number" ? v : m.credits != null ? (m.credits * sec) / 5 : null;
+    return typeof v === "number" ? v : null;
   };
   const pool = useMemo(() => (plan?.models || []).filter((m) => m.maxSec >= sec), [plan, sec]);
   const cheapest = useMemo(() => pool.slice().sort((a, b) => (costOf(a) ?? 9e9) - (costOf(b) ?? 9e9))[0], [pool]);
@@ -105,11 +105,16 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
   const setDir = (i: number, k: keyof Direction, v: string) => { const d = [...dirs]; d[i] = { ...(d[i] || emptyDir()), [k]: v }; setDirs(d); setAgree(false); };
   function buildFromAnswers() {
     if (missing.length) { setErr(`Please answer first: ${missing.map((q) => q.label.split(" (")[0]).join(", ")}`); return; }
-    setErr(""); const s = planFromAnswers(answers, n); setScenes(s, s.map(() => ""), autoAll(s)); setAgree(false);
+    setErr(""); const s = planFromAnswers(answers, n); setScenes(s, s.map((t) => extractDialog(t, sec)), autoAll(s)); setAgree(false);
     if (!character.trim()) setCharacter([answers.protag, answers.support].filter((x) => x && x.trim()).join(". "));
   }
 
-  function makeScenes() { const s = splitStory(story, n); setScenes(s, s.map(() => ""), autoAll(s)); setAgree(false); }
+  // Dialog dalam cerita (Hafiz berkata: "…") diambil terus ke ruang 💬 Dialog setiap babak supaya disuarakan
+  function makeScenes() {
+    const s = splitStory(story, n); const l = s.map((t) => extractDialog(t, sec));
+    if (l.some(Boolean) && !wantsDialog(answers)) setA("dialog", "Dialogue + narration");
+    setScenes(s, l, autoAll(s)); setAgree(false);
+  }
   function importPaste() {
     const { scenes: got, lines: gotLines, dirs: gotDirs } = parseScript(paste);
     const w = /^\s*[*#-]*\s*(?:watak|characters?)\s*[*]*\s*[:\-–]\s*[*]*\s*(.+)$/im.exec(paste);

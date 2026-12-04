@@ -237,13 +237,35 @@ export function contextFromAnswers(a: Partial<Record<string, string>>) {
 }
 
 // Ambil dialog "NAMA: \"ayat\"" daripada teks babak bila medan dialog kosong, dan muatkan dalam masa babak (~2.2 patah perkataan/saat)
+// Juga faham prosa biasa: Hafiz berkata perlahan: "…" / Mak Jah …, lalu berkata: "…" / "…," kata Aina.
+const NOT_NAMES = new Set(["Dia", "Ia", "Mereka", "Kami", "Kita", "Lalu", "Kemudian", "Selepas", "Sebelum", "Pada", "Di", "Ke", "Dari", "Dengan", "Sambil", "Seorang", "Sebuah", "Satu", "Tiba", "Akhirnya", "Apabila", "Bila", "Ketika", "Semasa", "Tetapi", "Namun", "Dan", "Lampu", "Pintu",
+  "He", "She", "They", "We", "I", "It", "The", "A", "An", "Then", "When", "After", "Before", "Suddenly", "Finally", "But", "And", "In", "At", "On", "With", "While"]);
+function speakerOf(before: string): string {
+  // ayat semasa sahaja (sebelum tanda petik)
+  const sent = before.split(/[.!?…\n]\s+|["”]\s*/).pop() || "";
+  const runs = sent.match(/(?:^|[\s,(])((?:[A-Z][\p{L}'-]*)(?:\s+[A-Z][\p{L}'-]*){0,2})/gu) || [];
+  for (const r of runs) {
+    const words = r.replace(/^[\s,(]+/, "").split(/\s+/);
+    while (words.length && NOT_NAMES.has(words[0])) words.shift();
+    if (words.length) return words.join(" ");
+  }
+  return "";
+}
 export function extractDialog(text: string, sec: number): string {
-  const re = /(^|[\s.!?…"”])([A-Z][A-Z' ]{1,24})\s*:\s*["“]([^"”]{1,300})["”]/g;
   const out: string[] = []; let words = 0; const budget = Math.max(8, Math.floor(sec * 2.2) - 4);
+  const push = (who: string, said: string) => {
+    said = said.trim().replace(/[,，]$/, "");
+    if (!said) return true;
+    const w = said.split(/\s+/).length;
+    if (words + w > budget) return out.length === 0; // ayat pertama terlalu panjang → cuba seterusnya
+    out.push(`${who ? who.toUpperCase() : "CHARACTER"}: "${said}"`); words += w; return true;
+  };
+  // 1) NAMA: "ayat"  2) …berkata/kata/said…: "ayat"  3) "ayat," kata Nama
+  const re = /(?:([A-Z][A-Z' ]{1,24})\s*:\s*|:\s*)["“]([^"”]{1,300})["”](?:[\s,]*(?:kata|ujar|jawab|bisik|tanya|said|says|asked|replied|whispered)\s+([A-Z][\p{L}'-]*(?:\s+[A-Z][\p{L}'-]*)?))?|["“]([^"”]{1,300})["”][\s,]*(?:kata|ujar|jawab|bisik|tanya|said|says|asked|replied|whispered)\s+([A-Z][\p{L}'-]*(?:\s+[A-Z][\p{L}'-]*)?)/gu;
   for (let m; (m = re.exec(text)); ) {
-    const w = m[3].trim().split(/\s+/).length;
-    if (words + w > budget) { if (out.length) break; else continue; }
-    out.push(`${m[2].trim()}: "${m[3].trim()}"`); words += w;
+    const said = m[2] ?? m[4];
+    const who = (m[1] || m[3] || m[5] || (m[2] != null ? speakerOf(text.slice(0, m.index)) : "")).trim();
+    if (!push(who, said)) break;
   }
   return out.join(" ; ");
 }

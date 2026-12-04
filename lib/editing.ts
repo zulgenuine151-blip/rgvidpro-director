@@ -1,5 +1,6 @@
 // Slot Editing: potong bahagian video, jana semula bahagian itu sahaja, cantum semula.
 import { execFile } from "child_process";
+import { estimateCredits } from "./cost";
 import { promisify } from "util";
 import { existsSync } from "fs";
 import { rename, copyFile, rm } from "fs/promises";
@@ -44,7 +45,7 @@ export async function editCandidates(family: string) {
   const all = (await videoModels()).filter(editable);
   const fam = FAMILIES.find((f) => f.key === family);
   const same = fam && fam.prefix.length ? all.filter((m) => fam.prefix.some((p) => m.id.startsWith(p))) : [];
-  const price = (m: VideoModel) => m.credits ?? 9999;
+  const price = (m: VideoModel) => estimateCredits(m, 5, m.resolutions[0]) ?? 9999;
   const list = (same.length ? same : all).slice().sort((a, b) => price(a) - price(b));
   return { sameFamily: same.length > 0, list };
 }
