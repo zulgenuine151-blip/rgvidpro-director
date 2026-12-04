@@ -14,7 +14,8 @@ export const dynamic = "force-dynamic";
 function isSiteOwner(owner: string | null) {
   if (!owner) return false;
   const env = process.env.SWDBOT_API_KEY;
-  const list = (process.env.ADMIN_OWNERS || "").split(",").map((x) => x.trim()).filter(Boolean);
+  // Lalai: pemilik director.rgvidpro.com (hash kunci pemilik, bukan kunci itu sendiri)
+  const list = (process.env.ADMIN_OWNERS || "e0f29bea07f4b5e29ac8e45b").split(",").map((x) => x.trim()).filter(Boolean);
   return (!!env && ownerOf(cleanKey(env)) === owner) || list.includes(owner);
 }
 
