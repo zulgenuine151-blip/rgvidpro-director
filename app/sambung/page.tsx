@@ -4,7 +4,7 @@ export const metadata = { title: "Connect your ChatGPT / Claude — RG Vid Pro D
 
 export default function Sambung() {
   return (
-    <div className="prose-invert mx-auto mt-12 max-w-3xl space-y-6 leading-relaxed [&_code]:rounded-md [&_code]:bg-white/10 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:text-sm [&_h1]:font-display [&_h1]:text-4xl [&_h1]:font-extrabold [&_h2]:mt-10 [&_h2]:font-display [&_h2]:text-xl [&_h2]:font-bold [&_ol]:list-decimal [&_ol]:space-y-2 [&_ol]:pl-6 [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-6 [&_a]:text-brand-2">
+    <div className="panel prose-invert mx-auto mt-12 max-w-3xl space-y-6 p-6 sm:p-10 leading-relaxed [&_code]:rounded-md [&_code]:bg-white/10 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:text-sm [&_h1]:font-display [&_h1]:text-4xl [&_h1]:font-extrabold [&_h2]:mt-10 [&_h2]:font-display [&_h2]:text-xl [&_h2]:font-bold [&_ol]:list-decimal [&_ol]:space-y-2 [&_ol]:pl-6 [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-6 [&_a]:text-brand-2">
       <h1>Connect your ChatGPT / Claude</h1>
       <p>
         By connecting <b>SWDBOT Omni</b> to your own AI account, you can chat with ChatGPT or Claude as usual.

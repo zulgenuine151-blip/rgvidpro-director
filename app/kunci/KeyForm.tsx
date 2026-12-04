@@ -40,7 +40,7 @@ export default function KeyForm() {
       <div>
         <p className="field-label">{st.connected ? "Switch to another key" : "Your Swdbot API key"}</p>
         <input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder="swd_…" className="input" />
-        <button disabled={busy || key.trim().length < 12} onClick={save} className="mt-3 w-full rounded-xl bg-gradient-to-r from-brand to-pink-400 px-4 py-3 font-bold text-white disabled:opacity-40">
+        <button disabled={busy || key.trim().length < 12} onClick={save} className="mt-3 w-full rounded-xl bg-gradient-to-r from-brand to-brand-2 px-4 py-3 font-bold text-white disabled:opacity-40">
           {busy ? "Checking with Swdbot…" : "Verify & connect"}
         </button>
         {err && <p className="mt-2 text-sm text-red-300">{err}</p>}

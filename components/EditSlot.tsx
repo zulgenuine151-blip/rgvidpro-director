@@ -304,7 +304,7 @@ export default function EditSlot({ projects, initial }: { projects: { id: number
             </label>
             <div className="flex flex-wrap gap-2">
               <button disabled={!agree || busy || !chosen || short} onClick={submit}
-                className="rounded-xl bg-gradient-to-r from-brand to-pink-400 px-5 py-3 font-bold text-white disabled:opacity-40">
+                className="rounded-xl bg-gradient-to-r from-brand to-brand-2 px-5 py-3 font-bold text-white disabled:opacity-40">
                 {busy ? "Starting…" : `✂️ Generate edit${chosen?.credits != null ? ` (≈${cr(chosen.credits)} credits${chosen.resolution ? ` @ ${chosen.resolution}` : ""})` : ""}`}
               </button>
               <button className="btn-ghost" onClick={() => window.open(`https://claude.ai/new?q=${encodeURIComponent(brief)}`, "_blank")}>Discuss with Claude first</button>

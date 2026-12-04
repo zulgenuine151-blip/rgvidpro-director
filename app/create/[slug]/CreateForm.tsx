@@ -141,15 +141,17 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
   return (
     <form onSubmit={submit} className="mx-auto mt-10 grid max-w-5xl gap-8 lg:grid-cols-[1fr_340px]">
       <div>
-        <div className="mb-8 flex items-center gap-4">
-          <span className="grid h-16 w-16 place-items-center rounded-2xl bg-gradient-to-br from-brand/20 to-brand-3/20 text-4xl ring-1 ring-white/10">{tpl.emoji}</span>
+        <a href="/?tab=templat" className="text-sm text-muted hover:text-white">← Templates</a>
+        <div className="mb-6 mt-3 flex items-center gap-4">
+          <span className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl border border-brand/30 bg-gradient-to-br from-brand/25 via-brand-3/15 to-transparent text-4xl shadow-glow">{tpl.emoji}</span>
           <div>
-            <h1 className="font-display text-3xl font-extrabold tracking-tight">{tpl.name}</h1>
-            <p className="mt-1 text-muted">{tpl.tagline}</p>
+            <p className="text-[11px] font-semibold uppercase tracking-[.2em] text-brand-2">Template</p>
+            <h1 className="font-display text-3xl font-bold tracking-tight">{tpl.name}</h1>
+            <p className="mt-0.5 text-muted">{tpl.tagline}</p>
           </div>
         </div>
 
-        <div className="space-y-6">
+        <div className="panel space-y-6 p-5 sm:p-6">
           {tpl.fields.map((f) => (
             <div key={f.key}>
               <label className="field-label">{f.label}{f.required && <span className="text-brand"> *</span>}</label>
@@ -157,7 +159,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
               {f.type === "textarea" && <textarea className="input min-h-[110px]" rows={f.key === "prompt" ? 8 : 3} value={vals[f.key]} placeholder={f.placeholder} onChange={(e) => set(f.key, e.target.value)} maxLength={f.key === "prompt" ? 4000 : 500} />}
               {f.type === "select" && chips(f.options!.map((o) => [o, o]), vals[f.key], (v) => set(f.key, v))}
               {f.type === "image" && (
-                <div className="rounded-2xl border border-dashed border-line bg-panel/60 p-4">
+                <div className="rounded-2xl border border-dashed border-brand/25 bg-brand/[.03] p-4">
                   <RefImages value={images} onChange={setImages}
                     hint={modelMax === 1 ? "this model only uses the first image (start frame)" : modelMax && modelMax < 9 ? `this model uses up to ${modelMax} images` : "characters, product, place or style"} />
                 </div>
@@ -167,7 +169,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
         </div>
       </div>
 
-      <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+      <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
         <div className="glass space-y-5 rounded-3xl p-5">
           <div>
             <label className="field-label">Format</label>
@@ -200,7 +202,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
             </select>
           </div>
           {nereoOn ? (
-            <div className="space-y-2 rounded-2xl border border-white/10 bg-white/[.02] p-3">
+            <div className="space-y-2 rounded-2xl border border-brand/20 bg-brand/[.05] p-3">
               <label className="flex items-center gap-2 text-sm font-semibold">
                 <input type="checkbox" checked={sound} onChange={(e) => setSound(e.target.checked)} />
                 🔊 RG Voice sound — SFX, ambience &amp; music (≈{fmtRM(voiceRM(plan.total))})
@@ -224,7 +226,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
         </div>
 
         {tpl.skeleton && (
-          <div className="rounded-3xl border border-dashed border-brand/40 bg-brand/[.04] p-5">
+          <div className="panel border-dashed border-brand/30 p-5">
             <p className="font-semibold">💬 Want to discuss it first?</p>
             <p className="mt-1 text-sm text-muted">Your own AI will ask questions, build the prompt and generate the video. <a href="/sambung" className="text-brand-2 underline-offset-4 hover:underline">How to connect</a></p>
             <div className="mt-4 grid gap-2">
