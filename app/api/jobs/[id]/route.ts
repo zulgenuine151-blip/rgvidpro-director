@@ -4,7 +4,7 @@ import { jobStatus } from "@/lib/swdbot";
 import { saveVideo } from "@/lib/media";
 import { finishEdit } from "@/lib/editing";
 import { currentOwner, owns } from "@/lib/userkey";
-import { filmTick } from "@/lib/film";
+import { filmTick, filmCredits } from "@/lib/film";
 import { loadSound, soundActive, soundFirstWaiting, soundTick } from "@/lib/sound";
 
 export const runtime = "nodejs";
@@ -27,6 +27,7 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
   // Filem panjang: enjin babak sendiri
   if (job.template === "long-film") {
     if (pending) { await filmTick(id); job = (await getJob(id))!; }
+    else if (job.status === "completed" && job.credits == null) { await filmCredits(id).catch(() => null); job = (await getJob(id))!; }
     return NextResponse.json(job);
   }
   // Lip-sync: audio Seed Audio dijana dahulu, video belum dihantar
@@ -61,6 +62,7 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
         }
       }
       if (s.error) patch.error = String(s.error).slice(0, 500);
+      if (s.settled && s.charged != null) patch.credits = s.charged;
       await updateJob(id, patch);
       job = (await getJob(id))!;
     } catch (e: any) {
@@ -68,6 +70,11 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
     } finally {
       busy.delete(id);
     }
+  }
+  // Video siap tetapi caj Swdbot belum muktamad: semak charged_credits sekali-sekala
+  if (job.provider_job_id && job.status === "completed" && job.credits == null && !recently && !busy.has(id)) {
+    lastCheck.set(id, Date.now());
+    try { const s = await jobStatus(job.provider_job_id); if (s.settled && s.charged != null) { await updateJob(id, { credits: s.charged }); job = (await getJob(id))!; } } catch {}
   }
   return NextResponse.json(job);
 }

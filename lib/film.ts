@@ -20,7 +20,7 @@ const CONCURRENT = 3;
 const MAX_TRIES = 3;
 
 export interface SceneAudio { status: "pending" | "submitted" | "done" | "failed"; prompt: string; statusUrl?: string; tries: number; error?: string; url?: string; fit?: boolean }
-export interface Scene { i: number; text: string; line?: string; dir?: Direction; aud?: SceneAudio; prompt: string; status: "pending" | "submitted" | "done" | "failed"; job?: string; tries: number; error?: string; noLip?: boolean; retry?: number; mute?: boolean;
+export interface Scene { i: number; text: string; line?: string; dir?: Direction; aud?: SceneAudio; prompt: string; status: "pending" | "submitted" | "done" | "failed"; job?: string; charged?: number; tries: number; error?: string; noLip?: boolean; retry?: number; mute?: boolean;
   lip?: { status: "pending" | "submitted" | "done" | "failed"; statusUrl?: string; tries: number; error?: string } }
 export interface Film {
   id: number; model: string; aspect: string; resolution?: string; duration: number;
@@ -114,6 +114,7 @@ export async function filmTick(id: number) {
             await mkdir(clipDir(id), { recursive: true });
             await writeFile(path.join(clipDir(id), `${s.i}.mp4`), Buffer.from(await res.arrayBuffer()));
             s.status = "done"; s.error = undefined;
+            if (st.charged != null && st.settled) s.charged = st.charged;
           } else if (st.state === "failed") {
             s.error = st.error; s.status = s.tries >= MAX_TRIES ? "failed" : "pending";
           }
@@ -520,4 +521,26 @@ async function stitch(clips: { video: string; audio?: string; mute?: boolean }[]
   await run("ffmpeg", ["-y", "-f", "concat", "-safe", "0", "-i", list, "-c", "copy", "-movflags", "+faststart", out + ".part.mp4"], { timeout: 240000 });
   await rename(out + ".part.mp4", out);
   await rm(work, { recursive: true, force: true });
+}
+
+// Kredit sebenar filem = jumlah charged_credits Swdbot bagi setiap babak yang siap.
+// Babak yang belum "settled" disemak semula (maks 4 setiap panggilan, tidak lebih kerap daripada 20 saat).
+const lastBill: Map<number, number> = g.__rgFilmBill || (g.__rgFilmBill = new Map());
+export async function filmCredits(id: number): Promise<number | null> {
+  const f = await loadFilm(id);
+  if (!f) return null;
+  const done = f.scenes.filter((s) => s.status === "done" && s.job);
+  const open = done.filter((s) => s.charged == null);
+  if (open.length && Date.now() - (lastBill.get(id) || 0) > 20000) {
+    lastBill.set(id, Date.now());
+    let changed = false;
+    for (const s of open.slice(0, 4)) {
+      try { const st = await jobStatus(s.job!); if (st.settled && st.charged != null) { s.charged = st.charged; changed = true; } } catch {}
+    }
+    if (changed) await saveFilm(f);
+  }
+  if (!done.length || done.some((s) => s.charged == null)) return null;
+  const total = Math.round(done.reduce((a, s) => a + (s.charged || 0), 0) * 100) / 100;
+  await updateJob(id, { credits: total });
+  return total;
 }

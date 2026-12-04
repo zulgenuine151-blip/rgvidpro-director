@@ -81,7 +81,7 @@ export async function generate(input: GenerateInput): Promise<{ jobId: string; r
 export type JobState = "queued" | "processing" | "completed" | "failed";
 
 // GET /jobs/{id} — status: submitting | processing | review | completed | failed
-export async function jobStatus(jobId: string): Promise<{ state: JobState; progress?: number; mediaPath?: string; error?: string; eta?: number }> {
+export async function jobStatus(jobId: string): Promise<{ state: JobState; progress?: number; mediaPath?: string; error?: string; eta?: number; charged?: number | null; reserved?: number | null; settled?: boolean }> {
   const j = await call(`/jobs/${encodeURIComponent(jobId)}`);
   const s = String(j?.status || "").toLowerCase();
   const state: JobState = s === "completed" ? "completed" : s === "failed" ? "failed" : s === "submitting" ? "queued" : "processing";
@@ -92,6 +92,10 @@ export async function jobStatus(jobId: string): Promise<{ state: JobState; progr
     eta: typeof j?.eta_seconds === "number" ? j.eta_seconds : undefined,
     mediaPath: typeof first === "string" ? first : first?.url,
     error: state === "failed" ? String(j?.error || "Generation failed (credits refunded)") : undefined,
+    // Kredit: reserved_credits dipegang semasa hantar; charged_credits = kos sebenar bila billing_status "settled"
+    charged: j?.charged_credits == null ? null : Number(j.charged_credits),
+    reserved: j?.reserved_credits == null ? null : Number(j.reserved_credits),
+    settled: String(j?.billing_status || "") === "settled",
   };
 }
 

@@ -60,6 +60,11 @@ export default function JobPage({ params }: { params: { id: string } }) {
           </div>
           <div className="glass space-y-3 rounded-3xl p-5">
             <p className="font-display text-lg font-bold">✨ Video ready!</p>
+            {job.provider_job_id || job.template === "long-film" ? (
+              <p className="rounded-xl border border-white/10 px-3 py-2 text-xs text-zinc-300">
+                💳 Swdbot credits used: {job.credits != null ? <b className="text-white">{Number(job.credits.toFixed(2))}</b> : <span className="text-zinc-400">being settled by Swdbot…</span>}
+              </p>
+            ) : null}
             <a className="block rounded-xl bg-gradient-to-r from-brand to-brand-2 px-4 py-3 text-center font-bold text-white" href={job.result_url} target="_blank" rel="noreferrer" download>⬇️ Download</a>
             <Link className="btn-ghost w-full" href={`/edit?job=${job.id}`}>✂️ Fix one part</Link>
             <Link className="btn-ghost w-full" href={`/edit?mode=cut&job=${job.id}`}>🗑️ Remove / mute shots</Link>

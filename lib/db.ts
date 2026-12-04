@@ -19,6 +19,7 @@ export interface Job {
   error: string | null;
   aspect: string;
   owner?: string;
+  credits?: number | null; // charged_credits sebenar dari Swdbot (jumlah semua babak untuk filem)
   created_at: string;
   updated_at: string;
 }
@@ -59,7 +60,7 @@ export function createJob(j: { template: string; model: string; prompt: string; 
   });
 }
 
-export function updateJob(id: number, f: Partial<Pick<Job, "provider_job_id" | "status" | "progress" | "result_url" | "error">>) {
+export function updateJob(id: number, f: Partial<Pick<Job, "provider_job_id" | "status" | "progress" | "result_url" | "error" | "credits">>) {
   return locked((s) => {
     const job = s.jobs.find((x) => x.id === id);
     if (job) Object.assign(job, f, { updated_at: new Date().toISOString() });
