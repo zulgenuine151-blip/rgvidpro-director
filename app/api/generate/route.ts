@@ -43,7 +43,7 @@ export async function POST(req: Request) {
     const want = TEMPLATE_DURATIONS.includes(Number(body.duration)) ? Number(body.duration) : t.defaults.duration;
     let duration = want;
     // Sesuaikan durasi & resolusi dengan apa yang model ini sokong
-    let resolution = t.defaults.resolution;
+    let resolution = typeof body.resolution === "string" && /^\d{3,4}p$/.test(body.resolution) ? body.resolution : t.defaults.resolution;
     const info = (await videoModels().catch(() => [])).find((m) => m.id === model);
     if (info?.resolutions.length && !info.resolutions.includes(resolution))
       resolution = info.resolutions.includes("720p") ? "720p" : info.resolutions[0];
