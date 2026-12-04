@@ -40,7 +40,7 @@ export async function POST(req: Request) {
     const choices = await allowedChoices();
     const model = choices.some((m) => m.id === body.model) ? body.model : resolveModel(t.defaults.model, choices)!;
     const aspect = ASPECTS.includes(body.aspect) ? body.aspect : t.defaults.aspect;
-    const want = TEMPLATE_DURATIONS.includes(Number(body.duration)) ? Number(body.duration) : t.defaults.duration;
+    const want = (t.durations || TEMPLATE_DURATIONS).includes(Number(body.duration)) ? Number(body.duration) : t.defaults.duration;
     let duration = want;
     // Sesuaikan durasi & resolusi dengan apa yang model ini sokong
     let resolution = typeof body.resolution === "string" && /^\d{3,4}p$/.test(body.resolution) ? body.resolution : t.defaults.resolution;

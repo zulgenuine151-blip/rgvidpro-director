@@ -1,7 +1,8 @@
 // Perancang shot untuk template: durasi 5 saat – 1 minit. Jika model tak boleh jana durasi itu sekali gus,
 // video dipecah kepada beberapa shot yang dijana berasingan dan dicantum.
 export const TEMPLATE_DURATIONS = [5, 10, 15, 20, 30, 45, 60];
-export const MAX_TEMPLATE_SEC = 60;
+export const MAX_TEMPLATE_SEC = 180; // had tertinggi (Music Video sehingga 3 minit)
+export const durLabel = (d: number) => d < 60 ? `${d} sec` : d % 60 ? `${Math.floor(d / 60)}m ${d % 60}s` : `${d / 60} min`;
 export const DIALOG_SHOT_SEC = 5; // satu ayat satu shot pendek supaya lip-sync tepat
 
 export interface ShotPlan { shots: number; sec: number; total: number; multi: boolean; dialog: boolean }

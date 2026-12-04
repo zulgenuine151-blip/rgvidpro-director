@@ -19,6 +19,7 @@ export interface Template {
   tagline: string;
   badge?: string;
   defaults: { model: string; aspect: string; duration: number; resolution: string };
+  durations?: number[]; // pilihan tempoh (lalai TEMPLATE_DURATIONS, 5 s – 1 minit)
   fields: Field[];
   buildPrompt: (v: Record<string, string>) => string;
 }
@@ -176,8 +177,9 @@ export const TEMPLATES: Template[] = [
     slug: "music-video",
     name: "Music Video",
     emoji: "🎵",
-    tagline: "Stylish music visuals for your song",
+    tagline: "Stylish music visuals for your song — up to 3 minutes",
     defaults: { model: "seedance-2-0-fast", aspect: "16:9", duration: 10, resolution: "720p" },
+    durations: [5, 10, 15, 20, 30, 45, 60, 90, 120, 150, 180],
     fields: [
       { key: "vibe", label: "Song genre", type: "select", options: ["Pop", "Rock", "Ballad", "Hip-hop", "Nasheed", "Lo-fi", "EDM"] },
       { key: "visual", label: "Visual you imagine", type: "textarea", placeholder: "e.g. a female singer on a KL rooftop at dusk", required: true },

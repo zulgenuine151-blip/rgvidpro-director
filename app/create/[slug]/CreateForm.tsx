@@ -8,11 +8,12 @@ import type { Field } from "@/lib/templates";
 import { cn } from "@/lib/cn";
 import ShimmerButton from "@/components/magic/ShimmerButton";
 import RefImages from "@/components/RefImages";
-import { TEMPLATE_DURATIONS, templatePlan, dialogLines } from "@/lib/shots";
+import { TEMPLATE_DURATIONS, templatePlan, dialogLines, durLabel } from "@/lib/shots";
 
 interface Tpl {
   slug: string; name: string; emoji: string; tagline: string;
   defaults: { model: string; aspect: string; duration: number; resolution: string };
+  durations?: number[];
   fields: Field[];
   skeleton: string;
 }
@@ -174,7 +175,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
           </div>
           <div>
             <label className="field-label">Duration</label>
-            {chips(TEMPLATE_DURATIONS.map((d) => [String(d), d === 60 ? "1 min" : `${d} sec`]), String(duration), (v) => setDuration(Number(v)))}
+            {chips((tpl.durations || TEMPLATE_DURATIONS).map((d) => [String(d), durLabel(d)]), String(duration), (v) => setDuration(Number(v)))}
             <p className="mt-2 text-[11px] text-zinc-400">
               {plan.multi
                 ? <>🎞️ {plan.shots} shots × {plan.sec} sec{plan.total !== duration ? ` (= ${plan.total} sec)` : ""}, rendered separately and stitched into one video{plan.dialog ? " · one dialogue line per shot for lip-sync" : ""}.</>
