@@ -79,12 +79,13 @@ export const TEMPLATES: Template[] = [
       { key: "product", label: "Product", type: "text", placeholder: "e.g. Wrinkle-free instant hijab", required: true },
       { key: "person", label: "Character", type: "select", options: ["Malay woman in her 20s wearing a hijab", "Malay man in his 30s", "Young mother", "University student", "Friendly man in his 50s"] },
       { key: "place", label: "Location", type: "select", options: ["Inside a car", "Bedroom", "Home kitchen", "Cafe", "By the window"] },
-      { key: "hook", label: "What they show / do", type: "text", placeholder: "e.g. shows the hijab still wrinkle-free after a full day" },
+      { key: "details", label: "Product details (features, benefits, price/promo)", type: "textarea", placeholder: "e.g. Lightweight sneakers, soft cushioned sole, breathable mesh, comfortable all day, RM89 promo" },
       imageField("Product image (optional)"),
     ],
     buildPrompt: (v) =>
       `Authentic UGC-style vertical video. A ${v.person || "young Malaysian woman"} films herself/himself ${v.place ? `in ${v.place.toLowerCase()}` : "at home"}, ` +
-      `holding the phone at arm's length, excitedly showing "${v.product}" to camera. ${opt(v.hook, "Action: ")}` +
+      `holding the phone at arm's length, excitedly showing "${v.product}" to camera. ${opt(v.details, "Product details: ")}` +
+      `${v.details?.trim() ? "Naturally demonstrate these features with the real product (close-ups of the key features, using or trying it on), the way a real customer would. " : ""}` +
       `Natural gestures, genuine smile, small handheld shakes, quick reaction, then holds product close to lens. ` +
       `${STYLES["Phone Realistic"]}. ${QUALITY}`,
   },
