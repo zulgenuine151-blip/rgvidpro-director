@@ -7,7 +7,9 @@ export const SCENE_CHOICES = [15, 30];
 export const MAX_MINUTES = 5;
 export const STORY_MAX_WORDS = 5000; // ringkasan/cerita penuh sehingga 5000 patah perkataan
 export const STORY_MAX_CHARS = 60000;
-export const SCENE_TEXT_MAX = 1500; // aksara setiap babak
+export const SCENE_TEXT_MAX = 4500; // aksara setiap babak (±750 patah perkataan) — plan 3000+ perkataan dari Claude/ChatGPT muat dalam 6 babak
+export const SCENE_PROMPT_TEXT_MAX = 2500; // teks babak dalam prompt video (model video tak perlukan setiap ayat; dialog dihantar berasingan)
+export const PASTE_MAX_WORDS = 5000;
 export const LONG_STORY_WORDS = 150; // idea sepanjang ini dianggap cerita penuh
 export const SKIP_QUESTIONS_WORDS = 3000; // cerita sepanjang ini: tiada soalan wajib, terus bina babak
 export const wordCount = (s: string) => (s.trim() ? s.trim().split(/\s+/).length : 0);
@@ -20,6 +22,13 @@ export function clampWords(s: string, max = STORY_MAX_WORDS) {
   return m.filter(() => ++n <= max).join("");
 }
 // Ringkaskan babak yang terlalu panjang: potong pada sempadan ayat
+// Potong teks pada hujung ayat terdekat (tidak di tengah perkataan)
+function fitTo(s: string, max: number) {
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max - 1);
+  const end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "), cut.lastIndexOf("” "));
+  return (end > max * 0.6 ? cut.slice(0, end + 1) : cut) + "…";
+}
 function fitScene(s: string) {
   if (s.length <= SCENE_TEXT_MAX) return s;
   const cut = s.slice(0, SCENE_TEXT_MAX - 1);
@@ -167,7 +176,7 @@ export function scenePrompt(o: { style: string; character: string; scenes: strin
     o.character.trim() ? `Recurring characters — keep their face, age, hair, body and clothing IDENTICAL in every scene: ${o.character.trim()}.` : "",
     o.refs ? "Match the people, products and places in the reference images exactly." : "",
     prev ? `This scene continues directly from the previous scene: ${prev.length > 500 ? prev.slice(0, 500) + "…" : prev}` : "This is the opening scene.",
-    `Scene action: ${o.scenes[o.i]}`,
+    `Scene action: ${o.scenes[o.i].length > SCENE_PROMPT_TEXT_MAX ? fitTo(o.scenes[o.i], SCENE_PROMPT_TEXT_MAX) : o.scenes[o.i]}`,
     directionPrompt(o.dir, o.audio !== false),
     o.line?.trim() ? `Spoken audio in ${o.lang || "the same language the lines are written in"} — say these lines exactly, natural voices, lips in sync for on-screen characters, a narrator line is an off-screen voice-over: ${o.line.trim()}` : "",
     `(Descriptions may be written in Malay.) ${o.dir?.shots?.trim() ? "Follow the shot list in order with motivated cuts and camera moves" : "Smooth continuous camera movement"}, consistent lighting, wardrobe and location continuity with the previous scene. No on-screen text, subtitles, logos or watermarks.`,
