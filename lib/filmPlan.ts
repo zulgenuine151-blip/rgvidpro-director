@@ -7,9 +7,10 @@ export const SCENE_CHOICES = [15, 30];
 export const MAX_MINUTES = 5;
 export const STORY_MAX_WORDS = 5000; // ringkasan/cerita penuh sehingga 5000 patah perkataan
 export const STORY_MAX_CHARS = 60000;
-export const SCENE_TEXT_MAX = 4500; // aksara setiap babak (±750 patah perkataan) — plan 3000+ perkataan dari Claude/ChatGPT muat dalam 6 babak
+export const SCENE_TEXT_MAX = 6000; // aksara setiap babak (±900 patah perkataan) — babak terperinci dari Claude/ChatGPT muat penuh
 export const SCENE_PROMPT_TEXT_MAX = 2500; // teks babak dalam prompt video (model video tak perlukan setiap ayat; dialog dihantar berasingan)
-export const PASTE_MAX_WORDS = 5000;
+export const PASTE_MAX_WORDS = 20000; // jawapan penuh Claude/ChatGPT (babak + arahan pengarah)
+export const PASTE_MAX_CHARS = 160000;
 export const LONG_STORY_WORDS = 150; // idea sepanjang ini dianggap cerita penuh
 export const SKIP_QUESTIONS_WORDS = 3000; // cerita sepanjang ini: tiada soalan wajib, terus bina babak
 export const wordCount = (s: string) => (s.trim() ? s.trim().split(/\s+/).length : 0);

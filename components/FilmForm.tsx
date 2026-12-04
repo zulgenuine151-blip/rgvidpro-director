@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { cn } from "@/lib/cn";
 import RefImages from "@/components/RefImages";
 import { DIR_FIELDS, autoDirect, emptyDir, type Direction } from "@/lib/direction";
-import { FILM_STYLES, MAX_MINUTES, QUESTIONS, SCENE_CHOICES, SCENE_TEXT_MAX, STORY_MAX_CHARS, STORY_MAX_WORDS, PASTE_MAX_WORDS, clampWords, isFullStory, isLongStory, wordCount, claudeBrief, contextFromAnswers, langOf, missingRequired, parseScript, isBriefText, storyFromBrief, planFromAnswers, sceneCount, splitStory, wantsDialog, extractDialog } from "@/lib/filmPlan";
+import { FILM_STYLES, MAX_MINUTES, QUESTIONS, SCENE_CHOICES, SCENE_TEXT_MAX, STORY_MAX_CHARS, STORY_MAX_WORDS, PASTE_MAX_WORDS, PASTE_MAX_CHARS, clampWords, isFullStory, isLongStory, wordCount, claudeBrief, contextFromAnswers, langOf, missingRequired, parseScript, isBriefText, storyFromBrief, planFromAnswers, sceneCount, splitStory, wantsDialog, extractDialog } from "@/lib/filmPlan";
 
 type Plan = { balance: number | null; cheapest?: string | null; models: { id: string; name: string; group?: string; credits: number | null; maxSec: number; cost?: Record<string, number | null>; resolutions: string[]; maxImages: number; audio: boolean; lipsync?: boolean }[]; error?: string };
 const cr = (n: number) => (Math.round(n * 100) / 100).toString();
@@ -296,9 +296,9 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
         </div>
         {showPaste && (
           <div className="space-y-2">
-            <textarea className="input min-h-[220px]" value={paste} maxLength={STORY_MAX_CHARS} onChange={(e) => setPaste(clampWords(e.target.value, PASTE_MAX_WORDS))}
-              placeholder={"SCENE 1: ...\nSCENE 2: ...\nCHARACTERS: ...\n\n— or paste the whole story from Claude / ChatGPT (up to 5,000 words) and it will be split into scenes"} />
-            <p className="text-xs text-zinc-500">{wordCount(paste).toLocaleString()} / {PASTE_MAX_WORDS.toLocaleString()} words · each scene keeps up to ±750 words</p>
+            <textarea className="input min-h-[220px]" value={paste} maxLength={PASTE_MAX_CHARS} onChange={(e) => setPaste(clampWords(e.target.value, PASTE_MAX_WORDS))}
+              placeholder={"SCENE 1: ...\nSCENE 2: ...\nCHARACTERS: ...\n\n— or paste the whole story from Claude / ChatGPT (up to 20,000 words) and it will be split into scenes"} />
+            <p className="text-xs text-zinc-500">{wordCount(paste).toLocaleString()} / {PASTE_MAX_WORDS.toLocaleString()} words · each scene keeps up to ±900 words</p>
             <button type="button" onClick={importPaste} className="rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white">Use this plan</button>
             {briefPasted && storyFromBrief(paste).story && (
               <div className="rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-sm text-amber-100">
