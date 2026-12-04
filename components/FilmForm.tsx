@@ -4,6 +4,7 @@ import { fmtRM, voiceRM, usdToRM } from "@/lib/voicePrice";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/cn";
 import RefImages from "@/components/RefImages";
+import { BookOpen, Users, Clapperboard, Wallet, Film, Sparkles, X, Plus, ChevronDown } from "lucide-react";
 import { DIR_FIELDS, autoDirect, emptyDir, type Direction } from "@/lib/direction";
 import { FILM_STYLES, MAX_MINUTES, QUESTIONS, SCENE_CHOICES, SCENE_TEXT_MAX, STORY_MAX_CHARS, STORY_MAX_WORDS, PASTE_MAX_WORDS, PASTE_MAX_CHARS, clampWords, isFullStory, isLongStory, wordCount, claudeBrief, contextFromAnswers, langOf, missingRequired, parseScript, isBriefText, storyFromBrief, planFromAnswers, sceneCount, splitStory, wantsDialog, extractDialog } from "@/lib/filmPlan";
 
@@ -166,12 +167,14 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
 
   const chip = (on: boolean) => cn("chip", on && "chip-on");
 
+  const filledCount = scenes.filter((x) => x.trim().length >= 10).length;
   return (
-    <div className="mx-auto max-w-3xl space-y-5">
+    <div className="mx-auto grid max-w-6xl items-start gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
+    <div className="min-w-0 space-y-5">
       {/* 1. Soal jawab cerita */}
-      <section className="glass space-y-4 rounded-3xl p-5">
+      <section className="panel space-y-4 p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-display text-lg font-bold">1 · Story questions</h3>
+          <StepHead n={1} icon={<BookOpen className="h-4 w-4" />} title="Story" sub="Interview or free-form story" />
           <button type="button" onClick={() => setFreeMode(!freeMode)} className="text-xs text-zinc-400 hover:text-white">{freeMode ? "← Back to questions" : "Or write a free-form story →"}</button>
         </div>
         <input className="input" placeholder="Film title (optional)" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={100} />
@@ -184,9 +187,9 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
         ) : (
           <>
             {isLongStory(answers) && !allQ ? (
-              <div className="space-y-4 rounded-2xl border border-sky-400/30 bg-sky-400/[.04] p-4">
+              <div className="space-y-4 rounded-2xl border border-brand/25 bg-brand/[.05] p-4">
                 <div>
-                  <p className="font-semibold text-sky-200">📖 Long story detected ({wordCount(answers.idea || "").toLocaleString("en-US")} words) — no required questions</p>
+                  <p className="font-semibold text-brand-2">📖 Long story detected ({wordCount(answers.idea || "").toLocaleString("en-US")} words) — no required questions</p>
                   <p className="mt-1 text-xs text-zinc-400">Scenes will be split straight from your story, in its original order. The options below are optional but help the director notes, lighting and sound.</p>
                 </div>
                 <textarea rows={6} className="input min-h-[160px] text-sm" maxLength={STORY_MAX_CHARS} value={answers.idea || ""} onChange={(e) => setA("idea", clampWords(e.target.value))} />
@@ -213,7 +216,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
             {(() => {
               const q = QUESTIONS[step];
               return (
-                <div key={q.key} className="rounded-2xl border border-white/10 bg-white/[.02] p-4">
+                <div key={q.key} className="rounded-2xl border border-white/[.08] bg-panel-2/60 p-4">
                   <p className="text-xs text-zinc-500">Question {step + 1} of {QUESTIONS.length}</p>
                   <p className="mt-1 font-semibold">{q.label}{q.required && <span className="text-brand"> *</span>}</p>
                   {q.type === "chips" ? (
@@ -271,8 +274,8 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
       </section>
 
       {/* 2. Watak */}
-      <section className="glass space-y-4 rounded-3xl p-5">
-        <h3 className="font-display text-lg font-bold">2 · Characters (locked so they look the same in every scene)</h3>
+      <section className="panel space-y-4 p-5 sm:p-6">
+        <StepHead n={2} icon={<Users className="h-4 w-4" />} title="Characters" sub="Locked so they look the same in every scene" />
         <textarea className="input min-h-[90px]" maxLength={1500} value={character} onChange={(e) => setCharacter(e.target.value)}
           placeholder="E.g. Amir — Malay man, 28, thin, short black hair, thin moustache, faded grey T-shirt, denim jacket. Aina — woman, 26, cream headscarf, light blue baju kurung." />
         <div>
@@ -282,13 +285,13 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
       </section>
 
       {/* 3. Babak */}
-      <section className="glass space-y-4 rounded-3xl p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-display text-lg font-bold">3 · Scenes ({scenes.length || n})</h3>
+      <section className="panel space-y-4 p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <StepHead n={3} icon={<Clapperboard className="h-4 w-4" />} title={`Storyboard · ${scenes.length || n} scenes`} sub="Scene text, dialogue and director's notes" />
           <div className="flex flex-wrap gap-2">
             {freeMode
-              ? <button type="button" disabled={!story.trim()} onClick={makeScenes} className="rounded-xl bg-white/10 px-3 py-2 text-sm font-semibold disabled:opacity-40">✨ Split into {n} scenes</button>
-              : <button type="button" onClick={buildFromAnswers} className={cn("rounded-xl px-3 py-2 text-sm font-semibold", missing.length ? "bg-white/10 opacity-60" : "bg-brand text-white")}>✨ Build {n} scenes from answers</button>}
+              ? <button type="button" disabled={!story.trim()} onClick={makeScenes} className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-3 py-2 text-sm font-semibold text-white shadow-glow disabled:opacity-40"><Sparkles className="h-4 w-4" /> Split into {n} scenes</button>
+              : <button type="button" onClick={buildFromAnswers} className={cn("inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold", missing.length ? "bg-white/10 opacity-60" : "bg-brand text-white shadow-glow")}><Sparkles className="h-4 w-4" /> Build {n} scenes</button>}
             <button type="button" onClick={() => window.open(`https://claude.ai/new?q=${encodeURIComponent(brief)}`, "_blank")} className="btn-ghost text-sm">Plan with Claude</button>
             <button type="button" onClick={() => window.open(`https://chatgpt.com/?q=${encodeURIComponent(brief)}`, "_blank")} className="btn-ghost text-sm">ChatGPT</button>
             <button type="button" onClick={() => setShowPaste(!showPaste)} className="btn-ghost text-sm">📋 Paste plan</button>
@@ -311,27 +314,33 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
         {!scenes.length ? (
           <p className="text-sm text-zinc-500">Answer the questions above, then press "Build scenes" — scenes follow an opening → conflict → twist → climax → ending structure, with transitions between scenes. For a deeper interview, press "Plan with Claude": your AI will ask questions one at a time, then paste the result here. Every scene can be edited.</p>
         ) : (
-          <ol className="space-y-2">
+          <ol className="space-y-3">
             <li className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/[.03] px-3 py-2 text-xs text-zinc-400">
               <span>🎬 Every scene has director notes: shots & camera angles, lighting, acting, SFX, music and VFX — filled in automatically from the genre & the scene's emotion. Press "Director notes" to change them.</span>
               <button type="button" onClick={() => { setDirs(autoAll(scenes)); setAgree(false); }} className="rounded-lg bg-white/10 px-2.5 py-1 font-semibold text-zinc-200">↻ Auto-fill again</button>
             </li>
             {scenes.map((s, i) => (
-              <li key={i} className="flex gap-2">
-                <span className="mt-2 w-14 shrink-0 text-xs font-bold text-zinc-400">Scene {i + 1}<br /><span className="font-normal text-zinc-600">{Math.floor((i * sec) / 60)}:{String((i * sec) % 60).padStart(2, "0")}</span></span>
-                <div className="flex-1 space-y-1.5">
+              <li key={i} className="rounded-2xl border border-white/[.07] bg-panel-2/60 p-3 transition focus-within:border-brand/40 sm:p-4">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-2">
+                    <span className="rounded-md bg-gradient-to-r from-brand/30 to-brand-3/30 px-2 py-0.5 font-mono text-[11px] font-bold text-white">SC {String(i + 1).padStart(2, "0")}</span>
+                    <span className="font-mono text-[11px] text-zinc-500">{Math.floor((i * sec) / 60)}:{String((i * sec) % 60).padStart(2, "0")} – {Math.floor(((i + 1) * sec) / 60)}:{String(((i + 1) * sec) % 60).padStart(2, "0")}</span>
+                  </span>
+                  <button type="button" title="Remove scene" onClick={() => { setScenes(scenes.filter((_, j) => j !== i), lines.filter((_, j) => j !== i), dirs.filter((_, j) => j !== i)); setOpenDir(null); }} className="grid h-7 w-7 place-items-center rounded-lg text-zinc-500 hover:bg-white/5 hover:text-red-300"><X className="h-4 w-4" /></button>
+                </div>
+                <div className="space-y-1.5">
                   <textarea rows={2} className="input" value={s} maxLength={SCENE_TEXT_MAX}
                     onChange={(e) => { const c = [...scenes]; c[i] = e.target.value; setScenes(c); setAgree(false); }} />
                   {dialogOn && (
-                    <textarea rows={1} className="input border-sky-400/20 bg-sky-400/[.04] text-sm" value={lines[i] || ""} maxLength={400}
+                    <textarea rows={1} className="input border-brand/20 bg-brand/[.05] text-sm" value={lines[i] || ""} maxLength={400}
                       placeholder={'💬 Dialogue / narration (optional) — e.g. AMIR: "Aina, will you marry me?" ; NARRATOR: "That night, everything changed."'}
                       onChange={(e) => { const l = [...lines]; l[i] = e.target.value; setLines(l); setAgree(false); }} />
                   )}
-                  <button type="button" onClick={() => setOpenDir(openDir === i ? null : i)} className="text-xs font-semibold text-amber-200/90 hover:text-amber-100">
+                  <button type="button" onClick={() => setOpenDir(openDir === i ? null : i)} className="inline-flex items-center gap-1 text-xs font-semibold text-brand-2 hover:text-white">
                     🎬 Director notes {openDir === i ? "▴" : "▾"}{openDir !== i && dirs[i]?.shots ? <span className="ml-1 font-normal text-zinc-500">· {dirs[i].shots.replace(/^Shot 1 \([^)]*\):\s*/, "").slice(0, 60)}…</span> : null}
                   </button>
                   {openDir === i && (
-                    <div className="grid gap-2 rounded-xl border border-amber-300/15 bg-amber-300/[.03] p-2 sm:grid-cols-2">
+                    <div className="grid gap-2 rounded-xl border border-brand/15 bg-brand/[.04] p-2 sm:grid-cols-2">
                       {DIR_FIELDS.map((f) => (
                         <label key={f.key} className={cn("block text-xs text-zinc-400", f.key === "shots" && "sm:col-span-2")}>
                           {f.label}
@@ -343,17 +352,16 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
                     </div>
                   )}
                 </div>
-                <button type="button" title="Remove scene" onClick={() => { setScenes(scenes.filter((_, j) => j !== i), lines.filter((_, j) => j !== i), dirs.filter((_, j) => j !== i)); setOpenDir(null); }} className="h-8 w-8 shrink-0 rounded-lg text-zinc-500 hover:bg-white/5 hover:text-red-300">✕</button>
               </li>
             ))}
-            {scenes.length < 20 && <button type="button" onClick={() => setScenes([...scenes, ""], [...lines, ""], [...dirs, autoDirect({ text: "", i: scenes.length, n: scenes.length + 1, sec, answers })])} className="ml-16 text-sm text-brand">+ Add scene</button>}
+            {scenes.length < 20 && <button type="button" onClick={() => setScenes([...scenes, ""], [...lines, ""], [...dirs, autoDirect({ text: "", i: scenes.length, n: scenes.length + 1, sec, answers })])} className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-white/10 py-3 text-sm font-semibold text-brand-2 transition hover:border-brand/40 hover:bg-brand/5"><Plus className="h-4 w-4" /> Add scene</button>}
           </ol>
         )}
       </section>
 
       {/* 4. Semak & jana */}
-      <section className="glass space-y-4 rounded-3xl p-5">
-        <h3 className="font-display text-lg font-bold">4 · Review cost & generate</h3>
+      <section id="film-generate" className="panel space-y-4 p-5 sm:p-6">
+        <StepHead n={4} icon={<Wallet className="h-4 w-4" />} title="Review cost & generate" sub="Model, resolution, sound and final check" />
         {plan?.error ? (
           <a href="/kunci" className="block rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-sm text-amber-200">{plan.error}</a>
         ) : !plan ? <p className="text-sm text-muted">Loading models…</p> : (
@@ -378,7 +386,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
                 </div>
               )}
             </div>
-            <div className="rounded-2xl bg-gradient-to-r from-brand/15 to-brand-3/15 p-4 text-sm">
+            <div className="rounded-2xl border border-brand/25 bg-gradient-to-r from-brand/[.12] to-brand-3/[.10] p-4 text-sm">
               <p className="text-base font-bold">Estimate: {total != null ? `${cr(total)} credits` : "—"}{resolution ? <span className="ml-1 rounded-md bg-white/10 px-1.5 py-0.5 text-xs font-semibold text-zinc-200">@ {resolution}</span> : null} <span className="font-normal text-zinc-400">({scenes.length || n} scenes × {sec} sec × {perScene != null ? cr(perScene) : "?"})</span></p>
               <p className="mt-1 text-zinc-400">Based on the Swdbot price list for {chosen?.name || "this model"}{resolution ? ` at ${resolution}` : ""} — change the resolution and this price updates. While a scene is generating, Swdbot temporarily holds {chosen?.credits != null ? <b className="text-zinc-200">≈{cr(chosen.credits)}</b> : "a larger amount"} per scene (its highest setting) and automatically returns the difference when the scene finishes, so you only pay the price above. Failed scenes are retried up to 3 times and refunded.
                 {plan.balance != null && <> Your balance: <b className="text-white">{cr(plan.balance)}</b>.</>}</p>
@@ -437,7 +445,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
               I have reviewed every scene and agree to credits being deducted for this film.
             </label>
             <button type="button" disabled={!agree || !filled || busy || short || !chosen || (sound === "nereo" && (nereoOn === false || voices.some((v) => v.busy)))} onClick={submit}
-              className="w-full rounded-xl bg-gradient-to-r from-brand to-pink-400 px-5 py-3 font-bold text-white disabled:opacity-40">
+              className="w-full rounded-xl bg-gradient-to-r from-brand-3 via-brand to-brand-2 px-5 py-3.5 font-bold text-white shadow-glow transition hover:brightness-110 disabled:opacity-40 disabled:shadow-none">
               {busy ? "Starting…" : `🎬 Generate ${Math.round((scenes.length * sec) / 6) / 10}-minute film${total != null ? ` (≈${cr(total)} credits${resolution ? ` @ ${resolution}` : ""})` : ""}`}
             </button>
             {!filled && <p className="text-center text-xs text-zinc-500">Fill in at least 2 scenes (10 characters or more each).</p>}
@@ -445,6 +453,59 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
         )}
       </section>
       {err && <p className="text-center text-sm text-red-300">{err}</p>}
+    </div>
+
+    {/* Ringkasan produksi (paparan sahaja) */}
+    <aside className="space-y-4 xl:sticky xl:top-6">
+      <div className="panel overflow-hidden">
+        <div className="flex items-center gap-2 border-b border-white/[.06] px-4 py-3">
+          <Film className="h-4 w-4 text-brand-2" />
+          <p className="font-display text-sm font-semibold">Production</p>
+          <span className="ml-auto font-mono text-[10px] uppercase tracking-[.2em] text-zinc-500">{aspect}</span>
+        </div>
+        <dl className="grid grid-cols-2 gap-px bg-white/[.04] text-sm">
+          {([["Length", `${minutes} min`], ["Scenes", `${scenes.length || n} × ${sec}s`], ["Style", style], ["Sound", sound === "nereo" ? "RG Voice" : "Video model"], ["Model", chosen?.name || "—"], ["Resolution", resolution || "—"]] as [string, string][]).map(([k, v]) => (
+            <div key={k} className="bg-panel px-4 py-3">
+              <dt className="text-[10px] font-semibold uppercase tracking-[.16em] text-zinc-500">{k}</dt>
+              <dd className="mt-0.5 truncate font-medium text-zinc-100">{v}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="px-4 py-3">
+          <p className="text-[10px] font-semibold uppercase tracking-[.16em] text-zinc-500">Timeline</p>
+          <div className="mt-2 flex gap-0.5">
+            {Array.from({ length: scenes.length || n }, (_, i) => (
+              <span key={i} title={`Scene ${i + 1}`} className={cn("h-6 flex-1 rounded-sm", (scenes[i] || "").trim().length >= 10 ? ((lines[i] || "").trim() ? "bg-gradient-to-b from-brand-2 to-brand" : "bg-brand/60") : "bg-white/[.06]")} />
+            ))}
+          </div>
+          <p className="mt-2 text-[11px] text-zinc-500">{filledCount}/{scenes.length || n} scenes written · bright = with dialogue</p>
+        </div>
+        <div className="border-t border-white/[.06] px-4 py-3">
+          <p className="text-[10px] font-semibold uppercase tracking-[.16em] text-zinc-500">Estimate</p>
+          <p className="mt-0.5 font-display text-2xl font-bold">{total != null ? cr(total) : "—"} <span className="text-sm font-medium text-zinc-400">credits{resolution ? ` @ ${resolution}` : ""}</span></p>
+          {plan?.balance != null && <p className="text-[11px] text-zinc-500">Balance: {cr(plan.balance)}</p>}
+          <button type="button" onClick={() => document.getElementById("film-generate")?.scrollIntoView({ behavior: "smooth" })}
+            className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-brand/30 bg-brand/10 px-3 py-2 text-sm font-semibold text-brand-2 transition hover:bg-brand/20">
+            Review & generate <ChevronDown className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+    </aside>
+    </div>
+  );
+}
+
+function StepHead({ n, icon, title, sub }: { n: number; icon: React.ReactNode; title: string; sub?: string }) {
+  return (
+    <div className="flex items-center gap-3">
+      <span className="relative grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-brand/30 bg-brand/10 text-brand-2">
+        {icon}
+        <span className="absolute -right-1.5 -top-1.5 grid h-4 w-4 place-items-center rounded-full bg-brand font-mono text-[9px] font-bold text-white">{n}</span>
+      </span>
+      <div>
+        <h3 className="font-display text-lg font-semibold leading-tight">{title}</h3>
+        {sub && <p className="text-xs text-zinc-500">{sub}</p>}
+      </div>
     </div>
   );
 }
