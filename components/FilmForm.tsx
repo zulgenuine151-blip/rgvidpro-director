@@ -330,7 +330,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
                 <select className="input [color-scheme:dark]" value={model} onChange={(e) => { setModel(e.target.value); setResolution(pool.find((m) => m.id === e.target.value)?.resolutions[0] || ""); setAgree(false); }}>
                   {Array.from(new Set(pool.map((m) => m.group || "Model"))).map((g) => (
                     <optgroup key={g} label={g}>
-                      {pool.filter((m) => (m.group || "Model") === g).map((m) => { const c = costOf(m); return <option key={m.id} value={m.id}>{m.name}{sound === "nereo" ? (m.lipsync ? " 👄" : "") : m.audio ? " 🔊" : ""}{c != null ? ` · ≈${cr(c)}/scene` : ""}{m.id === cheapest?.id ? " (cheapest)" : ""}</option>; })}
+                      {pool.filter((m) => (m.group || "Model") === g).map((m) => { const r = m.resolutions.includes(resolution) ? resolution : m.resolutions[0]; const c = costOf(m, r); return <option key={m.id} value={m.id}>{m.name}{sound === "nereo" ? (m.lipsync ? " 👄" : "") : m.audio ? " 🔊" : ""}{c != null ? ` · ≈${cr(c)}/scene${r ? ` @${r}` : ""}` : ""}{m.id === cheapest?.id ? " (cheapest)" : ""}</option>; })}
                     </optgroup>
                   ))}
                 </select>
