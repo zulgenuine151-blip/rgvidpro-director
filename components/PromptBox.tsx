@@ -4,15 +4,16 @@ import { useRouter } from "next/navigation";
 import { cn } from "@/lib/cn";
 import { addFiles, MAX_REFS } from "@/components/RefImages";
 import { claudeBrief } from "@/lib/filmPlan";
+import Icon3D from "@/components/Icon3D";
 
 type Mode = "bincang" | "terus";
 type Ai = "claude" | "chatgpt";
 
-const STARTERS: [string, string][] = [
-  ["🛍️ Product ad", "A 10-second ad for my product: "],
-  ["🎬 Short film", "A short film about "],
-  ["🎵 Music video", "Music video visuals for my song about "],
-  ["🍜 Food video", "A mouth-watering food video for "],
+const STARTERS: [string, string, string][] = [
+  ["product-ad", "Product ad", "A 10-second ad for my product: "],
+  ["short-film", "Short film", "A short film about "],
+  ["music-video", "Music video", "Music video visuals for my song about "],
+  ["food", "Food video", "A mouth-watering food video for "],
 ];
 
 function brief(idea: string) {
@@ -123,9 +124,9 @@ export default function PromptBox() {
       {err && <p className="mt-3 text-center text-sm text-red-300">{err}</p>}
 
       <div className="mt-4 flex flex-wrap justify-center gap-2">
-        {STARTERS.map(([l, s]) => (
+        {STARTERS.map(([slug, l, s]) => (
           <button key={l} type="button" onClick={() => { setText(s); ta.current?.focus(); }}
-            className={cn("rounded-full border border-white/10 bg-white/[.04] px-3.5 py-1.5 text-xs font-medium text-zinc-300 transition hover:border-brand/50 hover:text-white")}>{l}</button>
+            className={cn("inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[.04] py-1 pl-1.5 pr-3.5 text-xs font-medium text-zinc-300 transition hover:border-brand/50 hover:text-white")}><Icon3D slug={slug} className="h-5 w-5" />{l}</button>
         ))}
       </div>
     </div>

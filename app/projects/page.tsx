@@ -4,6 +4,7 @@ import { listJobs } from "@/lib/db";
 import { currentOwner, owns } from "@/lib/userkey";
 import { TEMPLATES } from "@/lib/templates";
 import { Badge } from "@/components/ui/badge";
+import Icon3D from "@/components/Icon3D";
 import { cn } from "@/lib/cn";
 
 export const dynamic = "force-dynamic";
@@ -56,8 +57,7 @@ export default async function Projects() {
                   <video src={j.result_url} muted playsInline loop preload="metadata" className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105" />
                 ) : (
                   <div className="absolute inset-0 grid place-items-center bg-dots">
-                    <span className="text-4xl opacity-60">{tpl(j.template)?.emoji || ""}</span>
-                    {!tpl(j.template)?.emoji && <I className="h-10 w-10 text-zinc-600" />}
+                    <Icon3D slug={j.inputs?.tpl || j.template} emoji={tpl(j.template)?.emoji || "🎬"} className="h-16 w-16 text-4xl opacity-90" />
                   </div>
                 )}
                 {(j.status === "processing" || j.status === "queued") && (

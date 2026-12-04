@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
+import Icon3D from "@/components/Icon3D";
 
 // Video contoh yang bergerak (main bila kelihatan); jika belum ada, tunjuk latar gradien + emoji
 export default function SampleVideo({ slug, emoji, className }: { slug: string; emoji: string; className?: string }) {
@@ -28,7 +29,7 @@ export default function SampleVideo({ slug, emoji, className }: { slug: string; 
           className="h-full w-full object-cover transition duration-700 group-hover:scale-110"
         />
       )}
-      {failed && <span className="absolute inset-0 grid place-items-center text-5xl">{emoji}</span>}
+      {failed && <span className="absolute inset-0 grid place-items-center"><Icon3D slug={slug} emoji={emoji} className="h-20 w-20 text-5xl" /></span>}
     </div>
   );
 }

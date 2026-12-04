@@ -3,6 +3,7 @@ import { ArrowRight, Film, Scissors, LayoutGrid, Sparkles, Clapperboard, Wand2, 
 import { TEMPLATES } from "@/lib/templates";
 import PromptBox from "@/components/PromptBox";
 import SampleVideo from "@/components/SampleVideo";
+import Icon3D from "@/components/Icon3D";
 import GradientText from "@/components/magic/GradientText";
 import Spotlight from "@/components/aceternity/Spotlight";
 import HoverGrid from "@/components/aceternity/HoverGrid";
@@ -27,7 +28,7 @@ function TemplateCard({ t, compact }: { t: Tpl; compact?: boolean }) {
         </span>
         <div className="absolute inset-x-0 bottom-0 p-3.5">
           <p className="flex items-center gap-2 font-display text-[15px] font-semibold text-white">
-            <span className="text-base">{t.emoji}</span><span className="truncate">{t.name}</span>
+            <Icon3D slug={t.slug} emoji={t.emoji} className="h-6 w-6 text-base" /><span className="truncate">{t.name}</span>
           </p>
           {compact && <p className="mt-0.5 line-clamp-1 text-[11px] text-zinc-400">{t.tagline}</p>}
         </div>

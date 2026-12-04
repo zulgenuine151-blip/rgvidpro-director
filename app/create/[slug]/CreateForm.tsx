@@ -8,6 +8,7 @@ import type { Field } from "@/lib/templates";
 import { cn } from "@/lib/cn";
 import ShimmerButton from "@/components/magic/ShimmerButton";
 import RefImages from "@/components/RefImages";
+import Icon3D from "@/components/Icon3D";
 import { TEMPLATE_DURATIONS, templatePlan, dialogLines, durLabel } from "@/lib/shots";
 
 interface Tpl {
@@ -143,7 +144,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
       <div>
         <a href="/?tab=templat" className="text-sm text-muted hover:text-white">← Templates</a>
         <div className="mb-6 mt-3 flex items-center gap-4">
-          <span className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl border border-brand/30 bg-gradient-to-br from-brand/25 via-brand-3/15 to-transparent text-4xl shadow-glow">{tpl.emoji}</span>
+          <span className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl border border-brand/30 bg-gradient-to-br from-brand/25 via-brand-3/15 to-transparent text-4xl shadow-glow"><Icon3D slug={tpl.slug} emoji={tpl.emoji} className="h-11 w-11 text-4xl" /></span>
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[.2em] text-brand-2">Template</p>
             <h1 className="font-display text-3xl font-bold tracking-tight">{tpl.name}</h1>
