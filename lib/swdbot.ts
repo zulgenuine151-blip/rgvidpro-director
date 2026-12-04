@@ -53,6 +53,9 @@ export async function generate(input: GenerateInput): Promise<{ jobId: string; r
   let allowed: string[] | null = null;
   let info: VideoModel | undefined;
   try { info = (await videoModels()).find((m) => m.id === model); allowed = info?.params || null; } catch {}
+  // Muatkan prompt dalam had model (cth babak panjang dari Claude) — elak "400: Invalid length: prompt"
+  if (typeof p.prompt === "string") p.prompt = fitPrompt(p.prompt, info?.promptMax ?? DEFAULT_PROMPT_MAX);
+  if (typeof p.negative_prompt === "string" && info?.promptMax) p.negative_prompt = p.negative_prompt.slice(0, info.promptMax);
   const parameters: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(p)) if (v !== undefined && v !== "" && (!allowed || allowed.includes(k))) parameters[k] = v;
   for (const [k, v] of Object.entries(extra || {})) if (v !== undefined && (!allowed || allowed.includes(k))) parameters[k] = v;
@@ -148,6 +151,7 @@ export interface VideoModel {
   imageMax: Record<string, number>; maxImages: number; // had gambar rujukan ikut input_schema
   durations: number[]; resolutions: string[]; aspects: string[]; required: string[];
   pricing?: Record<string, number>; // e.g. {"5": 2.86, "720p:10": 12.22} jika API beri
+  promptMax?: number; // had aksara prompt (input_schema.properties.prompt.maxLength)
 }
 // Nama parameter rujukan audio model (cth Seedance 2.x/2.5, Wan 3.0, MAGI-2) — membolehkan lip-sync kepada audio yang diberi
 export function audioRefParam(m: Pick<VideoModel, "params">): string | null {
@@ -177,6 +181,7 @@ export async function videoModels(): Promise<VideoModel[]> {
         id: String(m.id), name: String(m.name || m.id), params: Object.keys(props),
         credits: Number.isFinite(rc) ? rc : null, imageMax, maxImages, durations, resolutions: en("resolution"), aspects: en("aspect_ratio"),
         required: Array.isArray(m?.input_schema?.required) ? m.input_schema.required.map(String) : [],
+        promptMax: Number(props.prompt?.maxLength) > 0 ? Number(props.prompt.maxLength) : undefined,
         pricing: m?.pricing && typeof m.pricing === "object"
           ? Object.fromEntries(Object.entries<any>(m.pricing).map(([k, v]) => [k, Number(v)]).filter(([, v]) => Number.isFinite(v)))
           : undefined,
@@ -184,4 +189,25 @@ export async function videoModels(): Promise<VideoModel[]> {
     });
   modelCache.set(ck, { at: Date.now(), list });
   return list;
+}
+
+// Had lalai jika model tidak menyatakan maxLength (selamat untuk kebanyakan model video)
+const DEFAULT_PROMPT_MAX = 5000;
+// Pendekkan prompt berbilang baris: potong baris PALING PANJANG dahulu (biasanya penerangan babak),
+// pada hujung ayat, sehingga muat. Baris pendek (gaya, watak, dialog, arahan) dikekalkan.
+export function fitPrompt(prompt: string, max: number): string {
+  if (prompt.length <= max) return prompt;
+  const lines = prompt.split("\n");
+  for (let guard = 0; guard < 50 && lines.join("\n").length > max; guard++) {
+    const over = lines.join("\n").length - max;
+    let k = 0; lines.forEach((l, i) => { if (l.length > lines[k].length) k = i; });
+    const l = lines[k];
+    if (l.length < 160) break;
+    const target = Math.max(120, l.length - over - 2);
+    const cut = l.slice(0, target);
+    const end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "), cut.lastIndexOf("; "), cut.lastIndexOf(", "));
+    lines[k] = (end > target * 0.6 ? cut.slice(0, end + 1) : cut).trimEnd() + "…";
+  }
+  const out = lines.join("\n");
+  return out.length <= max ? out : out.slice(0, max - 1) + "…";
 }
