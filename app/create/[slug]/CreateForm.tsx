@@ -8,7 +8,7 @@ import type { Field } from "@/lib/templates";
 import { cn } from "@/lib/cn";
 import ShimmerButton from "@/components/magic/ShimmerButton";
 import RefImages from "@/components/RefImages";
-import { TEMPLATE_DURATIONS, planShots, dialogLines } from "@/lib/shots";
+import { TEMPLATE_DURATIONS, templatePlan, dialogLines } from "@/lib/shots";
 
 interface Tpl {
   slug: string; name: string; emoji: string; tagline: string;
@@ -98,8 +98,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
   // Durasi lebih panjang daripada had model → beberapa shot dicantum
   const durs = cur?.durations?.length ? cur.durations : model.startsWith("veo-") ? [8] : [5, 10];
   const nLines = dialogLines(sound ? dialog : "").length;
-  let plan = planShots(durs, duration);
-  if (plan.multi && nereoOn && sound && lipOk && nLines) plan = planShots(durs, duration, true, nLines);
+  const plan = templatePlan(model, durs, duration, !!(nereoOn && sound && lipOk), nLines);
   // Resolusi sebenar yang dijana oleh pelayan untuk templat (720p jika model sokong)
   const genRes = cur?.resolutions?.includes("720p") ? "720p" : cur?.resolutions?.[0];
   const shotCredits = (() => {

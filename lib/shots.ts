@@ -37,6 +37,22 @@ export function planShots(durations: number[], total: number, dialogShots = fals
   return { shots: best.shots, sec: best.sec, total: best.shots * best.sec, multi: best.shots > 1, dialog: false };
 }
 
+// Pelan template dengan dialog + lip-sync. Seedance hanya terima audio rujukan <= 15 s, jadi video berdialog
+// lebih 15 s dipecah kepada shot 15 s (setiap shot lip-sync terus) dan dicantum.
+export const LIP_REF_MAX_SEC = 15;
+export function templatePlan(model: string, durations: number[], total: number, lipsync: boolean, lines: number): ShotPlan {
+  const plan = planShots(durations, total);
+  if (!lipsync || !lines) return plan;
+  const t = Math.max(5, Math.min(MAX_TEMPLATE_SEC, Math.round(total)));
+  if (/seedance/i.test(model) && t > LIP_REF_MAX_SEC) {
+    const ok = (durations.length ? durations : [5, 10]).filter((d) => d > 0 && d <= LIP_REF_MAX_SEC);
+    const sec = ok.length ? Math.max(...ok) : LIP_REF_MAX_SEC;
+    const shots = Math.ceil(t / sec);
+    return { shots, sec, total: shots * sec, multi: shots > 1, dialog: true };
+  }
+  return plan.multi ? planShots(durations, total, true, lines) : plan;
+}
+
 // Arah kamera / rentak untuk setiap shot supaya video bergerak seperti satu cerita
 export function shotBeat(k: number, n: number): string {
   if (n === 1) return "";
