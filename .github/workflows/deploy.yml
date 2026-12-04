@@ -20,8 +20,12 @@ jobs:
           COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
         run: |
           if [ -z "$COOLIFY_TOKEN" ]; then echo "::error::GitHub secret COOLIFY_TOKEN belum ditambah"; exit 1; fi
-          code=$(curl -sS -o resp.txt -w '%{http_code}' --max-time 60 \
-            -H "Authorization: Bearer $COOLIFY_TOKEN" \
-            "https://srv2171521.hstgr.cloud/api/v1/deploy?uuid=xbv4jqshar8afyqxhcnnyepw&force=false")
-          cat resp.txt; echo
+          url="https://srv2171521.hstgr.cloud/api/v1/deploy?uuid=xbv4jqshar8afyqxhcnnyepw&force=false"
+          # Versi Coolify baharu mahu POST; versi lama GET — cuba POST dahulu
+          for m in POST GET; do
+            code=$(curl -sS -X "$m" -o resp.txt -w '%{http_code}' --max-time 60 \
+              -H "Authorization: Bearer $COOLIFY_TOKEN" -H "Accept: application/json" "$url")
+            echo "$m -> HTTP $code"; cat resp.txt; echo
+            [ "$code" != "405" ] && break
+          done
           if [ "$code" -ge 300 ]; then echo "::error::Coolify jawab HTTP $code"; exit 1; fi
