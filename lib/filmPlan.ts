@@ -48,8 +48,63 @@ const SHOTS = [
 export const sceneCount = (minutes: number, sec = SCENE_SEC) => Math.max(1, Math.min(MAX_SCENES, Math.round((minutes * 60) / sec)));
 
 // Pecah cerita ikut ayat ke dalam n babak; jika ayat kurang, isi ikut struktur cerita (pembukaan → klimaks → kesudahan)
+// Dialog gaya novel: perenggan yang hanya mengandungi petikan ("…") tanpa nama penutur.
+// Penutur = nama watak pertama dalam perenggan sebelumnya. Hasil: HAKIM: "…" (dikenali oleh extractDialog).
+const QUOTE_ONLY = /^\s*["“][^"”]{1,600}["”]\s*$/;
+export function characterNames(story: string): string[] {
+  const counts = new Map<string, number>();
+  for (const m of story.matchAll(/(?<![\p{L}'-])([A-Z][a-z][\p{L}'-]*)(?:\s+([A-Z][a-z][\p{L}'-]*))?/gu)) {
+    for (const w of [m[1], m[2]]) if (w && !NOT_NAMES.has(w) && !TITLES.has(w)) counts.set(w, (counts.get(w) || 0) + 1);
+  }
+  return [...counts].filter(([, c]) => c >= 2).map(([w]) => w);
+}
+const TITLES = new Set(["Cikgu", "Encik", "Puan", "Cik", "Tuan", "Datuk", "Dato", "Datin", "Tan", "Sri", "Haji", "Hajah", "Pak", "Mak", "Abang", "Kakak", "Adik", "Ustaz", "Ustazah", "Doktor", "Dr", "Mr", "Mrs", "Ms", "Miss", "Namun", "Walaupun", "Sekarang", "Semua", "Kasih", "Silap", "Babak", "Scene", "Ayah", "Abah", "Ibu", "Emak", "Mama", "Papa", "Bapa", "Kamu", "Saya", "Aku", "Anak", "Tamat", "The", "End"]);
+export function attributeDialog(story: string): { text: string; found: number; named: number } {
+  const names = characterNames(story);
+  const paras = story.split(/\n\s*\n|\n/);
+  let found = 0, named = 0, lastSpeaker = "";
+  const out = paras.map((para, i) => {
+    if (!QUOTE_ONLY.test(para)) return para;
+    found++;
+    let who = "";
+    // 1) Watak Melayu kerap menyebut nama sendiri ("Hakim takut gagal", "Maafkan Hakim") — tetapi bukan nama yang dipanggil ("Hakim, jangan!")
+    const q = para.trim().replace(/^["“]|["”]$/g, "");
+    const self = names.filter((nm) => new RegExp(`(?<![\\p{L}])${nm}(?![\\p{L}])`, "u").test(q) && !new RegExp(`^${nm}\\s*[,!]|(?:kepada|untuk|dengan|pada)\\s+${nm}(?![\\p{L}])`, "u").test(q));
+    if (self.length === 1) who = self[0];
+    // 2) Jika tidak: nama watak pertama dalam perenggan naratif sebelumnya
+    for (let j = i - 1; j >= 0 && !who; j--) {
+      if (QUOTE_ONLY.test(paras[j]) || !paras[j].trim()) continue;
+      const hits = names.map((nm) => ({ nm, at: paras[j].search(new RegExp(`(?<![\\p{L}])${nm}(?![\\p{L}])`, "u")) })).filter((h) => h.at >= 0).sort((a, b) => a.at - b.at);
+      who = hits[0]?.nm || "";
+      break;
+    }
+    // Dua petikan berturut-turut tanpa naratif di antara = penutur bergilir; jika tiada nama langsung, biar "CHARACTER"
+    if (!who && lastSpeaker) who = lastSpeaker;
+    if (who) { named++; lastSpeaker = who; }
+    return `${(who || "CHARACTER").toUpperCase()}: ${para.trim()}`;
+  });
+  return { text: out.join("\n\n"), found, named };
+}
+// Pecah kepada ayat tanpa memotong di dalam petikan; dialog melekat pada ayat sebelumnya (babak yang sama)
+function storyUnits(story: string): string[] {
+  const raw = story.replace(/\s+/g, " ").split(/(?<=[.!?…”"])\s+/).map((x) => x.trim()).filter(Boolean);
+  const units: string[] = [];
+  let open = false;
+  for (const r of raw) {
+    if (open) units[units.length - 1] += " " + r; else units.push(r);
+    const opens = (r.match(/“/g) || []).length, closes = (r.match(/”/g) || []).length, straight = (r.match(/"/g) || []).length;
+    open = open ? !(closes > opens || straight % 2 === 1) : opens > closes || straight % 2 === 1;
+  }
+  // "HAKIM: “…”" → gabung dengan ayat sebelumnya supaya konteks dan dialog dalam babak yang sama
+  const merged: string[] = [];
+  for (const u of units) {
+    if (/^[A-Z][A-Z' ]{1,24}:\s*["“]/.test(u) && merged.length) merged[merged.length - 1] += " " + u; else merged.push(u);
+  }
+  return merged;
+}
+
 export function splitStory(story: string, n: number): string[] {
-  const sents = story.replace(/\s+/g, " ").split(/(?<=[.!?…])\s+/).map((s) => s.trim()).filter(Boolean);
+  const sents = storyUnits(attributeDialog(story).text);
   if (!sents.length) return Array.from({ length: n }, () => "");
   if (sents.length >= n) {
     return Array.from({ length: n }, (_, k) => fitScene(sents.slice(Math.floor((k * sents.length) / n), Math.floor(((k + 1) * sents.length) / n)).join(" ")));

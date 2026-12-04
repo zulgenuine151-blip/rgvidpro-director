@@ -97,6 +97,10 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
     if (a) { setModel(a.id); setResolution(a.resolutions[0] || ""); }
   }, [dialogOn, pool, sound]);
   const perScene = costOf(chosen, resolution);
+  // Dialog dalam cerita vs dialog dalam ruang 💬 setiap babak — amaran jika ada yang tidak akan disuarakan
+  const storyQuotes = ((story || answers.idea || "").match(/["“][^"”\n]{2,600}["”]/g) || []).length;
+  const dialogCount = lines.flatMap((l) => (l || "").split(/\s*;\s*/)).filter((x) => x.trim()).length;
+  const missingDialog = scenes.length && storyQuotes > dialogCount ? storyQuotes - dialogCount : 0;
   const total = perScene != null ? perScene * scenes.length : null;
   const short = total != null && plan?.balance != null && plan.balance < total;
   const filled = scenes.length >= 2 && scenes.every((s) => s.trim().length >= 10);
@@ -389,6 +393,11 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
               </p>
             )}
             {short && <p className="rounded-xl border border-red-400/40 bg-red-500/10 p-3 text-sm text-red-200">Not enough credits. Shorten the film, pick a cheaper model, or top up.</p>}
+            {missingDialog > 0 && (
+              <p className="rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-sm text-amber-200">
+                ⚠️ Your story has {storyQuotes} line(s) of dialogue, but only {dialogCount} are in the scenes' 💬 Dialogue boxes. Lines not in a Dialogue box will NOT be spoken. Check each scene and who is speaking (e.g. HAKIM: "…") before generating.
+              </p>
+            )}
             <label className="flex items-start gap-2 text-sm">
               <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-1" />
               I have reviewed every scene and agree to credits being deducted for this film.
