@@ -1,38 +1,91 @@
 import Link from "next/link";
+import { ArrowRight, Film, Scissors, LayoutGrid, Sparkles, Clapperboard, Wand2, KeyRound } from "lucide-react";
 import { TEMPLATES } from "@/lib/templates";
 import PromptBox from "@/components/PromptBox";
 import SampleVideo from "@/components/SampleVideo";
 import GradientText from "@/components/magic/GradientText";
+import Spotlight from "@/components/aceternity/Spotlight";
+import HoverGrid from "@/components/aceternity/HoverGrid";
+import { Badge } from "@/components/ui/badge";
 import { userKey } from "@/lib/userkey";
+import { cn } from "@/lib/cn";
+
+type Tpl = (typeof TEMPLATES)[number];
+
+function TemplateCard({ t, compact }: { t: Tpl; compact?: boolean }) {
+  const maxDur = t.durations ? Math.max(...t.durations) : 60;
+  return (
+    <Link href={`/create/${t.slug}`}
+      className={cn("group relative block h-full overflow-hidden rounded-2xl border border-white/[.08] bg-panel shadow-card transition duration-300 hover:border-brand/40",
+        compact && "w-52 shrink-0 snap-start sm:w-60")}>
+      <div className={cn("relative overflow-hidden", compact ? "aspect-[4/3]" : "aspect-video")}>
+        <SampleVideo slug={t.slug} emoji={t.emoji} />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent" />
+        {t.badge && <Badge variant="new" className="absolute left-3 top-3">{t.badge}</Badge>}
+        <span className="absolute right-3 top-3 rounded-md border border-white/10 bg-black/50 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300 backdrop-blur">
+          {t.defaults.aspect}
+        </span>
+        <div className="absolute inset-x-0 bottom-0 p-3.5">
+          <p className="flex items-center gap-2 font-display text-[15px] font-semibold text-white">
+            <span className="text-base">{t.emoji}</span><span className="truncate">{t.name}</span>
+          </p>
+          {compact && <p className="mt-0.5 line-clamp-1 text-[11px] text-zinc-400">{t.tagline}</p>}
+        </div>
+      </div>
+      {!compact && (
+        <div className="flex items-center gap-3 p-4">
+          <p className="line-clamp-2 flex-1 text-sm text-muted">{t.tagline}</p>
+          <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">≤ {maxDur >= 60 ? `${maxDur / 60} min` : `${maxDur}s`}</span>
+          <ArrowRight className="h-4 w-4 -translate-x-1 text-brand-2 opacity-0 transition group-hover:translate-x-0 group-hover:opacity-100" />
+        </div>
+      )}
+    </Link>
+  );
+}
+
+const TOOLS = [
+  { href: "/filem", icon: Film, title: "Long Film", tag: "1–5 minutes", text: "Write a story — it becomes a storyboard of connected scenes with locked characters, dialogue, voice and one stitched film." },
+  { href: "/?tab=templat", icon: LayoutGrid, title: "Templates", tag: `${TEMPLATES.length} formats`, text: "Ads, UGC, teasers, music videos and more. Fill a short form, the director writes the prompt." },
+  { href: "/edit", icon: Scissors, title: "Slot Editing", tag: "Fix one part", text: "Mark the wrong seconds of a finished video and regenerate just that slot with the cheapest model." },
+];
 
 export default function Home({ searchParams }: { searchParams: { tab?: string } }) {
   const tab = searchParams.tab === "templat" ? "templat" : "agen";
+  const hasKey = !!userKey();
   return (
     <>
-      <section className="relative -mx-5 px-5 pb-10 pt-16 text-center">
-        <div className="pointer-events-none absolute inset-x-0 -top-24 mx-auto h-[420px] max-w-4xl rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,255,255,.09),transparent_65%)]" />
-        <div className="relative">
-          <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-5xl [text-wrap:balance]">
-            What <GradientText>video</GradientText> shall we make today?
+      <section className="relative -mx-5 overflow-hidden px-5 pb-12 pt-14 text-center sm:-mx-8 sm:px-8 sm:pt-20">
+        <Spotlight className="-top-40 left-0 md:-top-20 md:left-40" />
+        <div className="pointer-events-none absolute inset-0 bg-grid [mask-image:radial-gradient(ellipse_at_top,black_20%,transparent_70%)]" />
+        <div className="relative animate-fade-up">
+          <span className="page-eyebrow"><Clapperboard className="h-3.5 w-3.5" /> AI Film Production Studio</span>
+          <h1 className="mx-auto mt-3 max-w-3xl font-display text-4xl font-bold tracking-tight sm:text-6xl [text-wrap:balance]">
+            Direct cinematic <GradientText>AI videos</GradientText> — no prompts needed
           </h1>
+          <p className="mx-auto mt-4 max-w-xl text-[15px] text-muted">
+            Describe it, pick a template or write a full story. RG Vid Pro plans the shots, locks your characters, voices the dialogue and delivers the finished cut.
+          </p>
 
-          <div className="mx-auto mt-6 inline-flex rounded-full border border-white/10 bg-white/[.04] p-1 text-sm">
-            {[["agen", "✦ Agent"], ["templat", "▦ Templates"]].map(([k, l]) => (
+          <div className="mx-auto mt-7 inline-flex rounded-xl border border-white/10 bg-white/[.04] p-1 text-sm backdrop-blur">
+            {[["agen", "Agent", Sparkles], ["templat", "Templates", LayoutGrid]].map(([k, l, Icon]: any) => (
               <Link key={k} href={k === "agen" ? "/" : "/?tab=templat"} scroll={false}
-                className={`rounded-full px-4 py-1.5 font-semibold transition ${tab === k ? "bg-white/10 text-white shadow-inner" : "text-zinc-400 hover:text-white"}`}>{l}</Link>
+                className={cn("inline-flex items-center gap-2 rounded-lg px-4 py-2 font-semibold transition",
+                  tab === k ? "bg-white/10 text-white shadow-inner" : "text-zinc-400 hover:text-white")}>
+                <Icon className="h-4 w-4" />{l}
+              </Link>
             ))}
           </div>
 
           {tab === "agen" ? (
-            <div className="mt-6">
-              {!userKey() && (
+            <div className="mt-7">
+              {!hasKey && (
                 <Link href="/kunci" className="mx-auto mb-4 flex w-fit items-center gap-2 rounded-full border border-amber-400/40 bg-amber-400/10 px-4 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-400/20">
-                  🔑 Connect your Swdbot API key to start generating (uses your own credits) →
+                  <KeyRound className="h-3.5 w-3.5" /> Connect your Swdbot API key to start generating (uses your own credits) →
                 </Link>
               )}
               <PromptBox />
               <Link href="/sambung" className="mx-auto mt-6 inline-flex items-center gap-3 rounded-full border border-white/10 bg-white/[.03] px-4 py-2 text-xs text-zinc-400 transition hover:border-brand/40 hover:text-white">
-                Use RG Vid Pro directly inside your AI account
+                <Wand2 className="h-3.5 w-3.5 text-brand-2" /> Use RG Vid Pro directly inside your AI account
                 <span className="rounded-md bg-white/10 px-2 py-0.5 font-semibold text-zinc-200">Claude · ChatGPT · MCP</span>
               </Link>
             </div>
@@ -43,58 +96,40 @@ export default function Home({ searchParams }: { searchParams: { tab?: string } 
       </section>
 
       {tab === "agen" ? (
-        <section className="mt-4">
-          <div className="mb-4 flex items-end justify-between">
-            <h2 className="font-display text-xl font-bold">Direct Your Video</h2>
-            <Link href="/?tab=templat" scroll={false} className="text-sm text-zinc-400 hover:text-white">All templates →</Link>
-          </div>
-          <div className="-mx-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-5 pb-4 [scrollbar-width:thin]">
-            {TEMPLATES.map((t) => (
-              <Link key={t.slug} href={`/create/${t.slug}`}
-                className="group relative aspect-[4/3] w-48 shrink-0 snap-start overflow-hidden rounded-2xl border border-white/10 bg-panel shadow-lg transition hover:-translate-y-1 hover:border-brand/60 sm:w-56">
-                <SampleVideo slug={t.slug} emoji={t.emoji} />
-                <div className="absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-gradient-to-t from-black/90 via-black/50 to-transparent px-3 pb-2.5 pt-8 text-left text-sm font-semibold">
-                  <span>{t.emoji}</span><span className="truncate">{t.name}</span>
+        <>
+          <section className="grid gap-4 md:grid-cols-3">
+            {TOOLS.map(({ href, icon: Icon, title, tag, text }) => (
+              <Link key={title} href={href} scroll={false}
+                className="group relative overflow-hidden rounded-2xl border border-white/[.08] bg-panel/80 p-5 shadow-card transition hover:-translate-y-0.5 hover:border-brand/40">
+                <div className="pointer-events-none absolute -right-16 -top-16 h-40 w-40 rounded-full bg-brand/20 opacity-0 blur-3xl transition group-hover:opacity-100" />
+                <div className="flex items-center justify-between">
+                  <span className="grid h-11 w-11 place-items-center rounded-xl border border-brand/30 bg-brand/10 text-brand-2"><Icon className="h-5 w-5" /></span>
+                  <Badge variant="secondary">{tag}</Badge>
                 </div>
-                {t.badge && <span className="absolute left-2 top-2 rounded-md bg-lime-300 px-1.5 py-0.5 text-[10px] font-bold text-black">{t.badge}</span>}
+                <h2 className="mt-4 font-display text-lg font-semibold">{title}</h2>
+                <p className="mt-1.5 text-sm leading-relaxed text-muted">{text}</p>
+                <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-brand-2">
+                  Open <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" />
+                </span>
               </Link>
             ))}
-          </div>
+          </section>
 
-          <Link href="/filem" className="group mt-8 flex flex-col items-start gap-4 overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-r from-brand-3/10 via-white/[.02] to-brand/10 p-6 transition hover:border-brand/50 sm:flex-row sm:items-center">
-            <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-white/5 text-3xl">🎞️</span>
-            <div className="flex-1">
-              <h2 className="font-display text-xl font-bold">Long Film (1–5 minutes)</h2>
-              <p className="mt-1 text-sm text-muted">Write your story — we split it into connected scenes, lock each character's look, generate every scene and stitch them into one full film.</p>
+          <section className="mt-12">
+            <div className="mb-4 flex items-end justify-between">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[.2em] text-zinc-500">Formats</p>
+                <h2 className="font-display text-2xl font-semibold">Direct your video</h2>
+              </div>
+              <Link href="/?tab=templat" scroll={false} className="inline-flex items-center gap-1 text-sm text-zinc-400 hover:text-white">All templates <ArrowRight className="h-4 w-4" /></Link>
             </div>
-            <span className="rounded-xl bg-white/10 px-4 py-2 text-sm font-semibold transition group-hover:bg-brand">Make a film →</span>
-          </Link>
-
-          <Link href="/edit" className="group mt-4 flex flex-col items-start gap-4 overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-r from-brand/10 via-white/[.02] to-brand-3/10 p-6 transition hover:border-brand/50 sm:flex-row sm:items-center">
-            <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-white/5 text-3xl">✂️</span>
-            <div className="flex-1">
-              <h2 className="font-display text-xl font-bold">Slot Editing</h2>
-              <p className="mt-1 text-sm text-muted">Video done but one part isn't right? Upload it again, mark the wrong seconds (e.g. 10–15 s) and say what to change — person, product or background. We regenerate just that part with the cheapest model.</p>
+            <div className="-mx-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-5 pb-4 sm:-mx-8 sm:px-8">
+              {TEMPLATES.map((t) => <TemplateCard key={t.slug} t={t} compact />)}
             </div>
-            <span className="rounded-xl bg-white/10 px-4 py-2 text-sm font-semibold transition group-hover:bg-brand">Fix a video →</span>
-          </Link>
-        </section>
+          </section>
+        </>
       ) : (
-        <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {TEMPLATES.map((t) => (
-            <Link key={t.slug} href={`/create/${t.slug}`} className="group relative block overflow-hidden rounded-3xl border border-white/10 bg-panel transition hover:border-brand/60">
-              <div className="relative aspect-video">
-                <SampleVideo slug={t.slug} emoji={t.emoji} />
-                {t.badge && <span className="absolute left-3 top-3 rounded-md bg-lime-300 px-1.5 py-0.5 text-[10px] font-bold text-black">{t.badge}</span>}
-              </div>
-              <div className="p-4">
-                <h3 className="font-display text-lg font-bold">{t.emoji} {t.name}</h3>
-                <p className="mt-1 text-sm text-muted">{t.tagline}</p>
-                <p className="mt-3 text-xs text-zinc-500">{t.defaults.aspect} · {t.defaults.duration}s <span className="float-right text-brand opacity-0 transition group-hover:opacity-100">Make →</span></p>
-              </div>
-            </Link>
-          ))}
-        </section>
+        <HoverGrid className="-mx-1.5 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3" items={TEMPLATES.map((t) => <TemplateCard key={t.slug} t={t} />)} />
       )}
     </>
   );

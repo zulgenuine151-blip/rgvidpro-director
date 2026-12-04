@@ -114,7 +114,7 @@ export default function PromptBox() {
             onClick={send}
             disabled={busy}
             aria-label="Send"
-            className="ml-2 grid h-9 w-9 place-items-center rounded-full bg-gradient-to-br from-brand to-pink-400 text-white shadow-[0_6px_20px_-4px_rgba(139,92,246,.8)] transition hover:scale-105 disabled:opacity-50"
+            className="ml-2 grid h-9 w-9 place-items-center rounded-full bg-gradient-to-br from-brand-3 to-brand-2 text-white shadow-[0_6px_20px_-4px_rgba(139,92,246,.8)] transition hover:scale-105 disabled:opacity-50"
           >
             {busy ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" /> : "↑"}
           </button>
