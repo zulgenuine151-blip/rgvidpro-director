@@ -80,6 +80,10 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
   const modelMax = models.find((m) => m.id === model)?.maxImages;
   const cur = models.find((m) => m.id === model);
   const lipOk = !!cur?.lipsync;
+  // Resolusi: 480p ditawarkan hanya untuk model yang menyokongnya; lalai 720p
+  const [res, setRes] = useState("720p");
+  const resFor = (m?: { resolutions?: string[] }) => !m?.resolutions?.length ? undefined : m.resolutions.includes(res) ? res : m.resolutions.includes("720p") ? "720p" : m.resolutions[0];
+  const resChoices = (cur?.resolutions || []).filter((r) => r === "480p" || r === "720p");
 
   const set = (k: string, v: string) => setVals((p) => ({ ...p, [k]: v }));
   // Bunyi RG Voice: automatik jika kunci RG Voice disambung
@@ -89,7 +93,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
   // Dialog dengan RG Voice: tukar ke enjin termurah yang boleh lip-sync
   useEffect(() => {
     if (!nereoOn || !sound || !dialog.trim() || lipOk) return;
-    const est = (m: (typeof models)[number]) => estimateCredits(m, duration, m.resolutions?.includes("720p") ? "720p" : m.resolutions?.[0]) ?? 9e9;
+    const est = (m: (typeof models)[number]) => estimateCredits(m, duration, resFor(m)) ?? 9e9;
     const best = models.filter((m) => m.lipsync).sort((a, b) => est(a) - est(b))[0];
     if (best) setModel(best.id);
   }, [nereoOn, sound, dialog, lipOk]);
@@ -100,7 +104,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
   const nLines = dialogLines(sound ? dialog : "").length;
   const plan = templatePlan(model, durs, duration, !!(nereoOn && sound && lipOk), nLines);
   // Resolusi sebenar yang dijana oleh pelayan untuk templat (720p jika model sokong)
-  const genRes = cur?.resolutions?.includes("720p") ? "720p" : cur?.resolutions?.[0];
+  const genRes = resFor(cur);
   const shotCredits = (() => {
     if (!cur) return null;
     // Pelayan jana pada 720p jika model sokong, jika tidak resolusi pertama
@@ -115,7 +119,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
       const r = await fetch("/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ template: tpl.slug, inputs: vals, images, model, aspect, duration, sound: !!nereoOn && sound, dialog: sound ? dialog : "" }),
+        body: JSON.stringify({ template: tpl.slug, inputs: vals, images, model, aspect, duration, resolution: genRes, sound: !!nereoOn && sound, dialog: sound ? dialog : "" }),
       });
       const d = await r.json();
       if (d.id) router.push(`/projects/${d.id}`);
@@ -178,12 +182,18 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
               {estCredits != null && <> ≈<b className="text-zinc-200">{Number(estCredits.toFixed(2))} credits{genRes ? ` @ ${genRes}` : ""}</b> (Swdbot price list; a larger amount is held briefly while generating and the difference is refunded).</>}
             </p>
           </div>
+          {resChoices.includes("480p") && resChoices.length > 1 && (
+            <div>
+              <label className="field-label">Resolution</label>
+              {chips(resChoices.map((r) => [r, r === "480p" ? "480p · cheaper" : r]), genRes || "720p", setRes)}
+            </div>
+          )}
           <div>
             <label className="field-label">AI engine</label>
             <select className="input [color-scheme:dark]" value={model} onChange={(e) => setModel(e.target.value)}>
               {Array.from(new Set(models.map((m) => m.group || "Model"))).map((g) => (
                 <optgroup key={g} label={g}>
-                  {models.filter((m) => (m.group || "Model") === g).map((m) => <option key={m.id} value={m.id}>{m.label}{nereoOn && m.lipsync ? " 👄" : ""}{(() => { const r = m.resolutions?.includes("720p") ? "720p" : m.resolutions?.[0]; const c = estimateCredits(m, plan.sec, r); return c != null ? ` · ≈${Number(c.toFixed(2))} credits${r ? ` @ ${r}` : ""}` : ""; })()}</option>)}
+                  {models.filter((m) => (m.group || "Model") === g).map((m) => <option key={m.id} value={m.id}>{m.label}{nereoOn && m.lipsync ? " 👄" : ""}{(() => { const r = resFor(m); const c = estimateCredits(m, plan.sec, r); return c != null ? ` · ≈${Number((c * plan.shots).toFixed(2))} credits${r ? ` @ ${r}` : ""}` : ""; })()}</option>)}
                 </optgroup>
               ))}
             </select>
