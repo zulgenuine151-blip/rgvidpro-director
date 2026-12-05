@@ -15,6 +15,7 @@ import { estimateCredits } from "./cost";
 import { allocate, shotNote, beatPlan, screenSides, dramaticStage, presencePlan, sceneMusicPrompt, type Measured, type ShotKind } from "./dynPlan";
 import { analyzeClip, decideEdits, type ClipFacts, type EditDecision } from "./editor";
 import { uploadImage } from "./swdbot";
+import { cinKey, submitFix, fixStatus, downloadFix, NO_CIN, fixCredits, FIX_MIN, FIX_MAX, type FixMode, type FixRes } from "./cinapi";
 import { nereoKey, submitAudio, audioStatus, downloadAudio, NO_NEREO, submitLipsync, videoStatus, estimateLipsync, submitStems } from "./nereo";
 
 const run = promisify(execFile);
@@ -24,13 +25,15 @@ const MAX_TRIES = 3;
 
 export interface SceneAudio { status: "pending" | "submitted" | "done" | "failed"; prompt: string; statusUrl?: string; tries: number; error?: string; url?: string; fit?: boolean; checked?: boolean }
 export interface Scene { i: number; text: string; line?: string; dir?: Direction; aud?: SceneAudio; prompt: string; status: "pending" | "submitted" | "done" | "failed"; job?: string; charged?: number; tries: number; error?: string; noLip?: boolean; lipUsed?: boolean; retry?: number; mute?: boolean; drift?: boolean; sec?: number; from?: number; part?: number; parts?: number; kind?: ShotKind; frame?: string; safe?: boolean; cut?: boolean; flip?: boolean;
+  // SWD Fix: shot siap dibina semula dengan watak/prop daripada gambar (klip asal disimpan untuk Undo)
+  fix?: { status: "submitted" | "done" | "failed"; call?: string; mode: FixMode; res: FixRes; images: string[]; prompt?: string; est: number; charged?: number; error?: string; since?: number; backup?: boolean };
   lip?: { status: "pending" | "submitted" | "done" | "failed"; statusUrl?: string; tries: number; error?: string } }
 // Panjang satu babak/shot: shot pecahan dialog (dua penutur) ada panjang sendiri, selebihnya ikut filem
 export const secOf = (f: { duration: number }, s: { sec?: number }) => s.sec || f.duration;
 
 export interface Film {
   id: number; model: string; aspect: string; resolution?: string; duration: number;
-  imageUrls: string[]; refChars?: number; refPlaces?: number; scenes: Scene[]; stage: "voice" | "scenes" | "lipsync" | "stitching" | "isolating" | "done" | "failed"; created: string;
+  imageUrls: string[]; refChars?: number; refPlaces?: number; scenes: Scene[]; stage: "voice" | "scenes" | "lipsync" | "stitching" | "isolating" | "fixing" | "done" | "failed"; created: string;
   title?: string; story?: string; character?: string; style?: string; lang?: string; audio?: boolean;
   sound?: "video" | "nereo"; voices?: { name: string; url: string }[]; voiceNotes?: string; // bunyi oleh SWD Voice
   // Lip-sync: audio SWD Voice dijana DAHULU, kemudian dihantar sebagai rujukan audio (@Audio1) kepada model video
@@ -106,6 +109,7 @@ export async function filmTick(id: number) {
   try {
     const f = await loadFilm(id);
     if (!f || f.stage === "done" || f.stage === "failed") return;
+    if (f.stage === "fixing") { await fixTick(f); return; }
     // Lip-sync semula (SWD Voice video lip sync) bagi klip yang sudah siap
     if (f.stage === "lipsync") {
       const note = await lipTick(f);
@@ -488,6 +492,107 @@ export async function setMute(id: number, i: number, mute: boolean): Promise<boo
 
 // Jana semula SATU babak yang sudah siap (cth. bibir tak sepadan) — kunci idempotensi baharu, kemudian filem dicantum semula.
 // Suara SWD Voice babak itu dikekalkan, jadi hanya video babak itu yang dikenakan kredit.
+// ── SWD Fix: bina semula satu shot siap dengan watak/prop daripada gambar rujukan ──
+export async function fixInfo(id: number, i: number) {
+  const f = await loadFilm(id);
+  const s = f?.scenes.find((x) => x.i === i && x.status === "done");
+  if (!f || !s) return null;
+  const clip = path.join(clipDir(id), `${i}.mp4`);
+  const sec = existsSync(clip) ? await mediaDur(clip) : secOf(f, s);
+  return { sec, ok: sec >= FIX_MIN - 0.05 && sec <= FIX_MAX + 0.05 };
+}
+
+export async function startFix(id: number, i: number, o: { images: string[]; prompt?: string; mode: FixMode; res: FixRes }): Promise<{ ok: true; est: number } | { ok: false; error: string }> {
+  const key = cinKey();
+  if (!key) return { ok: false, error: NO_CIN };
+  for (let k = 0; busy.has(id) && k < 50; k++) await new Promise((r) => setTimeout(r, 200));
+  busy.add(id);
+  try {
+    const f = await loadFilm(id);
+    if (!f || f.stage !== "done") return { ok: false, error: "Wait until the film is finished, then try again" };
+    const s = f.scenes.find((x) => x.i === i && x.status === "done");
+    const clip = path.join(clipDir(id), `${i}.mp4`);
+    if (!s || !existsSync(clip)) return { ok: false, error: "This shot has no finished clip" };
+    const sec = await mediaDur(clip);
+    if (sec < FIX_MIN - 0.05 || sec > FIX_MAX + 0.05) return { ok: false, error: `Shot fixing needs a shot of ${FIX_MIN}–${FIX_MAX} seconds (this one is ${sec.toFixed(1)} s)` };
+    if (!o.images.length) return { ok: false, error: "Choose at least one character or prop image" };
+    const video = await publishVideo(clip, f.origin || "https://director.rgvidpro.com");
+    const est = fixCredits(sec, o.mode, o.res);
+    let r: { id: string; price?: number };
+    try { r = await submitFix(key, { video, images: o.images, prompt: o.prompt, mode: o.mode, res: o.res }); }
+    catch (e: any) { return { ok: false, error: e.message }; }
+    s.fix = { status: "submitted", call: r.id, mode: o.mode, res: o.res, images: o.images.slice(0, 4), prompt: o.prompt, est: Math.max(r.price || 0, est), since: Date.now(), backup: s.fix?.backup };
+    f.stage = "fixing";
+    await saveFilm(f);
+    last.set(id, 0);
+    await updateJob(id, { status: "processing", progress: 93, error: `Fixing shot ${i + 1} with SWD Fix (about ${s.fix.est} SWD Fix credits)… this takes a few minutes.` });
+    return { ok: true, est: s.fix.est };
+  } finally { busy.delete(id); }
+}
+
+// Dipanggil oleh filmTick semasa peringkat "fixing"
+async function fixTick(f: Film) {
+  const id = f.id, key = cinKey();
+  const s = f.scenes.find((x) => x.fix?.status === "submitted");
+  const back = async (msg: string) => {
+    f.stage = "done"; await saveFilm(f);
+    await updateJob(id, { status: "completed", progress: 100, result_url: `/api/media/${id}`, error: msg });
+  };
+  if (!s) return back("");
+  const fx = s.fix!;
+  let st: Awaited<ReturnType<typeof fixStatus>>;
+  try { st = key ? await fixStatus(key, fx.call!) : { state: "failed", error: NO_CIN }; }
+  catch (e: any) { st = Date.now() - (fx.since || 0) > 25 * 60000 ? { state: "failed", error: e.message } : { state: "running" }; }
+  if (st.state === "running" && Date.now() - (fx.since || 0) < 25 * 60000) {
+    const min = Math.round((Date.now() - (fx.since || Date.now())) / 60000);
+    await updateJob(id, { status: "processing", progress: 94, error: `Fixing shot ${s.i + 1} with SWD Fix… ${min} min so far (usually 3–10 min).` });
+    return;
+  }
+  if (st.state !== "done") {
+    fx.status = "failed"; fx.error = st.state === "running" ? "SWD Fix took too long" : st.error;
+    return back(`Shot ${s.i + 1} could not be fixed: ${fx.error}. The film was not changed.`);
+  }
+  try {
+    const dir = clipDir(id), clip = path.join(dir, `${s.i}.mp4`), keep = path.join(dir, `${s.i}.prefix.mp4`);
+    const raw = path.join(dir, `${s.i}.fixraw.mp4`), tmp = path.join(dir, `${s.i}.fixtmp.mp4`);
+    await writeFile(raw, await downloadFix(key!, st.url!));
+    // Gambar baharu + suara/bunyi asal shot (dialog kekal sama), panjang ikut klip asal
+    const len = await mediaDur(clip);
+    await run("ffmpeg", ["-y", "-i", raw, "-i", clip, "-map", "0:v:0", "-map", "1:a:0?", "-t", len.toFixed(3),
+      "-vf", `scale=trunc(iw/2)*2:trunc(ih/2)*2,tpad=stop_mode=clone:stop_duration=2`, "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", tmp], { timeout: 300000 });
+    if (!existsSync(keep)) await rename(clip, keep); // simpan klip asal sekali sahaja (untuk Undo)
+    await rename(tmp, clip);
+    await rm(raw, { force: true });
+    fx.status = "done"; fx.charged = st.charged; fx.backup = true; fx.error = undefined;
+  } catch (e: any) {
+    fx.status = "failed"; fx.error = String(e.message || e).slice(0, 200);
+    return back(`Shot ${s.i + 1} could not be fixed: ${fx.error}. The film was not changed.`);
+  }
+  f.stage = "stitching"; f.edit = undefined;
+  await saveFilm(f);
+  last.set(id, 0);
+  await updateJob(id, { status: "processing", progress: 96, error: `Shot ${s.i + 1} fixed — putting the film back together…` });
+}
+
+// Kembalikan klip asal shot yang dibaiki, kemudian cantum semula (percuma)
+export async function undoFix(id: number, i: number): Promise<boolean> {
+  for (let k = 0; busy.has(id) && k < 50; k++) await new Promise((r) => setTimeout(r, 200));
+  busy.add(id);
+  try {
+    const f = await loadFilm(id);
+    const s = f?.scenes.find((x) => x.i === i);
+    const keep = path.join(clipDir(id), `${i}.prefix.mp4`);
+    if (!f || !s || f.stage !== "done" || !existsSync(keep)) return false;
+    await rename(keep, path.join(clipDir(id), `${i}.mp4`));
+    s.fix = undefined;
+    f.stage = "stitching"; f.edit = undefined;
+    await saveFilm(f);
+    last.set(id, 0);
+    await updateJob(id, { status: "processing", progress: 96, error: `Putting back the original shot ${i + 1}…` });
+    return true;
+  } finally { busy.delete(id); }
+}
+
 export async function regenScene(id: number, i: number): Promise<boolean> {
   for (let k = 0; busy.has(id) && k < 50; k++) await new Promise((r) => setTimeout(r, 200));
   busy.add(id);
@@ -499,6 +604,7 @@ export async function regenScene(id: number, i: number): Promise<boolean> {
     s.status = "pending"; s.tries = 0; s.retry = (s.retry || 0) + 1; s.error = undefined; s.charged = undefined;
     s.noLip = false; s.lipUsed = undefined; s.job = undefined; s.lip = undefined; s.drift = false; s.mute = false;
     await rm(path.join(clipDir(id), `${i}.orig.mp4`), { force: true });
+    await rm(path.join(clipDir(id), `${i}.prefix.mp4`), { force: true }); s.fix = undefined;
     f.stage = "scenes";
     await saveFilm(f);
     last.set(id, 0);

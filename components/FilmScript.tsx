@@ -3,8 +3,10 @@ import { useEffect, useState } from "react";
 import { Download, MessageSquareQuote, Volume2, VolumeX, Clapperboard, RotateCcw, AlertTriangle } from "lucide-react";
 import { DIR_FIELDS, type Direction } from "@/lib/direction";
 import { cn } from "@/lib/cn";
+import FixShot from "./FixShot";
 
-type Script = { music?: boolean; musicOk?: boolean; title: string; story: string; character: string; style: string; lang: string; sceneSec: number; model: string; scenes: { i: number; text: string; line: string; dir?: Direction | null; status: string; mute?: boolean; drift?: boolean; charged?: number | null; sec?: number; from?: number | null; part?: number | null; parts?: number | null; edit?: { in: number; out: number; drop: boolean; actions: string[]; flags: string[]; suggest?: string } | null; cut?: boolean; flip?: boolean; dyn?: boolean }[] };
+type Fix = { status: string; mode: string; res: string; est: number; charged: number | null; error: string | null };
+type Script = { music?: boolean; musicOk?: boolean; done?: boolean; fixKey?: boolean; refs?: string[]; refChars?: number | null; title: string; story: string; character: string; style: string; lang: string; sceneSec: number; model: string; scenes: { i: number; text: string; line: string; dir?: Direction | null; status: string; mute?: boolean; drift?: boolean; charged?: number | null; sec?: number; from?: number | null; part?: number | null; parts?: number | null; edit?: { in: number; out: number; drop: boolean; actions: string[]; flags: string[]; suggest?: string } | null; cut?: boolean; flip?: boolean; dyn?: boolean; fix?: Fix | null; canUndo?: boolean }[] };
 const tc = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const ST: Record<string, { label: string; cls: string; bar: string }> = {
   done: { label: "Done", cls: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300", bar: "bg-gradient-to-r from-brand to-brand-2" },
@@ -41,6 +43,12 @@ export default function FilmScript({ id }: { id: number }) {
     if (r.ok) window.location.reload(); else { setBusy(null); alert(r.error || "Could not change this scene"); }
   }
   const [ask, setAsk] = useState<number | null>(null);
+  const [fixing, setFixing] = useState<number | null>(null);
+  async function undo(i: number) {
+    setBusy(i);
+    const r = await fetch(`/api/film/${id}/fix`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scene: i, undo: true }) }).then((x) => x.json()).catch(() => ({}));
+    if (r.ok) window.location.reload(); else { setBusy(null); alert(r.error || "Could not undo"); }
+  }
   async function shotEdit(i: number, o: { cut?: boolean; flip?: boolean }) {
     setBusy(i);
     const r = await fetch(`/api/film/${id}/shot`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scene: i, ...o }) }).then((x) => x.json()).catch(() => ({}));
@@ -57,7 +65,7 @@ export default function FilmScript({ id }: { id: number }) {
       const d = await fetch(`/api/film/${id}`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
       if (stop) return;
       if (d) setS(d);
-      if (d?.scenes?.some((x: { status: string }) => x.status === "pending" || x.status === "submitted")) setTimeout(load, 15000);
+      if (d?.scenes?.some((x: { status: string; fix?: Fix | null }) => x.status === "pending" || x.status === "submitted" || x.fix?.status === "submitted")) setTimeout(load, 15000);
     };
     load();
     return () => { stop = true; };
@@ -180,12 +188,29 @@ export default function FilmScript({ id }: { id: number }) {
                         </button>
                       </>
                     )}
+                    {x.status === "done" && s.done && (
+                      <button onClick={() => setFixing(fixing === x.i ? null : x.i)} disabled={busy !== null} title="Rebuild this shot with the right character, outfit or prop from a photo (SWD Fix)" className={cn("inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 disabled:opacity-40", fixing === x.i ? "border-brand/40 bg-brand/15 text-brand-2" : "border-white/10 text-zinc-300 hover:bg-white/5")}>
+                        🛠️ Fix shot
+                      </button>
+                    )}
                     <button onClick={() => setAsk(x.i)} disabled={busy !== null} className={cn("inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 disabled:opacity-40", x.drift ? "border-amber-400/40 bg-amber-400/10 font-semibold text-amber-200 hover:bg-amber-400/20" : "border-white/10 text-zinc-300 hover:bg-white/5")}>
                       <RotateCcw className="h-3.5 w-3.5" /> Regenerate scene
                     </button>
                     </>
                   )}
                 </div>
+              )}
+              {x.fix && (
+                <p className={cn("relative mt-3 flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-xs", x.fix.status === "failed" ? "border-red-400/30 bg-red-500/10 text-red-200" : x.fix.status === "done" ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-200" : "border-brand/30 bg-brand/10 text-brand-2")}>
+                  🛠️ {x.fix.status === "submitted" ? `Fixing this shot with SWD Fix (${x.fix.mode === "object_swap" ? "swap" : "remix"}, ${x.fix.res}, ≈${x.fix.est} credits)… usually 3–10 min.` : x.fix.status === "done" ? `Fixed with SWD Fix${x.fix.charged ? ` · ${x.fix.charged} credits` : ""}.` : `Fix failed: ${x.fix.error || "error"}`}
+                  {x.canUndo && s.done && <button onClick={() => undo(x.i)} disabled={busy !== null} className="rounded-lg border border-white/15 px-2 py-1 text-zinc-200 hover:bg-white/5 disabled:opacity-40">{busy === x.i ? "…" : "↩ Undo fix (free)"}</button>}
+                </p>
+              )}
+              {!x.fix && x.canUndo && s.done && (
+                <button onClick={() => undo(x.i)} disabled={busy !== null} className="relative mt-3 rounded-lg border border-white/15 px-2 py-1 text-xs text-zinc-200 hover:bg-white/5 disabled:opacity-40">↩ Undo fix (free)</button>
+              )}
+              {fixing === x.i && x.status === "done" && (
+                <FixShot id={id} scene={x.i} refs={s.refs || []} refChars={s.refChars ?? null} hasKey={!!s.fixKey} dialogue={!!x.line && !x.mute} onClose={() => setFixing(null)} />
               )}
               {x.dir && DIR_FIELDS.some((f) => x.dir![f.key]) && (
                 <details className="relative mt-3 rounded-xl bg-white/[.03] px-3 py-2 text-xs text-zinc-400">
