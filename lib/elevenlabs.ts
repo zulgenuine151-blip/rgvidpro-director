@@ -65,6 +65,23 @@ export async function composeMusic(key: string, prompt: string, sec: number): Pr
   throw new Error(last);
 }
 
+// Kunci untuk SWD Dub: kunci pemilik laman (env ELEVENLABS_API_KEY, pengguna dicaj kredit Swdbot = kos + 20%)
+// atau kunci pengguna sendiri (dibayar terus kepada pembekal, tiada caj tambahan)
+export function dubKey(): { key: string; house: boolean } | null {
+  const h = cleanKey(process.env.ELEVENLABS_API_KEY || "");
+  if (h.length >= 12) return { key: h, house: true };
+  const u = elKey();
+  return u ? { key: u, house: false } : null;
+}
+// Harga pembekal (API, USD): suara v4/multilingual $0.08 / 1K aksara; transkripsi $0.20 / jam audio
+const USD_PER_CHAR = 0.08 / 1000, USD_PER_SEC = 0.2 / 3600;
+const MARKUP = 1 + (Number.isFinite(Number(process.env.DUB_MARKUP_PERCENT)) && process.env.DUB_MARKUP_PERCENT ? Number(process.env.DUB_MARKUP_PERCENT) : 20) / 100;
+const USD_MYR = Number(process.env.USD_MYR) > 0 ? Number(process.env.USD_MYR) : 4.4;
+const CREDIT_MYR = Number(process.env.SWD_CREDIT_MYR) > 0 ? Number(process.env.SWD_CREDIT_MYR) : 0.25;
+// Kredit Swdbot setiap aksara / saat audio (sudah termasuk markup)
+export const dubRate = () => ({ perChar: (USD_PER_CHAR * MARKUP * USD_MYR) / CREDIT_MYR, perSec: (USD_PER_SEC * MARKUP * USD_MYR) / CREDIT_MYR });
+export const dubCredits = (chars: number, audioSec: number) => { const r = dubRate(); return Math.max(0.01, Math.ceil((chars * r.perChar + audioSec * r.perSec) * 100) / 100); };
+
 // ── SWD Dub: betulkan sebutan suara model video (transkrip → klon suara watak → jana semula ayat) ──
 export interface HeardWord { text: string; start: number; end: number; speaker?: string }
 async function form(path: string, key: string, fd: FormData, timeout = 180000) {

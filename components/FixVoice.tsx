@@ -6,12 +6,14 @@ import { cn } from "@/lib/cn";
 export type DubTurn = { speaker: string; who?: string; start: number; end: number; heard: string; bad: number[]; want?: string; fixed?: boolean };
 
 // Panel "Fix voice": dengar semula dialog shot, tandakan perkataan yang salah sebut, betulkan ayat → suara watak yang sama
-export default function FixVoice({ id, scene, hasKey, initial, onClose }: { id: number; scene: number; hasKey: boolean; initial?: DubTurn[] | null; onClose: () => void }) {
+export default function FixVoice({ id, scene, hasKey, initial, initialSec, price, onClose }: { id: number; scene: number; hasKey: boolean; initial?: DubTurn[] | null; initialSec?: number | null; price?: { perChar: number; perSec: number } | null; onClose: () => void }) {
   const [turns, setTurns] = useState<DubTurn[] | null>(initial || null);
   const [text, setText] = useState<string[]>([]);
   const [pick, setPick] = useState<boolean[]>([]);
   const [busy, setBusy] = useState<"check" | "fix" | null>(null);
   const [err, setErr] = useState("");
+  const [sec, setSec] = useState<number>(initialSec || 15);
+  const est = price ? Math.max(0.01, Math.ceil((pick.reduce((n, p, k) => n + (p ? (text[k] || "").trim().length : 0), 0) * price.perChar + sec * price.perSec) * 100) / 100) : null;
 
   function load(t: DubTurn[]) {
     setTurns(t);
@@ -22,7 +24,7 @@ export default function FixVoice({ id, scene, hasKey, initial, onClose }: { id: 
     setBusy("check"); setErr("");
     const r = await fetch(`/api/film/${id}/dub`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scene, action: "check" }) }).then((x) => x.json()).catch(() => ({ error: "Network error" }));
     setBusy(null);
-    if (r.turns) load(r.turns); else setErr(r.error || "Could not check this shot");
+    if (r.turns) { load(r.turns); if (r.heardSec) setSec(r.heardSec); } else setErr(r.error || "Could not check this shot");
   }
   useEffect(() => { if (initial?.length) load(initial); else if (hasKey) check(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -42,7 +44,7 @@ export default function FixVoice({ id, scene, hasKey, initial, onClose }: { id: 
         <button onClick={onClose} className="text-zinc-400 hover:text-white"><X className="h-4 w-4" /></button>
       </div>
       {!hasKey ? (
-        <p className="text-zinc-300">Connect your <b>SWD Music</b> key in the <a href="/kunci" className="text-brand-2 underline">🔑 API Key</a> page — the same key fixes voices.</p>
+        <p className="text-zinc-300">Fix voice is not switched on yet. Connect a <b>SWD Music</b> key in the <a href="/kunci" className="text-brand-2 underline">🔑 API Key</a> page — the same key fixes voices.</p>
       ) : busy === "check" ? (
         <p className="animate-pulse text-zinc-300">Listening to the shot and comparing it with the script…</p>
       ) : !turns ? (
@@ -64,10 +66,10 @@ export default function FixVoice({ id, scene, hasKey, initial, onClose }: { id: 
           ))}
           {err && <p className="text-red-300">{err}</p>}
           <div className="flex flex-wrap gap-2">
-            <button onClick={fix} disabled={busy !== null} className="rounded-lg bg-brand px-3 py-1.5 font-semibold text-white disabled:opacity-40">{busy === "fix" ? "Starting…" : `Fix ${pick.filter(Boolean).length || ""} line${pick.filter(Boolean).length === 1 ? "" : "s"}`}</button>
+            <button onClick={fix} disabled={busy !== null} className="rounded-lg bg-brand px-3 py-1.5 font-semibold text-white disabled:opacity-40">{busy === "fix" ? "Starting…" : `Fix ${pick.filter(Boolean).length || ""} line${pick.filter(Boolean).length === 1 ? "" : "s"}${est != null && pick.some(Boolean) ? ` · ≈${est} credits` : ""}`}</button>
             <button onClick={check} disabled={busy !== null} className="rounded-lg border border-white/15 px-3 py-1.5 text-zinc-300 hover:bg-white/5 disabled:opacity-40">Listen again</button>
           </div>
-          <p className="text-zinc-500">Billed from your SWD Music balance (a few cents per line). Background sound is lowered during the fixed line. Undo is free.</p>
+          <p className="text-zinc-500">{price ? "Charged from your Swdbot credits only after the voice is fixed." : "Billed from your SWD Music balance (a few cents per line)."} Background sound is lowered during the fixed line. Undo is free (no refund).</p>
         </>
       )}
       {err && !turns && <p className="text-red-300">{err}</p>}

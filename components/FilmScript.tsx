@@ -7,7 +7,7 @@ import FixShot from "./FixShot";
 import FixVoice, { type DubTurn } from "./FixVoice";
 
 type Fix = { status: string; mode: string; res: string; est: number; charged: number | null; error: string | null };
-type Script = { music?: boolean; musicOk?: boolean; done?: boolean; fixKey?: boolean; dubKey?: boolean; dynFilm?: boolean; refs?: string[]; refChars?: number | null; refNames?: string[]; title: string; story: string; character: string; style: string; lang: string; sceneSec: number; model: string; scenes: { i: number; text: string; line: string; dir?: Direction | null; status: string; mute?: boolean; drift?: boolean; charged?: number | null; sec?: number; from?: number | null; part?: number | null; parts?: number | null; edit?: { in: number; out: number; drop: boolean; actions: string[]; flags: string[]; suggest?: string } | null; cut?: boolean; flip?: boolean; dyn?: boolean; fix?: Fix | null; canUndo?: boolean; dub?: { status: string | null; error: string | null; turns: DubTurn[] | null } | null; canUndoDub?: boolean }[] };
+type Script = { music?: boolean; musicOk?: boolean; done?: boolean; fixKey?: boolean; dubKey?: boolean; dynFilm?: boolean; dubPrice?: { perChar: number; perSec: number } | null; refs?: string[]; refChars?: number | null; refNames?: string[]; title: string; story: string; character: string; style: string; lang: string; sceneSec: number; model: string; scenes: { i: number; text: string; line: string; dir?: Direction | null; status: string; mute?: boolean; drift?: boolean; charged?: number | null; sec?: number; from?: number | null; part?: number | null; parts?: number | null; edit?: { in: number; out: number; drop: boolean; actions: string[]; flags: string[]; suggest?: string } | null; cut?: boolean; flip?: boolean; dyn?: boolean; fix?: Fix | null; canUndo?: boolean; dub?: { status: string | null; error: string | null; turns: DubTurn[] | null; heardSec?: number | null; charged?: number | null } | null; canUndoDub?: boolean }[] };
 const tc = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const ST: Record<string, { label: string; cls: string; bar: string }> = {
   done: { label: "Done", cls: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300", bar: "bg-gradient-to-r from-brand to-brand-2" },
@@ -223,14 +223,14 @@ export default function FilmScript({ id }: { id: number }) {
               )}
               {x.dub?.status && (
                 <p className={cn("relative mt-3 flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-xs", x.dub.status === "failed" ? "border-red-400/30 bg-red-500/10 text-red-200" : x.dub.status === "done" ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-200" : "border-sky-400/30 bg-sky-400/10 text-sky-200")}>
-                  🗣️ {x.dub.status === "working" ? "Fixing the voice with SWD Dub… about 1 minute." : x.dub.status === "done" ? "Voice fixed with SWD Dub." : `Voice fix failed: ${x.dub.error || "error"}`}
+                  🗣️ {x.dub.status === "working" ? "Fixing the voice with SWD Dub… about 1 minute." : x.dub.status === "done" ? `Voice fixed with SWD Dub${x.dub.charged ? ` · ${x.dub.charged} credits` : ""}.` : `Voice fix failed: ${x.dub.error || "error"}`}
                 </p>
               )}
               {x.canUndoDub && s.done && (
                 <button onClick={() => undoDub(x.i)} disabled={busy !== null} className="relative mt-2 rounded-lg border border-white/15 px-2 py-1 text-xs text-zinc-200 hover:bg-white/5 disabled:opacity-40">{busy === x.i ? "…" : "↩ Undo voice fix (free)"}</button>
               )}
               {voicing === x.i && x.status === "done" && (
-                <FixVoice id={id} scene={x.i} hasKey={!!s.dubKey} initial={x.dub?.turns} onClose={() => setVoicing(null)} />
+                <FixVoice id={id} scene={x.i} hasKey={!!s.dubKey} initial={x.dub?.turns} initialSec={x.dub?.heardSec} price={s.dubPrice} onClose={() => setVoicing(null)} />
               )}
               {fixing === x.i && x.status === "done" && (
                 <FixShot id={id} scene={x.i} refs={s.refs || []} refChars={s.refChars ?? null} names={s.refNames || []} hasKey={!!s.fixKey} dialogue={!!x.line && !x.mute} onClose={() => setFixing(null)} />

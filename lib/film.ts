@@ -15,7 +15,9 @@ import { estimateCredits } from "./cost";
 import { allocate, shotNote, beatPlan, screenSides, dramaticStage, presencePlan, sceneMusicPrompt, type Measured, type ShotKind } from "./dynPlan";
 import { analyzeClip, decideEdits, type ClipFacts, type EditDecision } from "./editor";
 import { uploadImage } from "./swdbot";
-import { elKey, composeMusic, transcribe, cloneVoice, deleteVoice, speak, NO_EL } from "./elevenlabs";
+import { elKey, composeMusic, transcribe, cloneVoice, deleteVoice, speak, NO_EL, dubKey, dubCredits } from "./elevenlabs";
+import { userKey } from "./userkey";
+import { credits as swdCredits, chargeCredits } from "./swdbot";
 import { speakerTurns } from "./shots";
 import { cinKey, submitFix, fixStatus, downloadFix, NO_CIN, fixCredits, FIX_MIN, FIX_MAX, type FixMode, type FixRes } from "./cinapi";
 import { nereoKey, submitAudio, audioStatus, downloadAudio, NO_NEREO, submitLipsync, videoStatus, estimateLipsync, submitStems } from "./nereo";
@@ -30,7 +32,7 @@ export interface Scene { i: number; text: string; line?: string; dir?: Direction
   // SWD Fix: shot siap dibina semula dengan watak/prop daripada gambar (klip asal disimpan untuk Undo)
   fix?: { status: "submitted" | "done" | "failed"; call?: string; mode: FixMode; res: FixRes; images: string[]; prompt?: string; est: number; charged?: number; error?: string; since?: number; backup?: boolean };
   // SWD Dub: betulkan sebutan suara model video, satu giliran bercakap pada satu masa (klip asal disimpan untuk Undo)
-  dub?: { status?: "working" | "done" | "failed"; error?: string; since?: number; turns?: DubTurn[] };
+  dub?: { status?: "working" | "done" | "failed"; error?: string; since?: number; turns?: DubTurn[]; heardSec?: number; charged?: number; est?: number };
   lip?: { status: "pending" | "submitted" | "done" | "failed"; statusUrl?: string; tries: number; error?: string } }
 export interface DubTurn { speaker: string; who?: string; start: number; end: number; heard: string; bad: number[]; want?: string; fixed?: boolean }
 // Panjang satu babak/shot: shot pecahan dialog (dua penutur) ada panjang sendiri, selebihnya ikut filem
@@ -626,8 +628,8 @@ async function clipAudio(f: Film, i: number, out: string) {
 }
 
 // Langkah 1 (segerak): dengar semula shot, pecah ikut penutur, bandingkan dengan skrip
-export async function dubCheck(id: number, i: number): Promise<{ ok: true; turns: DubTurn[]; lang: string } | { ok: false; error: string }> {
-  const key = elKey();
+export async function dubCheck(id: number, i: number): Promise<{ ok: true; turns: DubTurn[]; lang: string; heardSec: number } | { ok: false; error: string }> {
+  const dk = dubKey(), key = dk?.key;
   if (!key) return { ok: false, error: NO_EL.replace("SWD Music", "SWD Music / Dub") };
   const f = await loadFilm(id);
   const s = f?.scenes.find((x) => x.i === i && x.status === "done");
@@ -636,7 +638,7 @@ export async function dubCheck(id: number, i: number): Promise<{ ok: true; turns
   const mp3 = path.join(clipDir(id), `${i}.dub-src.mp3`);
   await clipAudio(f, i, mp3);
   let heard: Awaited<ReturnType<typeof transcribe>>;
-  try { heard = await transcribe(key, await readFile(mp3), isMalay(f.lang) ? "msa" : undefined); }
+  try { heard = await transcribe(key!, await readFile(mp3), isMalay(f.lang) ? "msa" : undefined); }
   catch (e: any) { return { ok: false, error: e.message }; }
   if (!heard.words.length) return { ok: false, error: "No speech was heard in this shot" };
   // Giliran = perkataan berturutan oleh penutur yang sama (atau jeda > 1.5 s)
@@ -659,15 +661,24 @@ export async function dubCheck(id: number, i: number): Promise<{ ok: true; turns
   busy.add(id);
   try {
     const f2 = await loadFilm(id), s2 = f2?.scenes.find((x) => x.i === i);
-    if (f2 && s2) { s2.dub = { ...(s2.dub || {}), turns, status: s2.dub?.status === "working" ? "working" : s2.dub?.status }; await saveFilm(f2); }
+    if (f2 && s2) { s2.dub = { ...(s2.dub || {}), turns, heardSec: await mediaDur(mp3), status: s2.dub?.status === "working" ? "working" : s2.dub?.status }; await saveFilm(f2); }
   } finally { busy.delete(id); }
-  return { ok: true, turns, lang: f.lang || "" };
+  return { ok: true, turns, lang: f.lang || "", heardSec: await mediaDur(mp3) };
 }
 
 // Langkah 2 (latar belakang): klon suara setiap penutur daripada klip, jana semula giliran yang dibetulkan, gantikan suara lama
-export async function dubFix(id: number, i: number, edits: { k: number; text: string }[]): Promise<{ ok: true } | { ok: false; error: string }> {
-  const key = elKey();
+export async function dubFix(id: number, i: number, edits: { k: number; text: string }[]): Promise<{ ok: true; est: number } | { ok: false; error: string }> {
+  const dk = dubKey(), key = dk?.key, swd = userKey();
   if (!key) return { ok: false, error: NO_EL };
+  // Kunci pemilik: caj kredit Swdbot (kos pembekal + 20%) — semak baki dahulu, caj selepas berjaya
+  let est = 0;
+  if (dk!.house) {
+    const f0 = await loadFilm(id), s0 = f0?.scenes.find((x) => x.i === i);
+    est = dubCredits(edits.reduce((n, e) => n + e.text.trim().length, 0), s0?.dub?.heardSec || 15);
+    if (!swd) return { ok: false, error: "Connect your Swdbot API key first" };
+    try { if ((await swdCredits()) < est) return { ok: false, error: `Insufficient Swdbot credits (needs ≈${est} credits)` }; }
+    catch (e: any) { return { ok: false, error: e.message }; }
+  }
   for (let k = 0; busy.has(id) && k < 50; k++) await new Promise((r) => setTimeout(r, 200));
   busy.add(id);
   let f: Film | null, s: Scene | undefined;
@@ -677,11 +688,11 @@ export async function dubFix(id: number, i: number, edits: { k: number; text: st
     const turns = s.dub?.turns || [];
     const todo = edits.filter((e) => turns[e.k] && e.text.trim());
     if (!todo.length) return { ok: false, error: "Nothing to fix — check the shot first and edit a line" };
-    s.dub = { ...s.dub, status: "working", error: undefined, since: Date.now() };
+    s.dub = { ...s.dub, status: "working", error: undefined, since: Date.now(), est: dk!.house ? est : undefined, charged: undefined };
     f.stage = "dubbing";
     await saveFilm(f);
     last.set(id, 0);
-    await updateJob(id, { status: "processing", progress: 94, error: `Fixing the voice in shot ${i + 1} with SWD Dub (${todo.length} line${todo.length > 1 ? "s" : ""})…` });
+    await updateJob(id, { status: "processing", progress: 94, error: `Fixing the voice in shot ${i + 1} with SWD Dub (${todo.length} line${todo.length > 1 ? "s" : ""}${dk!.house ? `, ≈${est} credits` : ""})…` });
   } finally { busy.delete(id); }
   const tag = `${id}:${i}`;
   dubJobs.add(tag);
@@ -705,11 +716,11 @@ export async function dubFix(id: number, i: number, edits: { k: number; text: st
           const sample = path.join(work, `sample-${t.speaker}.mp3`);
           const fc = segs.map((x, q) => `[0:a]atrim=start=${Math.max(0, x.start - 0.08).toFixed(2)}:end=${Math.min(len, x.end + 0.12).toFixed(2)},asetpts=PTS-STARTPTS[a${q}]`).join(";") + `;${segs.map((_, q) => `[a${q}]`).join("")}concat=n=${segs.length}:v=0:a=1[o]`;
           await run("ffmpeg", ["-y", "-i", src, "-filter_complex", fc, "-map", "[o]", "-ac", "1", "-c:a", "libmp3lame", "-b:a", "192k", sample], { timeout: 60000 });
-          voice = await cloneVoice(key, await readFile(sample), `${id}-${i}-${t.speaker}`);
+          voice = await cloneVoice(key!, await readFile(sample), `${id}-${i}-${t.speaker}`);
           voices.push(voice); cloned.set(t.speaker, voice);
         }
         const raw = path.join(work, `tts-${e.k}.mp3`), cut = path.join(work, `cut-${e.k}.wav`), fit = path.join(work, `fit-${e.k}.wav`);
-        await writeFile(raw, await speak(key, voice, e.text.trim(), { lang, prev: turns[e.k - 1]?.want || turns[e.k - 1]?.heard, next: turns[e.k + 1]?.want || turns[e.k + 1]?.heard }));
+        await writeFile(raw, await speak(key!, voice, e.text.trim(), { lang, prev: turns[e.k - 1]?.want || turns[e.k - 1]?.heard, next: turns[e.k + 1]?.want || turns[e.k + 1]?.heard }));
         // Buang senyap di hujung, kemudian regang/mampat supaya sama panjang dengan giliran asal (bibir kekal hampir sepadan)
         await run("ffmpeg", ["-y", "-i", raw, "-af", "silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse", "-ac", "2", "-ar", "44100", cut], { timeout: 60000 });
         const target = Math.max(0.4, t.end - t.start + 0.12), got = await mediaDur(cut);
@@ -728,20 +739,26 @@ export async function dubFix(id: number, i: number, edits: { k: number; text: st
       await rename(tmp, clip);
       for (const e of edits) if (turns[e.k]) { turns[e.k].fixed = true; turns[e.k].want = e.text.trim(); turns[e.k].bad = []; }
     } catch (e: any) { error = String(e.message || e).slice(0, 240); }
-    for (const v of voices) await deleteVoice(key, v);
+    for (const v of voices) await deleteVoice(key!, v);
+    // Caj hanya selepas suara berjaya dibaiki
+    let charged: number | undefined, chargeNote = "";
+    if (!error && dk!.house && swd && est > 0) {
+      try { charged = (await chargeCredits(swd, est, `Fix voice · film #${id} shot ${i + 1}`, `rgvid-dub-${id}-${i}-${s!.dub!.since}`)).charged; }
+      catch (e: any) { chargeNote = ` (not charged: ${e.message})`; console.log(`[dub] charge ${id}/${i}: ${e.message}`); }
+    }
     await rm(work, { recursive: true, force: true }).catch(() => null);
     for (let k = 0; busy.has(id) && k < 100; k++) await new Promise((r) => setTimeout(r, 200));
     busy.add(id);
     try {
       const f2 = await loadFilm(id), s2 = f2?.scenes.find((x) => x.i === i);
       if (f2 && s2) {
-        s2.dub = { ...s2.dub, turns: error ? s2.dub?.turns : s!.dub!.turns, status: error ? "failed" : "done", error };
+        s2.dub = { ...s2.dub, turns: error ? s2.dub?.turns : s!.dub!.turns, status: error ? "failed" : "done", error, charged };
         if (error) {
           f2.stage = "done"; await saveFilm(f2);
           await updateJob(id, { status: "completed", progress: 100, result_url: `/api/media/${id}`, error: `Voice fix for shot ${i + 1} failed: ${error}. The film was not changed.` });
         } else {
           f2.stage = "stitching"; f2.edit = undefined; await saveFilm(f2); last.set(id, 0);
-          await updateJob(id, { status: "processing", progress: 96, error: `Voice fixed in shot ${i + 1} — putting the film back together…` });
+          await updateJob(id, { status: "processing", progress: 96, error: `Voice fixed in shot ${i + 1}${charged ? ` (${charged} credits)` : chargeNote} — putting the film back together…` });
         }
       }
     } finally { busy.delete(id); dubJobs.delete(tag); }

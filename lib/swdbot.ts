@@ -261,3 +261,15 @@ export async function generateImage(o: { idempotencyKey: string; prompt: string;
   if (!jobId) throw new Error("Swdbot did not return a job id");
   return { jobId: String(jobId), model: m.id, credits: m.credits };
 }
+
+// Caj perkhidmatan (cth Fix voice) daripada baki Swdbot pengguna — POST /charges, idempoten ikut kunci
+export async function chargeCredits(key: string, credits: number, note: string, idem: string): Promise<{ charged: number; balance: number }> {
+  const res = await fetch(BASE + "/charges", {
+    method: "POST", cache: "no-store", signal: AbortSignal.timeout(30000),
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", Accept: "application/json", "User-Agent": UA, "Idempotency-Key": idem },
+    body: JSON.stringify({ credits: Math.round(credits * 1e4) / 1e4, note }),
+  });
+  const d: any = await res.json().catch(() => ({}));
+  if (!res.ok) { const e: any = new Error(res.status === 402 ? "Insufficient Swdbot credits" : `Swdbot charge failed (${res.status}${d?.error ? ": " + d.error : ""})`); e.status = res.status; throw e; }
+  return { charged: Number(d.charged) || credits, balance: Number(d.credits) };
+}
