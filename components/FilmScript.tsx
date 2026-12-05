@@ -1,10 +1,10 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Download, MessageSquareQuote, Volume2, VolumeX, Clapperboard } from "lucide-react";
+import { Download, MessageSquareQuote, Volume2, VolumeX, Clapperboard, RotateCcw, AlertTriangle } from "lucide-react";
 import { DIR_FIELDS, type Direction } from "@/lib/direction";
 import { cn } from "@/lib/cn";
 
-type Script = { title: string; story: string; character: string; style: string; lang: string; sceneSec: number; model: string; scenes: { i: number; text: string; line: string; dir?: Direction | null; status: string; mute?: boolean }[] };
+type Script = { title: string; story: string; character: string; style: string; lang: string; sceneSec: number; model: string; scenes: { i: number; text: string; line: string; dir?: Direction | null; status: string; mute?: boolean; drift?: boolean; charged?: number | null }[] };
 const tc = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const ST: Record<string, { label: string; cls: string; bar: string }> = {
   done: { label: "Done", cls: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300", bar: "bg-gradient-to-r from-brand to-brand-2" },
@@ -39,6 +39,12 @@ export default function FilmScript({ id }: { id: number }) {
     setBusy(i);
     const r = await fetch(`/api/film/${id}/mute`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scene: i, mute }) }).then((x) => x.json()).catch(() => ({}));
     if (r.ok) window.location.reload(); else { setBusy(null); alert(r.error || "Could not change this scene"); }
+  }
+  const [ask, setAsk] = useState<number | null>(null);
+  async function regen(i: number) {
+    setBusy(i);
+    const r = await fetch(`/api/film/${id}/regen`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scene: i }) }).then((x) => x.json()).catch(() => ({}));
+    if (r.ok) window.location.reload(); else { setBusy(null); setAsk(null); alert(r.error || "Could not regenerate this scene"); }
   }
   useEffect(() => {
     let stop = false;
@@ -121,6 +127,27 @@ export default function FilmScript({ id }: { id: number }) {
                   {x.status === "done" && (
                     <button onClick={() => toggleMute(x.i, !x.mute)} disabled={busy !== null} className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-zinc-300 hover:bg-white/5 disabled:opacity-40">
                       {busy === x.i ? "…" : x.mute ? <><Volume2 className="h-3.5 w-3.5" /> Unmute</> : <><VolumeX className="h-3.5 w-3.5" /> Mute</>}
+                    </button>
+                  )}
+                </div>
+              )}
+              {x.status === "done" && x.drift && !x.mute && (
+                <p className="relative mt-3 flex items-start gap-2 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs text-amber-200">
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  Lips may not match the voice in this scene. Regenerate just this scene, or mute its dialogue.
+                </p>
+              )}
+              {(x.status === "done" || x.status === "failed") && (
+                <div className="relative mt-3 flex flex-wrap items-center gap-2 text-xs">
+                  {ask === x.i ? (
+                    <>
+                      <span className="text-zinc-400">Regenerate scene {x.i + 1}{x.charged ? ` · about ${x.charged.toFixed(2)} credits` : " · uses credits for 1 scene"}?</span>
+                      <button onClick={() => regen(x.i)} disabled={busy !== null} className="rounded-lg bg-brand px-2.5 py-1.5 font-semibold text-white disabled:opacity-40">{busy === x.i ? "Starting…" : "Yes, regenerate"}</button>
+                      <button onClick={() => setAsk(null)} disabled={busy !== null} className="rounded-lg border border-white/10 px-2.5 py-1.5 text-zinc-300 hover:bg-white/5">Cancel</button>
+                    </>
+                  ) : (
+                    <button onClick={() => setAsk(x.i)} disabled={busy !== null} className={cn("inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 disabled:opacity-40", x.drift ? "border-amber-400/40 bg-amber-400/10 font-semibold text-amber-200 hover:bg-amber-400/20" : "border-white/10 text-zinc-300 hover:bg-white/5")}>
+                      <RotateCcw className="h-3.5 w-3.5" /> Regenerate scene
                     </button>
                   )}
                 </div>

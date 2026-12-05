@@ -20,7 +20,7 @@ const CONCURRENT = 3;
 const MAX_TRIES = 3;
 
 export interface SceneAudio { status: "pending" | "submitted" | "done" | "failed"; prompt: string; statusUrl?: string; tries: number; error?: string; url?: string; fit?: boolean }
-export interface Scene { i: number; text: string; line?: string; dir?: Direction; aud?: SceneAudio; prompt: string; status: "pending" | "submitted" | "done" | "failed"; job?: string; charged?: number; tries: number; error?: string; noLip?: boolean; lipUsed?: boolean; retry?: number; mute?: boolean;
+export interface Scene { i: number; text: string; line?: string; dir?: Direction; aud?: SceneAudio; prompt: string; status: "pending" | "submitted" | "done" | "failed"; job?: string; charged?: number; tries: number; error?: string; noLip?: boolean; lipUsed?: boolean; retry?: number; mute?: boolean; drift?: boolean;
   lip?: { status: "pending" | "submitted" | "done" | "failed"; statusUrl?: string; tries: number; error?: string } }
 export interface Film {
   id: number; model: string; aspect: string; resolution?: string; duration: number;
@@ -172,18 +172,21 @@ export async function filmTick(id: number) {
     // 3) cantum semua babak
     await updateJob(id, { status: "processing", progress: 92, error: "Stitching all scenes into one film…" });
     const clips = f.scenes.filter((s) => s.status === "done")
-      .map((s) => ({ video: path.join(clipDir(id), `${s.i}.mp4`), audio: path.join(clipDir(id), `${s.i}.mp3`), mute: !!s.mute,
+      .map((s) => ({ i: s.i, video: path.join(clipDir(id), `${s.i}.mp4`), audio: path.join(clipDir(id), `${s.i}.mp3`), mute: !!s.mute,
         // Babak yang dijana DARI audio SWD Voice (lip-sync): model menjana semula suara itu serentak dengan gerak bibir,
         // jadi audio klip sendiri ialah yang paling tepat — jangan gantikan.
         keep: !!(s.lipUsed ?? (f.lipsync && s.aud?.url && !s.noLip && audioRefOk(f.model, f.duration, f.imageUrls.length))) }))
       .filter((c) => existsSync(c.video))
-      .map((c) => ({ video: c.video, mute: c.mute, keep: c.keep, audio: f.sound === "nereo" && existsSync(c.audio) ? c.audio : undefined }));
-    await stitch(clips, path.join(MEDIA_DIR, `${id}.mp4`), path.join(clipDir(id), "norm"));
+      .map((c) => ({ i: c.i, video: c.video, mute: c.mute, keep: c.keep, audio: f.sound === "nereo" && existsSync(c.audio) ? c.audio : undefined }));
+    const drift = await stitch(clips, path.join(MEDIA_DIR, `${id}.mp4`), path.join(clipDir(id), "norm"));
+    // Babak yang bibirnya mungkin tak sepadan dengan suara → pengguna diberi pilihan jana semula babak itu sahaja
+    for (const s of f.scenes) s.drift = s.status === "done" && !s.mute && !!s.line?.trim() && drift.has(s.i);
     f.stage = "done"; await saveFilm(f);
     const bad = f.scenes.filter((s) => s.status === "failed").map((s) => s.i + 1);
     const noAud = f.sound === "nereo" ? f.scenes.filter((s) => s.status === "done" && s.aud?.status === "failed").map((s) => s.i + 1) : [];
     const lipBad = f.scenes.filter((s) => s.lip?.status === "failed").map((s) => s.i + 1);
-    const notes = [bad.length ? `Scene ${bad.join(", ")} failed and was skipped.` : "", lipBad.length ? `Lip-sync failed for scene ${lipBad.join(", ")} (${f.scenes.find((s) => s.lip?.error)?.lip?.error || "error"}); the original clip was kept.` : "", noAud.length ? `SWD Voice sound failed for scene ${noAud.join(", ")} (${f.scenes.find((s) => s.aud?.error)?.aud?.error || "error"}).` : ""].filter(Boolean).join(" ");
+    const off = f.scenes.filter((s) => s.drift).map((s) => s.i + 1);
+    const notes = [bad.length ? `Scene ${bad.join(", ")} failed and was skipped.` : "", lipBad.length ? `Lip-sync failed for scene ${lipBad.join(", ")} (${f.scenes.find((s) => s.lip?.error)?.lip?.error || "error"}); the original clip was kept.` : "", off.length ? `Lips may not match the voice in scene ${off.join(", ")} — regenerate that scene from the storyboard below, or mute it.` : "", noAud.length ? `SWD Voice sound failed for scene ${noAud.join(", ")} (${f.scenes.find((s) => s.aud?.error)?.aud?.error || "error"}).` : ""].filter(Boolean).join(" ");
     await updateJob(id, { status: "completed", progress: 100, result_url: `/api/media/${id}`, error: notes || null });
   } catch (e: any) {
     await updateJob(id, { error: `Temporary error: ${e.message}`.slice(0, 500) });
@@ -301,6 +304,27 @@ export async function setMute(id: number, i: number, mute: boolean): Promise<boo
     await saveFilm(f);
     last.set(id, 0);
     await updateJob(id, { status: "processing", progress: 92, error: "Re-stitching the film…" });
+    return true;
+  } finally { busy.delete(id); }
+}
+
+// Jana semula SATU babak yang sudah siap (cth. bibir tak sepadan) — kunci idempotensi baharu, kemudian filem dicantum semula.
+// Suara SWD Voice babak itu dikekalkan, jadi hanya video babak itu yang dikenakan kredit.
+export async function regenScene(id: number, i: number): Promise<boolean> {
+  for (let k = 0; busy.has(id) && k < 50; k++) await new Promise((r) => setTimeout(r, 200));
+  busy.add(id);
+  try {
+    const f = await loadFilm(id);
+    if (!f || f.stage !== "done") return false;
+    const s = f.scenes.find((x) => x.i === i && (x.status === "done" || x.status === "failed"));
+    if (!s) return false;
+    s.status = "pending"; s.tries = 0; s.retry = (s.retry || 0) + 1; s.error = undefined; s.charged = undefined;
+    s.noLip = false; s.lipUsed = undefined; s.job = undefined; s.lip = undefined; s.drift = false; s.mute = false;
+    await rm(path.join(clipDir(id), `${i}.orig.mp4`), { force: true });
+    f.stage = "scenes";
+    await saveFilm(f);
+    last.set(id, 0);
+    await updateJob(id, { status: "processing", progress: 50, error: `Regenerating scene ${i + 1}…` });
     return true;
   } finally { busy.delete(id); }
 }
@@ -499,7 +523,8 @@ export async function syncPlan(video: string, audio: string): Promise<{ pieces: 
   } catch { return null; }
 }
 
-async function stitch(clips: { video: string; audio?: string; mute?: boolean; keep?: boolean }[], out: string, work: string) {
+async function stitch(clips: { i?: number; video: string; audio?: string; mute?: boolean; keep?: boolean }[], out: string, work: string): Promise<Set<number>> {
+  const drift = new Set<number>();
   if (!clips.length) throw new Error("No scenes to stitch");
   await mkdir(work, { recursive: true });
   const first = await probe(clips[0].video);
@@ -520,7 +545,7 @@ async function stitch(clips: { video: string; audio?: string; mute?: boolean; ke
       const [pc, ps] = await Promise.all([voicePitch(c.video), voicePitch(c.audio)]);
       const same = pc != null && ps != null && pc / ps > 0.75 && pc / ps < 1.33;
       console.log(`[sync] ${c.video} lip clip pitch=${pc?.toFixed(0)} voice pitch=${ps?.toFixed(0)} ${same ? "keep clip audio" : "use SWD Voice"}`);
-      if (same) aud = undefined;
+      if (same) aud = undefined; else if (c.i != null) drift.add(c.i);
     }
     if (aud && p.audio && !c.mute) {
       const plan = await syncPlan(c.video, aud);
@@ -536,6 +561,7 @@ async function stitch(clips: { video: string; audio?: string; mute?: boolean; ke
         } catch (e: any) { console.log(`[sync] warp failed: ${e.message?.slice(0, 200)}`); }
       }
       console.log(`[sync] ${c.video} score=${plan?.score.toFixed(2)} ${warped ? "warped" : "kept"} ${JSON.stringify(plan?.pieces || [])}`);
+      if (!warped && c.i != null) drift.add(c.i);
     }
     const args = c.mute
       ? ["-y", "-i", c.video, "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-vf", v, "-map", "0:v", "-map", "1:a", "-t", String(p.duration || 5)]
@@ -552,6 +578,7 @@ async function stitch(clips: { video: string; audio?: string; mute?: boolean; ke
   await run("ffmpeg", ["-y", "-f", "concat", "-safe", "0", "-i", list, "-c", "copy", "-movflags", "+faststart", out + ".part.mp4"], { timeout: 240000 });
   await rename(out + ".part.mp4", out);
   await rm(work, { recursive: true, force: true });
+  return drift;
 }
 
 // Kredit sebenar filem = jumlah charged_credits Swdbot bagi setiap babak yang siap.
