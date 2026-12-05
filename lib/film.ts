@@ -697,9 +697,10 @@ async function editFilm(f: Film, out: string): Promise<{ drift: Set<number>; edi
       }
       if (use && p.audio) { const a = await alignVoice(video, use, work, k, src.dur); use = a.file; if (!a.warped) drift.add(s.i); }
       if (use) { src.aud = use; src.clipAudio = false; }
-    } else if (!dialog && p.audio && (await voicePitch(video)) != null) {
-      // Shot tanpa dialog tetapi klip ada suara bercakap: perlahankan (muzik/room tone menutupnya)
-      src.vol = 0.3; src.flags.push("unexpected talking in a no-dialogue shot (turned down)");
+    } else if (!dialog && p.audio) {
+      // Shot tanpa dialog: audio klip model selalunya ada gumaman/bisikan orang — buang; muzik latar + room tone bersih mengisinya
+      src.clipAudio = false;
+      if ((await voicePitch(video)) != null) src.flags.push("background murmuring removed");
     }
     if (dialog && existsSync(mp3)) {
       // Akhir dialog diukur pada rakaman SWD Voice yang bersih (audio klip ada bunyi latar); +0.6 s jika klip guna suara janaan semula model
@@ -743,8 +744,16 @@ async function editFilm(f: Film, out: string): Promise<{ drift: Set<number>; edi
       const pre = dialog ? 0 : Math.min(d.in, 0.4), post = Math.max(0, Math.min(srcDur - d.out, 0.4));
       const alen = realLen + pre + post, fin = Math.max(0.05, pre), fout = Math.max(0.08, post);
       const ao = path.join(work, `${k}.a.wav`);
+      // Suara dialog daripada audio klip model: buang hingar & bisikan latar di antara perkataan (denoise + gate ikut paras suara klip)
+      let clean = "";
+      if (dialog && !x.aud) {
+        const max = await run("ffmpeg", ["-hide_banner", "-i", srcFile, "-vn", "-af", "volumedetect", "-f", "null", "-"], { timeout: 60000 })
+          .then((r) => Number(/max_volume: (-?[\d.]+)/.exec(r.stderr)?.[1])).catch(() => NaN);
+        const thr = Math.pow(10, ((Number.isFinite(max) ? max : -6) - 24) / 20);
+        clean = `highpass=f=80,afftdn=nr=14:nf=-40,agate=threshold=${thr.toFixed(4)}:ratio=8:attack=8:release=220:range=0.04,`;
+      }
       await run("ffmpeg", ["-y", "-ss", Math.max(0, d.in - pre).toFixed(2), "-i", srcFile, "-t", alen.toFixed(2), "-vn", "-ac", "2", "-ar", "44100",
-        "-af", `volume=${x.vol},afade=t=in:d=${fin.toFixed(2)},afade=t=out:st=${Math.max(0, alen - fout).toFixed(2)}:d=${fout.toFixed(2)}`, ao], { timeout: 60000 }).catch(() => {});
+        "-af", `${clean}volume=${x.vol},afade=t=in:d=${fin.toFixed(2)},afade=t=out:st=${Math.max(0, alen - fout).toFixed(2)}:d=${fout.toFixed(2)}`, ao], { timeout: 60000 }).catch(() => {});
       if (existsSync(ao)) aparts.push({ file: ao, at: Math.max(0, t - pre) });
     }
     t += realLen;
@@ -766,7 +775,7 @@ async function editFilm(f: Film, out: string): Promise<{ drift: Set<number>; edi
   graph += N ? `${aparts.map((_, n) => `[a${n}]`).join("")}amix=inputs=${N}:normalize=0:duration=longest,atrim=0:${total.toFixed(2)}[dlg]` : `anullsrc=r=44100:cl=stereo,atrim=0:${total.toFixed(2)}[dlg]`;
   if (hasScore) {
     inputs.push("-stream_loop", "-1", "-i", score);
-    graph += `;[dlg]asplit=2[dmix][key];[${N}:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:${total.toFixed(2)},volume=0.32[bed];[bed][key]sidechaincompress=threshold=0.02:ratio=8:attack=15:release=400[duck];[dmix][duck]amix=inputs=2:normalize=0:duration=first[mix]`;
+    graph += `;[dlg]asplit=2[dmix][key];[${N}:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:${total.toFixed(2)},volume=0.26[bed];[bed][key]sidechaincompress=threshold=0.02:ratio=8:attack=15:release=400[duck];[dmix][duck]amix=inputs=2:normalize=0:duration=first[mix]`;
   } else graph += `;[dlg]anull[mix]`;
   graph += `;[mix]afade=t=out:st=${Math.max(0, total - 2).toFixed(2)}:d=2,alimiter=limit=0.95[out]`;
   const gfile = path.join(work, "graph.txt");
