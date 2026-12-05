@@ -424,7 +424,7 @@ async function speechCheck(file: string, line: string): Promise<{ speech: number
   const expected = Math.max(0.8, words / 2.6);
   try {
     const { stderr } = await run("ffmpeg", ["-i", file, "-af", "silencedetect=noise=-35dB:d=0.35", "-f", "null", "-"], { timeout: 60000 });
-    const total = (await probe(file)).duration || 0;
+    const total = await mediaDur(file);
     const silent = [...stderr.matchAll(/silence_duration: ([\d.]+)/g)].reduce((x, m) => x + Number(m[1]), 0);
     const open = /silence_start: [\d.]+\s*$/.test(stderr.trim()) ? 0 : 0;
     return { speech: Math.max(0, total - silent - open), expected };
@@ -437,7 +437,7 @@ async function speechSpan(file: string): Promise<{ end: number; pauses: [number,
     const vol = await run("ffmpeg", ["-i", file, "-af", "volumedetect", "-f", "null", "-"], { timeout: 60000 }).then((r) => Number(/mean_volume: (-?[\d.]+)/.exec(r.stderr)?.[1])).catch(() => NaN);
     const th = Number.isFinite(vol) ? Math.max(-50, Math.min(-28, vol - 14)) : -38;
     const { stderr } = await run("ffmpeg", ["-i", file, "-af", `silencedetect=noise=${th.toFixed(0)}dB:d=0.15`, "-f", "null", "-"], { timeout: 60000 });
-    const total = (await probe(file)).duration || 0;
+    const total = await mediaDur(file);
     const st = [...stderr.matchAll(/silence_start: ([\d.]+)/g)].map((m) => Number(m[1]));
     const en = [...stderr.matchAll(/silence_end: ([\d.]+)/g)].map((m) => Number(m[1]));
     const sil: [number, number][] = st.map((a, k) => [a, en[k] ?? total]);
@@ -635,6 +635,9 @@ async function alignVoice(video: string, aud: string, work: string, k: number, d
   catch { return { file: aud, warped: false }; }
 }
 
+// Tempoh fail audio/video (probe() hanya untuk video)
+const mediaDur = async (file: string) => Number((await run("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file], { timeout: 30000 }).catch(() => ({ stdout: "0" }))).stdout) || 0;
+
 // Rough cut → analisis → trim → audio master (dialog + bunyi klip dengan L/J-cut & crossfade, muzik latar di-"duck") → penutup
 async function editFilm(f: Film, out: string): Promise<{ drift: Set<number>; edit: NonNullable<Film["edit"]> }> {
   const dir = clipDir(f.id), work = path.join(dir, "edit");
@@ -700,7 +703,7 @@ async function editFilm(f: Film, out: string): Promise<{ drift: Set<number>; edi
     const srcFile = x.aud || (x.clipAudio ? x.video : undefined);
     if (srcFile) {
       // L-cut / J-cut: guna audio yang dipotong di sekeliling shot (maks 0.4 s) dengan fade, supaya bunyi bertindih lancar
-      const srcDur = x.aud ? ((await probe(x.aud)).duration || x.dur) : x.dur;
+      const srcDur = x.aud ? ((await mediaDur(x.aud)) || x.dur) : x.dur;
       const dialog = x.s.kind === "line" || x.s.kind === "cont";
       const pre = dialog ? 0 : Math.min(d.in, 0.4), post = Math.max(0, Math.min(srcDur - d.out, 0.4));
       const alen = realLen + pre + post, fin = Math.max(0.05, pre), fout = Math.max(0.08, post);
