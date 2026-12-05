@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { fmtRM, voiceRM, usdToRM } from "@/lib/voicePrice";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/cn";
-import CastPlaceRefs from "@/components/CastPlaceRefs";
+import NamedRefs, { slotsReady, type Slot } from "@/components/NamedRefs";
 import { BookOpen, Users, Clapperboard, Wallet, Film, Sparkles, X, Plus, ChevronDown } from "lucide-react";
 import { DIR_FIELDS, autoDirect, emptyDir, type Direction } from "@/lib/direction";
 import { speakerTurns } from "@/lib/shots";
@@ -26,8 +26,9 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
   const [style, setStyle] = useState("Cinematic");
   const [aspect, setAspect] = useState("16:9");
   const [character, setCharacter] = useState("");
-  const [images, setImages] = useState<string[]>([]);
-  const [places, setPlaces] = useState<string[]>([]);
+  const [cast, setCast] = useState<Slot[]>([]);
+  const [locs, setLocs] = useState<Slot[]>([]);
+  const [plan, setPlan] = useState(""); // jawapan ChatGPT / Claude yang ditampal (untuk senarai watak & lokasi)
   const [placeMiss, setPlaceMiss] = useState(false);
   const [scenes, setScenesRaw] = useState<string[]>([]);
   const [lines, setLines] = useState<string[]>([]);
@@ -158,18 +159,22 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
       return;
     }
     if (gotLines.some(Boolean) && !wantsDialog(answers)) setA("dialog", "Dialogue + narration");
+    setPlan(paste);
     setErr(""); setScenes(got, gotLines, autoAll(got).map((a, i) => ({ ...a, ...Object.fromEntries(Object.entries(gotDirs[i] || {}).filter(([, v]) => v)) }))); setMinutes(Math.min(MAX_MINUTES, Math.max(1, Math.round((got.length * sec) / 60)))); setShowPaste(false); setAgree(false);
   }
 
   async function submit() {
     // Gambar tempat wajib: semua babak dirakam di lokasi yang sama
-    if (!places.length) { setPlaceMiss(true); setErr("Please upload a location photo (step 2) so every scene stays in the same place."); document.getElementById("film-refs")?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+    // Setiap watak & lokasi dalam cerita WAJIB ada gambar sendiri (muat naik atau dijana)
+    if (!slotsReady(cast) || !slotsReady(locs)) { setPlaceMiss(true); setErr(!cast.length || !locs.length ? "List at least one character and one location in step 2, each with a photo." : "Every character and location in step 2 needs a photo (upload or Create photo)."); document.getElementById("film-refs")?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+    const images = cast.map((x) => x.img!), places = locs.map((x) => x.img!);
     setBusy(true); setErr("");
     try {
       const r = await fetch("/api/film", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, story: story || answers.idea, character, context: contextFromAnswers(answers), lines: dialogOn ? lines : [], lang: langOf(answers), style, aspect, model, resolution, sceneSec: sec, scenes, dirs, sound, voiceNotes,
-        voices: sound === "nereo" ? voices.filter((v) => v.url && v.name.trim()).map((v) => ({ name: v.name.trim(), url: v.url })) : [], images, places, music: music && musicOn, confirm: true }),
+        body: JSON.stringify({ title, story: story || answers.idea, context: contextFromAnswers(answers), lines: dialogOn ? lines : [], lang: langOf(answers), style, aspect, model, resolution, sceneSec: sec, scenes, dirs, sound, voiceNotes,
+        voices: sound === "nereo" ? voices.filter((v) => v.url && v.name.trim()).map((v) => ({ name: v.name.trim(), url: v.url })) : [], images, places, charNames: cast.map((x) => x.name.trim()), placeNames: locs.map((x) => x.name.trim()),
+        character: character.trim() || cast.map((x) => `${x.name.trim()}${x.desc ? ` — ${x.desc}` : ""}`).join(". "), music: music && musicOn, confirm: true }),
       });
       const d = await r.json();
       if (d.id && !d.error) router.push(`/projects/${d.id}`);
@@ -292,9 +297,9 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
           placeholder="E.g. Amir — Malay man, 28, thin, short black hair, thin moustache, faded grey T-shirt, denim jacket. Aina — woman, 26, cream headscarf, light blue baju kurung." />
         <div id="film-refs">
           <p className="field-label">Character &amp; location photos</p>
-          <CastPlaceRefs chars={images} setChars={setImages} places={places} setPlaces={(v) => { setPlaces(v); if (v.length) setPlaceMiss(false); }}
-            placeRequired maxImages={chosen?.maxImages} compact missingPlace={placeMiss} charHint="one full-body photo per character · used in every scene"
-            charDesc={character || [answers.protag, answers.support].filter(Boolean).join("; ")} placeDesc={[answers.setting, answers.time].filter(Boolean).join(", ")} />
+          <NamedRefs chars={cast} setChars={(v) => { setCast(v); setPlaceMiss(false); }} places={locs} setPlaces={(v) => { setLocs(v); setPlaceMiss(false); }} style={style}
+            charMax={Math.max(1, (chosen?.maxImages || 9) - Math.min(1, locs.length || 1))} missing={placeMiss}
+            source={plan} suggest={[character && `CHARACTERS: ${character.replace(/\.\s+(?=[A-Z])/g, " ; ")}`, answers.setting && `LOCATIONS: ${answers.setting.replace(/,\s*/g, " ; ")}`].filter(Boolean).join("\n")} />
         </div>
       </section>
 

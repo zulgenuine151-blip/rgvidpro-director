@@ -6,7 +6,7 @@ import { cn } from "@/lib/cn";
 import FixShot from "./FixShot";
 
 type Fix = { status: string; mode: string; res: string; est: number; charged: number | null; error: string | null };
-type Script = { music?: boolean; musicOk?: boolean; done?: boolean; fixKey?: boolean; refs?: string[]; refChars?: number | null; title: string; story: string; character: string; style: string; lang: string; sceneSec: number; model: string; scenes: { i: number; text: string; line: string; dir?: Direction | null; status: string; mute?: boolean; drift?: boolean; charged?: number | null; sec?: number; from?: number | null; part?: number | null; parts?: number | null; edit?: { in: number; out: number; drop: boolean; actions: string[]; flags: string[]; suggest?: string } | null; cut?: boolean; flip?: boolean; dyn?: boolean; fix?: Fix | null; canUndo?: boolean }[] };
+type Script = { music?: boolean; musicOk?: boolean; done?: boolean; fixKey?: boolean; refs?: string[]; refChars?: number | null; refNames?: string[]; title: string; story: string; character: string; style: string; lang: string; sceneSec: number; model: string; scenes: { i: number; text: string; line: string; dir?: Direction | null; status: string; mute?: boolean; drift?: boolean; charged?: number | null; sec?: number; from?: number | null; part?: number | null; parts?: number | null; edit?: { in: number; out: number; drop: boolean; actions: string[]; flags: string[]; suggest?: string } | null; cut?: boolean; flip?: boolean; dyn?: boolean; fix?: Fix | null; canUndo?: boolean }[] };
 const tc = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const ST: Record<string, { label: string; cls: string; bar: string }> = {
   done: { label: "Done", cls: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300", bar: "bg-gradient-to-r from-brand to-brand-2" },
@@ -210,7 +210,7 @@ export default function FilmScript({ id }: { id: number }) {
                 <button onClick={() => undo(x.i)} disabled={busy !== null} className="relative mt-3 rounded-lg border border-white/15 px-2 py-1 text-xs text-zinc-200 hover:bg-white/5 disabled:opacity-40">↩ Undo fix (free)</button>
               )}
               {fixing === x.i && x.status === "done" && (
-                <FixShot id={id} scene={x.i} refs={s.refs || []} refChars={s.refChars ?? null} hasKey={!!s.fixKey} dialogue={!!x.line && !x.mute} onClose={() => setFixing(null)} />
+                <FixShot id={id} scene={x.i} refs={s.refs || []} refChars={s.refChars ?? null} names={s.refNames || []} hasKey={!!s.fixKey} dialogue={!!x.line && !x.mute} onClose={() => setFixing(null)} />
               )}
               {x.dir && DIR_FIELDS.some((f) => x.dir![f.key]) && (
                 <details className="relative mt-3 rounded-xl bg-white/[.03] px-3 py-2 text-xs text-zinc-400">

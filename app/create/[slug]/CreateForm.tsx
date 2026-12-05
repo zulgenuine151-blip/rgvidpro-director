@@ -9,6 +9,7 @@ import { cn } from "@/lib/cn";
 import ShimmerButton from "@/components/magic/ShimmerButton";
 import RefImages from "@/components/RefImages";
 import CastPlaceRefs from "@/components/CastPlaceRefs";
+import NamedRefs, { slotsReady, type Slot } from "@/components/NamedRefs";
 import { PLACE_REQUIRED, NO_PLACE_SLOT, NO_SWD_VOICE } from "@/lib/refs";
 import Icon3D from "@/components/Icon3D";
 import { TEMPLATE_DURATIONS, templateLayout, durLabel } from "@/lib/shots";
@@ -65,6 +66,14 @@ function buildBrief(tpl: Tpl, vals: Record<string, string>, aspect: string, voic
       `   - Write about ${Math.max(1, Math.round(voice.sec / 6.5))} lines in total so no shot feels empty or silent; when two characters talk, alternate their lines.`,
       `   - Use the language/dialect I ask for. Give the dialogue in a second code block labelled DIALOGUE so I can paste it into the Dialogue box.`,
     ] : []),
+    ...(NO_SWD_VOICE.has(tpl.slug) ? [
+      `   Also give a second code block labelled CAST listing every character who appears and every place used, one per line, so I can make one reference photo of each:`,
+      `   CHARACTERS:`,
+      `   NAME — age, face, hair or hijab, exact outfit with colours, shoes, accessories`,
+      `   LOCATIONS:`,
+      `   Place name — type of place, layout, furniture, props, colours, time of day`,
+      `   Use exactly these names in the prompt and dialogue. Keep it to the few characters and 1–3 places the video really needs.`,
+    ] : []),
     `3. Show me the prompt and ask for my confirmation.`,
     `4. Once I agree: if the SWDBOT Omni tool (generate_video) is available, call generate_video with ratio "${ratio}" and resolution "1080p", wait with wait_for_job, then give me the link from get_result_link. If I attach images, use them as references (i2v mode).`,
     `   If that tool isn't available, give the final prompt in one code block so I can paste it at https://director.rgvidpro.com/create/prompt-sendiri`,
@@ -90,6 +99,9 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
   const [images, setImages] = useState<string[]>([]);
   const [places, setPlaces] = useState<string[]>([]);
   const [placeMiss, setPlaceMiss] = useState(false);
+  // Drama: satu slot bernama bagi setiap watak & lokasi (wajib)
+  const [cast, setCast] = useState<Slot[]>([]);
+  const [locs, setLocs] = useState<Slot[]>([]);
   const placeSlot = !NO_PLACE_SLOT.has(tpl.slug), placeReq = PLACE_REQUIRED.has(tpl.slug);
   const modelMax = models.find((m) => m.id === model)?.maxImages;
   const cur = models.find((m) => m.id === model);
@@ -135,13 +147,14 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (placeReq && !places.length) { setPlaceMiss(true); setErr("Please upload a location photo so every shot stays in the same place."); document.getElementById("tpl-refs")?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+    if (noVoice && (!slotsReady(cast) || !slotsReady(locs))) { setPlaceMiss(true); setErr(!cast.length || !locs.length ? "List at least one character and one location, each with a photo." : "Every character and location needs a photo (upload or Create photo)."); document.getElementById("tpl-refs")?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+    if (!noVoice && placeReq && !places.length) { setPlaceMiss(true); setErr("Please upload a location photo so every shot stays in the same place."); document.getElementById("tpl-refs")?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
     setBusy(true); setErr("");
     try {
       const r = await fetch("/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ template: tpl.slug, inputs: vals, images, places: placeSlot ? places : [], model, aspect, duration, resolution: genRes, sound: !noVoice && !!nereoOn && sound, dialog: !noVoice && sound ? dialog : "", music: noVoice && music && !!(nereoOn || elOn) }),
+        body: JSON.stringify({ template: tpl.slug, inputs: vals, ...(noVoice ? { images: cast.map((x) => x.img), places: locs.map((x) => x.img), charNames: cast.map((x) => x.name.trim()), placeNames: locs.map((x) => x.name.trim()) } : { images, places: placeSlot ? places : [] }), model, aspect, duration, resolution: genRes, sound: !noVoice && !!nereoOn && sound, dialog: !noVoice && sound ? dialog : "", music: noVoice && music && !!(nereoOn || elOn) }),
       });
       const d = await r.json();
       if (d.id) router.push(`/projects/${d.id}`);
@@ -187,10 +200,16 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
                 </div>
                 ) : (
                 <div id="tpl-refs">
+                  {noVoice ? (
+                  <NamedRefs chars={cast} setChars={(v) => { setCast(v); setPlaceMiss(false); }} places={locs} setPlaces={(v) => { setLocs(v); setPlaceMiss(false); }}
+                    charMax={Math.max(1, (modelMax || 9) - 1)} missing={placeMiss} style={vals.style || ""}
+                    suggest={[(vals.character || vals.who) && `CHARACTERS: ${(vals.character || vals.who).replace(/\.\s+(?=[A-Z])/g, " ; ")}`, (vals.location || vals.setting || vals.place) && `LOCATIONS: ${vals.location || vals.setting || vals.place}`].filter(Boolean).join("\n")} />
+                  ) : (
                   <CastPlaceRefs chars={images} setChars={setImages} places={places} setPlaces={(v) => { setPlaces(v); if (v.length) setPlaceMiss(false); }}
                     showPlace={placeSlot} placeRequired={placeReq} maxImages={modelMax || undefined} missingPlace={placeMiss}
                     charLabel="Characters & product" charHint={modelMax === 1 ? "this model only uses the first image (start frame)" : "full-body photo per character, plus product photos"}
                     charDesc={vals.character || vals.who || vals.wearer || vals.talent || ""} placeDesc={vals.location || vals.setting || vals.place || ""} />
+                  )}
                 </div>
                 )
               )}

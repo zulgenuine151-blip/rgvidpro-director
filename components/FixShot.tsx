@@ -9,7 +9,7 @@ const RATE: Record<Res, number> = { "480p": 11.6, "720p": 25.4 };
 const cost = (sec: number, m: Mode, r: Res) => Math.ceil(Math.round(sec) * RATE[r] * (m === "object_swap" ? 2 : 1));
 
 // Panel "Fix shot": bina semula satu shot siap dengan watak / pakaian / prop daripada gambar (SWD Fix)
-export default function FixShot({ id, scene, refs, refChars, hasKey, dialogue, onClose }: { id: number; scene: number; refs: string[]; refChars: number | null; hasKey: boolean; dialogue: boolean; onClose: () => void }) {
+export default function FixShot({ id, scene, refs, refChars, names = [], hasKey, dialogue, onClose }: { id: number; scene: number; refs: string[]; refChars: number | null; names?: string[]; hasKey: boolean; dialogue: boolean; onClose: () => void }) {
   const [sec, setSec] = useState<number | null>(null);
   const [ok, setOk] = useState(true);
   const [pick, setPick] = useState<string[]>(refs.slice(0, 1));
@@ -67,7 +67,7 @@ export default function FixShot({ id, scene, refs, refChars, hasKey, dialogue, o
                 <button key={u} onClick={() => toggle(u)} title={refChars != null && k < refChars ? "Character" : "Location"} className={cn("relative h-16 w-16 overflow-hidden rounded-lg border-2", pick.includes(u) ? "border-brand" : "border-white/10 opacity-60 hover:opacity-100")}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={u} alt="" className="h-full w-full object-cover" />
-                  <span className="absolute bottom-0 left-0 right-0 bg-black/60 text-[9px] text-white">{refChars != null && k < refChars ? "Character" : "Location"}</span>
+                  <span className="absolute bottom-0 left-0 right-0 bg-black/60 text-[9px] text-white">{names[k] || (refChars != null && k < refChars ? "Character" : "Location")}</span>
                 </button>
               ))}
               {uploads.map((u, k) => (

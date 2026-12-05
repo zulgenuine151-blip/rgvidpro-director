@@ -34,7 +34,7 @@ export const secOf = (f: { duration: number }, s: { sec?: number }) => s.sec || 
 
 export interface Film {
   id: number; model: string; aspect: string; resolution?: string; duration: number;
-  imageUrls: string[]; refChars?: number; refPlaces?: number; scenes: Scene[]; stage: "voice" | "scenes" | "lipsync" | "stitching" | "isolating" | "fixing" | "done" | "failed"; created: string;
+  imageUrls: string[]; refChars?: number; refPlaces?: number; refNames?: string[]; placeNames?: string[]; scenes: Scene[]; stage: "voice" | "scenes" | "lipsync" | "stitching" | "isolating" | "fixing" | "done" | "failed"; created: string;
   title?: string; story?: string; character?: string; style?: string; lang?: string; audio?: boolean;
   sound?: "video" | "nereo"; voices?: { name: string; url: string }[]; voiceNotes?: string; // bunyi oleh SWD Voice
   // Lip-sync: audio SWD Voice dijana DAHULU, kemudian dihantar sebagai rujukan audio (@Audio1) kepada model video
@@ -717,7 +717,7 @@ async function allocateDyn(f: Film): Promise<string> {
   const tmp = path.join(dir, "dyn");
   await rm(tmp, { recursive: true, force: true });
   await mkdir(tmp, { recursive: true });
-  const roles = f.refChars != null ? { chars: f.refChars, places: f.refPlaces || 0 } : undefined;
+  const roles = f.refChars != null ? { chars: f.refChars, places: f.refPlaces || 0, names: f.refNames, placeNames: f.placeNames } : undefined;
   const out: Scene[] = [];
   for (let j = 0; j < plan.shots.length; j++) {
     const x = plan.shots[j];
@@ -1373,7 +1373,7 @@ export async function setFilmDialog(id: number, lines: (string | null)[]): Promi
       if ((sc.line || "") === line) return;
       if (sc.status === "submitted") { busyScenes.push(i); return; }
       sc.line = line || undefined;
-      sc.prompt = scenePrompt({ style: f.style || "Cinematic", character: f.character || "", scenes: texts, i, refs: f.imageUrls.length, roles: f.refChars != null ? { chars: f.refChars, places: f.refPlaces || 0 } : undefined, title: f.title, line: sc.line, lang: f.lang, sec: secOf(f, sc), dir: sc.dir, audio: !!f.audio });
+      sc.prompt = scenePrompt({ style: f.style || "Cinematic", character: f.character || "", scenes: texts, i, refs: f.imageUrls.length, roles: f.refChars != null ? { chars: f.refChars, places: f.refPlaces || 0, names: f.refNames, placeNames: f.placeNames } : undefined, title: f.title, line: sc.line, lang: f.lang, sec: secOf(f, sc), dir: sc.dir, audio: !!f.audio });
       if (f.sound === "nereo") sc.aud = { status: "pending", tries: 0, prompt: audioPrompt({ sec: secOf(f, sc), text: sc.text, line: sc.line, dir: sc.dir, lang: f.lang, voices: f.voices || [], voiceNotes: f.voiceNotes, i, n: f.scenes.length }) };
       if (sc.status === "done" || sc.status === "failed") { sc.status = "pending"; sc.tries = 0; sc.error = undefined; sc.charged = undefined; regenerate.push(i); }
       updated.push(i);

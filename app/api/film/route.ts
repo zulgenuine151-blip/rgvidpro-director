@@ -48,9 +48,14 @@ export async function POST(req: Request) {
   const voiceNotes = String(b.voiceNotes || "").trim().slice(0, 400);
   const style = FILM_STYLES[b.style] ? String(b.style) : "Cinematic";
   const aspect = ["16:9", "9:16", "1:1"].includes(b.aspect) ? String(b.aspect) : "16:9";
-  const images: string[] = (Array.isArray(b.images) ? b.images : []).filter((x: unknown): x is string => typeof x === "string" && x.startsWith("data:image/")).slice(0, 9);
-  // Gambar tempat (lokasi tetap untuk semua babak) — dihantar berasingan supaya prompt tahu gambar mana watak, mana tempat
-  const places: string[] = (Array.isArray(b.places) ? b.places : []).filter((x: unknown): x is string => typeof x === "string" && x.startsWith("data:image/")).slice(0, MAX_PLACE_IMAGES);
+  // Gambar + nama (satu nama bagi setiap gambar): disaring berpasangan supaya nama kekal sepadan dengan gambarnya
+  const pairs = (imgs: unknown, names: unknown, max: number) => (Array.isArray(imgs) ? imgs : [])
+    .map((x: unknown, k: number) => ({ img: x, name: Array.isArray(names) ? String(names[k] ?? "").trim().slice(0, 40) : "" }))
+    .filter((p): p is { img: string; name: string } => typeof p.img === "string" && p.img.startsWith("data:image/")).slice(0, max);
+  const cp = pairs(b.images, b.charNames, 9), pp = pairs(b.places, b.placeNames, MAX_PLACE_IMAGES);
+  const images = cp.map((x) => x.img), places = pp.map((x) => x.img);
+  // Filem: setiap watak & lokasi wajib ada gambar sendiri
+  if (!images.length || !places.length) return NextResponse.json({ error: "Every character and location needs a photo (upload or Create photo)." }, { status: 400 });
 
   const models = await filmModels().catch(() => []);
   const m = models.find((x) => x.id === b.model) || models[0];
@@ -81,9 +86,11 @@ export async function POST(req: Request) {
   try {
     const ar = arrangeRefs(images, places, Math.max(0, m.maxImages || 0));
     const imageUrls = await Promise.all(ar.urls.map((img, i) => uploadImage(img, `film-${job.id}-ref-${i + 1}.jpg`)));
-    const roles = { chars: ar.chars, places: ar.places };
+    const names = cp.every((x) => x.name) ? cp.slice(0, ar.chars).map((x) => x.name) : undefined;
+    const placeNames = pp.every((x) => x.name) ? pp.slice(0, ar.places).map((x) => x.name) : undefined;
+    const roles = { chars: ar.chars, places: ar.places, names, placeNames };
     const film: Film = {
-      id: job.id, model: m.id, aspect, resolution, duration: sec, imageUrls, refChars: ar.chars, refPlaces: ar.places, stage: "scenes", created: new Date().toISOString(),
+      id: job.id, model: m.id, aspect, resolution, duration: sec, imageUrls, refChars: ar.chars, refPlaces: ar.places, refNames: names, placeNames, stage: "scenes", created: new Date().toISOString(),
       title, story: String(b.story || "").slice(0, STORY_MAX_CHARS), character, style, lang, audio: sound === "video" && hasDialog, sound, voices, voiceNotes,
       // Lip-sync: model terima rujukan audio → SWD Voice dijana dahulu dan video dijana mengikut audio itu
       lipsync: sound === "nereo" ? audioRefParam(m) || undefined : undefined, origin: publicOrigin(), mode: shots ? "shots" : undefined,

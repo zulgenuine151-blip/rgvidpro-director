@@ -20,9 +20,25 @@ export function arrangeRefs(chars: string[], places: string[], max: number) {
 
 const span = (a: number, n: number) => (n > 1 ? `images ${a}–${a + n - 1}` : `image ${a}`);
 
-// Arahan kekonsistenan watak & tempat untuk SETIAP shot
-export function refRules(chars: number, places: number, mixed = false) {
+// Peranan gambar rujukan yang dihantar ke model (nama pilihan: satu nama bagi setiap gambar watak / tempat)
+export interface Roles { chars: number; places: number; names?: string[]; placeNames?: string[] }
+
+// Peta pelakon: gambar N = NAMA. Elak model tertukar muka / pakaian antara watak.
+function castMap(chars: number, places: number, names?: string[], placeNames?: string[]) {
+  const n = (names || []).slice(0, chars).map((x) => x.trim()).filter(Boolean);
+  const pn = (placeNames || []).slice(0, places).map((x) => x.trim()).filter(Boolean);
   const out: string[] = [];
+  if (n.length === chars && chars) out.push(`CAST MAP: ${n.map((x, k) => `reference image ${k + 1} = ${x.toUpperCase()}`).join("; ")}.` +
+    ` Whenever a character is named in this shot, show exactly the person from THEIR OWN reference image — never give one character another character's face, hair, hijab, outfit or accessories, never merge two characters, and never show a character who is not named in this shot.`);
+  if (pn.length === places && places) out.push(`LOCATION MAP: ${pn.map((x, k) => `reference image ${chars + k + 1} = ${x}`).join("; ")}. When the scene names one of these places, film it exactly as its own photo.`);
+  return out.join(" ");
+}
+
+// Arahan kekonsistenan watak & tempat untuk SETIAP shot
+export function refRules(chars: number, places: number, mixed = false, names?: string[], placeNames?: string[]) {
+  const out: string[] = [];
+  const map = castMap(chars, places, names, placeNames);
+  if (map) out.push(map);
   if (chars) out.push(
     `CHARACTER LOCK (reference ${span(1, chars)}${mixed ? ", people and products" : ""}): ${mixed ? "any person in these images is a main character — show" : "show"} the exact same person(s) from these images in every shot — identical face and facial features, skin tone, age, body shape, hijab or hairstyle and hair colour, and the exact same outfit (same garments, colours, patterns and fit), shoes and accessories (watch, jewellery, glasses, bag, belt, etc.).` +
     ` Never change, add or remove any clothing item or accessory between shots, never swap in a different face, and keep each character looking the same from the first shot to the last.`);
@@ -34,4 +50,36 @@ export function refRules(chars: number, places: number, mixed = false) {
     ` Do not move the story to a different place and do not add, remove or rearrange props; keep the lighting and time of day consistent with the image. Camera angles may change, but the set must always match the image.`);
   if (chars && mixed) out.push(`Any product or object in these images must appear exactly as shown (shape, colour, material, logo placement).`);
   return out.join(" ");
+}
+
+// ── Senarai watak & lokasi daripada jawapan ChatGPT / Claude ──
+export interface CastItem { name: string; desc: string }
+const HEAD = /^\s*[*#>\-\s]*\**\s*(characters?|watak|cast|pelakon|locations?|lokasi|tempat|places?|settings?)\s*\**\s*[:\-–—]\s*(.*)$/i;
+const isPlaceHead = (h: string) => /^(locations?|lokasi|tempat|places?|settings?)$/i.test(h);
+function item(raw: string): CastItem | null {
+  const s = raw.replace(/^\s*(?:[-*•>]+|\d+[.)])\s*/, "").replace(/\*\*/g, "").trim();
+  if (!s || /^<.*>$/.test(s) || /^\(.*\)$/.test(s)) return null;
+  const m = /^([^:—–\-(,]{1,40}?)\s*(?:\(([^)]{0,40})\))?\s*(?:[:—–]|\s-\s|,)\s*(.+)$/.exec(s);
+  const name = (m ? m[1] : s.split(/[,.(]/)[0]).trim();
+  if (!name || name.split(/\s+/).length > 5 || name.length > 40) return null;
+  const desc = (m ? [m[2], m[3]].filter(Boolean).join(", ") : s.slice(name.length).replace(/^[\s,.:—–-]+/, "")).trim();
+  return { name, desc: desc.slice(0, 400) };
+}
+export function parseCast(text: string): { chars: CastItem[]; places: CastItem[] } {
+  const chars: CastItem[] = [], places: CastItem[] = [];
+  let cur: CastItem[] | null = null;
+  for (const line of text.split(/\r?\n/)) {
+    const h = HEAD.exec(line);
+    if (h) {
+      cur = isPlaceHead(h[1]) ? places : chars;
+      // Sebaris: "CHARACTERS: Aina, 26, ... ; Hafiz, 30, ..."
+      for (const part of h[2].split(/\s;\s|;\s*(?=[A-Z])/)) { const it = item(part); if (it) cur.push(it); }
+      continue;
+    }
+    if (/^\s*[*#>]*\s*(scene|babak|adegan)\s*\d+/i.test(line) || /^\s*```/.test(line)) { cur = null; continue; }
+    if (!line.trim()) continue;
+    if (cur) { const it = item(line); if (it) cur.push(it); }
+  }
+  const uniq = (a: CastItem[]) => a.filter((x, k) => a.findIndex((y) => y.name.toLowerCase() === x.name.toLowerCase()) === k).slice(0, 8);
+  return { chars: uniq(chars), places: uniq(places).slice(0, MAX_PLACE_IMAGES) };
 }

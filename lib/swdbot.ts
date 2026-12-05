@@ -219,3 +219,39 @@ export function fitPrompt(prompt: string, max: number): string {
   const out = lines.join("\n");
   return out.length <= max ? out : out.slice(0, max - 1) + "…";
 }
+
+// ── Gambar rujukan watak / lokasi: POST /images (kredit Swdbot pengguna ditolak oleh Swdbot sendiri) ──
+export interface ImageModel { id: string; name: string; params: string[]; credits: number | null; aspects: string[]; resolutions: string[] }
+// Murah & konsisten untuk foto rujukan (≈0.48 kredit); model lain sebagai sandaran
+const IMG_PREF = ["nano-banana-2-1", "seedream-5-0-flash", "nano-banana-2-1-plus", "seedream-4-5", "qwen-image-3"];
+export async function imageModel(): Promise<ImageModel | null> {
+  const d = await call("/models");
+  const list: ImageModel[] = (Array.isArray(d?.models) ? d.models : [])
+    .filter((m: any) => String(m?.type || "").includes("image") && !String(m?.type || "").includes("video"))
+    .map((m: any) => {
+      const props = m?.input_schema?.properties || {};
+      const en = (k: string) => (Array.isArray(props[k]?.enum) ? props[k].enum.map(String) : []);
+      const rc = Number(m?.reserved_credits);
+      return { id: String(m.id), name: String(m.name || m.id), params: Object.keys(props), credits: Number.isFinite(rc) ? rc : null, aspects: en("aspect_ratio"), resolutions: en("resolution") };
+    })
+    .filter((m: ImageModel) => m.params.includes("prompt"));
+  return IMG_PREF.map((id) => list.find((m) => m.id === id)).find(Boolean) || list.sort((a, b) => (a.credits ?? 99) - (b.credits ?? 99))[0] || null;
+}
+
+export async function generateImage(o: { idempotencyKey: string; prompt: string; aspect: "9:16" | "16:9" }): Promise<{ jobId: string; model: string; credits: number | null }> {
+  const m = await imageModel();
+  if (!m) throw new Error("No image model is available for your Swdbot key");
+  const parameters: Record<string, unknown> = { prompt: o.prompt.slice(0, 3000) };
+  if (m.params.includes("aspect_ratio")) parameters.aspect_ratio = !m.aspects.length || m.aspects.includes(o.aspect) ? o.aspect : m.aspects.find((a) => a === (o.aspect === "9:16" ? "2:3" : "3:2")) || m.aspects[0];
+  if (m.params.includes("resolution") && m.resolutions.length) parameters.resolution = m.resolutions.find((r) => /^1k$/i.test(r)) || m.resolutions[0];
+  if (m.params.includes("quality")) parameters.quality = "low";
+  if (m.params.includes("num_images")) parameters.num_images = 1;
+  const data = await call("/images", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Idempotency-Key": o.idempotencyKey },
+    body: JSON.stringify({ model: m.id, parameters }),
+  });
+  const jobId = data?.id ?? data?.job?.id ?? data?.job_id;
+  if (!jobId) throw new Error("Swdbot did not return a job id");
+  return { jobId: String(jobId), model: m.id, credits: m.credits };
+}
