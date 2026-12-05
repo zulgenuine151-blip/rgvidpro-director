@@ -20,8 +20,11 @@ const CONCURRENT = 3;
 const MAX_TRIES = 3;
 
 export interface SceneAudio { status: "pending" | "submitted" | "done" | "failed"; prompt: string; statusUrl?: string; tries: number; error?: string; url?: string; fit?: boolean }
-export interface Scene { i: number; text: string; line?: string; dir?: Direction; aud?: SceneAudio; prompt: string; status: "pending" | "submitted" | "done" | "failed"; job?: string; charged?: number; tries: number; error?: string; noLip?: boolean; lipUsed?: boolean; retry?: number; mute?: boolean; drift?: boolean;
+export interface Scene { i: number; text: string; line?: string; dir?: Direction; aud?: SceneAudio; prompt: string; status: "pending" | "submitted" | "done" | "failed"; job?: string; charged?: number; tries: number; error?: string; noLip?: boolean; lipUsed?: boolean; retry?: number; mute?: boolean; drift?: boolean; sec?: number; from?: number; part?: number; parts?: number;
   lip?: { status: "pending" | "submitted" | "done" | "failed"; statusUrl?: string; tries: number; error?: string } }
+// Panjang satu babak/shot: shot pecahan dialog (dua penutur) ada panjang sendiri, selebihnya ikut filem
+export const secOf = (f: { duration: number }, s: { sec?: number }) => s.sec || f.duration;
+
 export interface Film {
   id: number; model: string; aspect: string; resolution?: string; duration: number;
   imageUrls: string[]; scenes: Scene[]; stage: "scenes" | "lipsync" | "stitching" | "done" | "failed"; created: string;
@@ -130,11 +133,11 @@ export async function filmTick(id: number) {
       const audioReady = (x: Scene) => !f.lipsync || !x.aud || x.aud.status === "done" || x.aud.status === "failed";
       for (const s of f.scenes.filter((x) => x.status === "pending" && audioReady(x))) {
         if (active >= CONCURRENT) break;
-        const lip = !!(f.lipsync && s.aud?.url && !s.noLip && audioRefOk(f.model, f.duration, f.imageUrls.length));
+        const lip = !!(f.lipsync && s.aud?.url && !s.noLip && audioRefOk(f.model, secOf(f, s), f.imageUrls.length));
         try {
           // Audio lama (sebelum had 30 saat dikuatkuasa): terbit semula versi yang dipotong
           const mp3 = path.join(clipDir(id), `${s.i}.mp3`);
-          if (lip && !s.aud!.fit && existsSync(mp3)) { s.aud!.url = await publishAudio(mp3, f.origin || "https://director.rgvidpro.com", f.duration); s.aud!.fit = true; }
+          if (lip && !s.aud!.fit && existsSync(mp3)) { s.aud!.url = await publishAudio(mp3, f.origin || "https://director.rgvidpro.com", secOf(f, s)); s.aud!.fit = true; }
           s.tries++;
           const extra: Record<string, unknown> = {};
           if (f.audio || lip) extra.generate_audio = true;
@@ -142,7 +145,7 @@ export async function filmTick(id: number) {
           const { jobId } = await generate({
             idempotencyKey: `rgvid-film-${id}-${s.i}-${s.tries}${lip ? "" : "-n"}${s.retry ? `-r${s.retry}` : ""}`, model: f.model,
             prompt: lip ? lipsyncPrompt(s.prompt, !!s.line?.trim()) : s.prompt,
-            duration: f.duration, aspect_ratio: f.aspect, resolution: f.resolution, image_urls: f.imageUrls,
+            duration: secOf(f, s), aspect_ratio: f.aspect, resolution: f.resolution, image_urls: f.imageUrls,
             extra: Object.keys(extra).length ? extra : undefined,
           });
           s.job = jobId; s.status = "submitted"; s.error = undefined; s.lipUsed = lip; active++;
@@ -175,7 +178,7 @@ export async function filmTick(id: number) {
       .map((s) => ({ i: s.i, video: path.join(clipDir(id), `${s.i}.mp4`), audio: path.join(clipDir(id), `${s.i}.mp3`), mute: !!s.mute,
         // Babak yang dijana DARI audio SWD Voice (lip-sync): model menjana semula suara itu serentak dengan gerak bibir,
         // jadi audio klip sendiri ialah yang paling tepat — jangan gantikan.
-        keep: !!(s.lipUsed ?? (f.lipsync && s.aud?.url && !s.noLip && audioRefOk(f.model, f.duration, f.imageUrls.length))) }))
+        keep: !!(s.lipUsed ?? (f.lipsync && s.aud?.url && !s.noLip && audioRefOk(f.model, secOf(f, s), f.imageUrls.length))) }))
       .filter((c) => existsSync(c.video))
       .map((c) => ({ i: c.i, video: c.video, mute: c.mute, keep: c.keep, audio: f.sound === "nereo" && existsSync(c.audio) ? c.audio : undefined }));
     const drift = await stitch(clips, path.join(MEDIA_DIR, `${id}.mp4`), path.join(clipDir(id), "norm"));
@@ -225,7 +228,7 @@ async function lipInputs(f: Film, s: Scene) {
   const dir = clipDir(f.id);
   const orig = path.join(dir, `${s.i}.orig.mp4`);
   if (!existsSync(orig)) await run("cp", [path.join(dir, `${s.i}.mp4`), orig]);
-  const dur = (await probe(orig)).duration || f.duration;
+  const dur = (await probe(orig)).duration || secOf(f, s);
   const origin = f.origin || "https://director.rgvidpro.com";
   return { video_url: await publishVideo(orig, origin), audio_url: await publishAudio(path.join(dir, `${s.i}.mp3`), origin, dur + 0.25) };
 }
@@ -384,7 +387,7 @@ async function audioTick(f: Film): Promise<string> {
           f.autoVoice = f.autoVoice || {};
           if (who && !f.autoVoice[who] && !/NARRATOR|NARATOR/.test(who)) f.autoVoice[who] = await publishAudio(mp3, f.origin || "https://director.rgvidpro.com", 8);
         }
-        if (f.lipsync) { a.url = await publishAudio(mp3, f.origin || "https://director.rgvidpro.com", f.duration); a.fit = true; }
+        if (f.lipsync) { a.url = await publishAudio(mp3, f.origin || "https://director.rgvidpro.com", secOf(f, s)); a.fit = true; }
         a.status = "done"; a.error = undefined;
       } else if (st.state === "failed") {
         a.error = st.error; a.status = a.tries >= MAX_TRIES ? "failed" : "pending";
@@ -403,11 +406,11 @@ async function audioTick(f: Film): Promise<string> {
       const earlier = f.scenes.some((x) => x.i < s.i && x.aud && speakerOf(x.line || "") === who && x.aud.status !== "failed" && !(x.aud.status === "done"));
       if (!voice && earlier) continue;
       refs = voice ? [voice] : [];
-      prompt = cleanSpeechPrompt(s.line || "", f.lang, !!voice, f.voiceNotes, f.duration);
+      prompt = cleanSpeechPrompt(s.line || "", f.lang, !!voice, f.voiceNotes, secOf(f, s));
     }
     try {
       a.tries++;
-      const { statusUrl } = await submitAudio(key, { prompt, duration: f.duration, reference_audio_urls: refs });
+      const { statusUrl } = await submitAudio(key, { prompt, duration: secOf(f, s), reference_audio_urls: refs });
       a.statusUrl = statusUrl; a.status = "submitted"; a.error = undefined; active++;
     } catch (e: any) {
       a.error = e.message;
@@ -643,12 +646,12 @@ export async function setFilmDialog(id: number, lines: (string | null)[]): Promi
     f.scenes.forEach((sc, i) => {
       const want = lines[i];
       if (want == null) return;
-      const line = String(want).trim().slice(0, 400);
+      const line = String(want).trim().slice(0, 800);
       if ((sc.line || "") === line) return;
       if (sc.status === "submitted") { busyScenes.push(i); return; }
       sc.line = line || undefined;
-      sc.prompt = scenePrompt({ style: f.style || "Cinematic", character: f.character || "", scenes: texts, i, refs: f.imageUrls.length, title: f.title, line: sc.line, lang: f.lang, sec: f.duration, dir: sc.dir, audio: !!f.audio });
-      if (f.sound === "nereo") sc.aud = { status: "pending", tries: 0, prompt: audioPrompt({ sec: f.duration, text: sc.text, line: sc.line, dir: sc.dir, lang: f.lang, voices: f.voices || [], voiceNotes: f.voiceNotes, i, n: f.scenes.length }) };
+      sc.prompt = scenePrompt({ style: f.style || "Cinematic", character: f.character || "", scenes: texts, i, refs: f.imageUrls.length, title: f.title, line: sc.line, lang: f.lang, sec: secOf(f, sc), dir: sc.dir, audio: !!f.audio });
+      if (f.sound === "nereo") sc.aud = { status: "pending", tries: 0, prompt: audioPrompt({ sec: secOf(f, sc), text: sc.text, line: sc.line, dir: sc.dir, lang: f.lang, voices: f.voices || [], voiceNotes: f.voiceNotes, i, n: f.scenes.length }) };
       if (sc.status === "done" || sc.status === "failed") { sc.status = "pending"; sc.tries = 0; sc.error = undefined; sc.charged = undefined; regenerate.push(i); }
       updated.push(i);
     });

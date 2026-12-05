@@ -7,7 +7,7 @@ import { allowedChoices, resolveModel } from "@/lib/models";
 import { currentOwner, NO_KEY } from "@/lib/userkey";
 import { nereoKey } from "@/lib/nereo";
 import { saveSound } from "@/lib/sound";
-import { TEMPLATE_DURATIONS, templatePlan, dialogLines } from "@/lib/shots";
+import { TEMPLATE_DURATIONS, templateLayout } from "@/lib/shots";
 import { startTemplateFilm } from "@/lib/templateFilm";
 
 export const runtime = "nodejs";
@@ -51,7 +51,8 @@ export async function POST(req: Request) {
     const dialogIn = typeof body.dialog === "string" ? body.dialog.trim().slice(0, 1500) : "";
     const nereoOn = body.sound !== false && !!nereoKey();
     // Lebih panjang daripada had model (atau dialog lip-sync Seedance > 15 s): pecah kepada beberapa shot dan cantum
-    const plan = templatePlan(model, durs, want, !!(info && nereoOn && audioRefParam(info)), dialogLines(dialogIn).length);
+    // Dua watak bercakap + lip-sync: sentiasa dipecah kepada shot (satu penutur satu shot) walaupun video pendek
+    const { plan } = templateLayout(model, durs, want, !!(info && nereoOn && audioRefParam(info)), dialogIn);
     if (!plan.multi || !info) duration = plan.sec;
     const textInputs = { ...inputs, ...(images.length ? { refs: String(images.length) } : {}) };
     let prompt = t.buildPrompt(localizeInputs(t, inputs));

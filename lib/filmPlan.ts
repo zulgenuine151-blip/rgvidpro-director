@@ -196,7 +196,7 @@ export function scenePrompt(o: { style: string; character: string; scenes: strin
   ].filter(Boolean).join(" ");
 }
 
-export function claudeBrief(o: { title: string; story: string; character: string; minutes: number; style: string; answers?: Partial<Record<string, string>>; sec?: number }) {
+export function claudeBrief(o: { title: string; story: string; character: string; minutes: number; style: string; answers?: Partial<Record<string, string>>; sec?: number; voice?: boolean }) {
   const sec = o.sec || SCENE_SEC;
   const n = sceneCount(o.minutes, sec);
   // Panjang penerangan setiap babak: 30 s ≈ 450 patah perkataan, 15 s ≈ 225 (muat dalam SCENE_TEXT_MAX)
@@ -223,7 +223,10 @@ export function claudeBrief(o: { title: string; story: string; character: string
     "FORMAT: start every scene with \"SCENE <number>:\" on a new line (the description may run over several lines), then the fields separated by \" | \":",
     "SCENE 1: <detailed description: what happens, who, where, when> | Transition: <how it connects to scene 2> | Dialogue: <NAME: \"line\" ; NARRATOR: \"line\"> (write 'Dialogue: -' if the scene has no speech) | Shot: <2–3 consecutive shots: shot size, camera angle & movement, e.g. wide drone descending → medium dolly-in → close-up> | Lighting: <light source, mood & colour palette> | Acting: <emotion, body language, blocking> | SFX: <ambience & sound effects> | Music: <music type & when it enters/rises/fades> | VFX: <visual effects or 'none'>",
     "Think like a professional film/drama director: every scene must have shot, lighting, acting, sound, music and VFX directions that fit its emotion, and flow smoothly from the scene before and into the scene after.",
-    `Dialogue must be short (fits in ${sec} seconds, max ${sec >= 20 ? "4–5" : "2–3"} lines per scene), in the language I choose, and must move the story forward.`,
+    o.voice
+      // SWD Voice: dialog lebih padat supaya setiap shot 5–8 s tidak kosong; satu penutur satu ayat (dipecah kepada shot sendiri)
+      ? `DIALOGUE (voiced by SWD Voice and lip-synced shot by shot): write enough speech that no shot feels empty or silent — about ${Math.max(2, Math.round(sec / 6.5))} lines per ${sec}-second scene, each line 12–16 words (one 5–8 second shot). ONE speaker per line, never two characters in one line; when two characters talk, alternate their lines separated by " ; " (e.g. AINA: "…" ; HAFIZ: "…") — each line becomes its own shot. A narrator line can fill a scene where nobody talks. In the language I choose, and every line must move the story forward.`
+      : `Dialogue must be short (fits in ${sec} seconds, max ${sec >= 20 ? "4–5" : "2–3"} lines per scene), in the language I choose, and must move the story forward.`,
     sec >= 20 ? `Each scene is ${sec} seconds — describe 2–3 consecutive shots within the scene so it isn't static.` : "",
     "SCENE 2: ...",
     "CHARACTERS: <fixed look of each character: name, age, hair, clothing>",

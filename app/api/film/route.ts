@@ -7,6 +7,7 @@ import { FILM_STYLES, MAX_SCENES, SCENE_TEXT_MAX, STORY_MAX_CHARS, scenePrompt, 
 import { currentOwner, NO_KEY } from "@/lib/userkey";
 import { audioPrompt, cleanDir } from "@/lib/direction";
 import { nereoKey, NO_NEREO } from "@/lib/nereo";
+import { splitDialogShots, splitNote } from "@/lib/shots";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,7 +30,7 @@ export async function POST(req: Request) {
   const shots = b.mode === "shots";
   const want = shots ? (Number(b.sceneSec) === 10 ? 10 : 5) : Number(b.sceneSec) === 30 ? 30 : 15;
   // Dialog kosong tetapi teks babak mengandungi NAMA: "ayat" → ambil dialog itu supaya SWD Voice menyuarakannya
-  const lines: string[] = scenes.map((t, i) => (String((Array.isArray(b.lines) ? b.lines[i] : "") || "").trim() || (shots ? "" : extractDialog(t, want))).slice(0, 400));
+  const lines: string[] = scenes.map((t, i) => (String((Array.isArray(b.lines) ? b.lines[i] : "") || "").trim() || (shots ? "" : extractDialog(t, want))).slice(0, 800));
   const hasDialog = lines.some(Boolean);
   const dirs = scenes.map((_, i) => cleanDir(Array.isArray(b.dirs) ? b.dirs[i] : null));
   // Bunyi oleh SWD Voice: suara watak dari contoh suara yang dimuat naik (@audio1…@audio6)
@@ -51,6 +52,17 @@ export async function POST(req: Request) {
   const sec = sceneDuration(m, want);
   if (shots && sound !== "nereo") return NextResponse.json({ error: "Shot mode needs SWD Voice for the dialogue" }, { status: 400 });
 
+  // SWD Voice + lip-sync: babak yang ada dua watak bercakap dipecah — satu shot 5–8 s bagi setiap giliran bercakap
+  let S = scenes, L = lines, D = dirs, secs: (number | undefined)[] = scenes.map(() => undefined), parts: { from: number; part: number; parts: number }[] | null = null;
+  if (sound === "nereo" && !shots && audioRefParam(m)) {
+    const subs = splitDialogShots(lines, m.durations);
+    if (subs.length > scenes.length) {
+      S = subs.map((x) => x.parts > 1 ? `${scenes[x.src]}\n${splitNote(x.who || "", x.part, x.parts)}` : scenes[x.src]);
+      L = subs.map((x) => x.line); D = subs.map((x) => dirs[x.src]); secs = subs.map((x) => x.sec); parts = subs.map((x) => ({ from: x.src, part: x.part, parts: x.parts }));
+    }
+  }
+  if (S.length > MAX_SCENES * 2) return NextResponse.json({ error: `Too many shots after splitting the dialogue (${S.length}). Shorten the film or the dialogue.` }, { status: 400 });
+
   const job = await createJob({
     template: "long-film", model: m.id, aspect, owner,
     prompt: `${title ? title + " — " : ""}${String(b.story || "").slice(0, 3000)}`,
@@ -63,11 +75,11 @@ export async function POST(req: Request) {
       title, story: String(b.story || "").slice(0, STORY_MAX_CHARS), character, style, lang, audio: sound === "video" && hasDialog, sound, voices, voiceNotes,
       // Lip-sync: model terima rujukan audio → SWD Voice dijana dahulu dan video dijana mengikut audio itu
       lipsync: sound === "nereo" ? audioRefParam(m) || undefined : undefined, origin: publicOrigin(), mode: shots ? "shots" : undefined,
-      scenes: scenes.map((text, i) => ({ i, text: shots && !lines[i] ? `${text} No dialogue in this shot: nobody speaks, mouths stay closed.` : text, line: lines[i] || undefined, dir: dirs[i], tries: 0,
-        aud: sound === "nereo" && (!shots || lines[i]) ? { status: "pending" as const, tries: 0, prompt: audioPrompt({ sec, text, line: lines[i], dir: dirs[i], lang, voices, voiceNotes, i, n: scenes.length }) } : undefined, status: "pending", prompt: scenePrompt({ style, character, scenes, i, refs: imageUrls.length, title, context, line: lines[i], lang, sec, dir: dirs[i], audio: sound === "video" && audioCapable(m) }) })),
+      scenes: S.map((text, i) => ({ i, text: shots && !L[i] ? `${text} No dialogue in this shot: nobody speaks, mouths stay closed.` : text, line: L[i] || undefined, dir: D[i], tries: 0, sec: secs[i], ...(parts && parts[i].parts > 1 ? parts[i] : {}),
+        aud: sound === "nereo" && (!shots || L[i]) ? { status: "pending" as const, tries: 0, prompt: audioPrompt({ sec: secs[i] || sec, text, line: L[i], dir: D[i], lang, voices, voiceNotes, i, n: S.length }) } : undefined, status: "pending", prompt: scenePrompt({ style, character, scenes: S, i, refs: imageUrls.length, title, context, line: L[i], lang, sec: secs[i] || sec, dir: D[i], audio: sound === "video" && audioCapable(m) }) })),
     };
     await saveFilm(film);
-    await updateJob(job.id, { status: "processing", progress: 1, error: `Scene 0/${scenes.length} done · starting…` });
+    await updateJob(job.id, { status: "processing", progress: 1, error: `Scene 0/${S.length} done · starting…${S.length > scenes.length ? ` (${S.length - scenes.length} extra shot(s): scenes where two characters talk were split so each speaker gets their own shot)` : ""}` });
     await filmTick(job.id); // hantar 3 babak pertama terus
     return NextResponse.json({ id: job.id });
   } catch (e: any) {

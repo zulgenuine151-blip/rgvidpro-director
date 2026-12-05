@@ -6,6 +6,7 @@ import { cn } from "@/lib/cn";
 import RefImages from "@/components/RefImages";
 import { BookOpen, Users, Clapperboard, Wallet, Film, Sparkles, X, Plus, ChevronDown } from "lucide-react";
 import { DIR_FIELDS, autoDirect, emptyDir, type Direction } from "@/lib/direction";
+import { speakerTurns, turnSec } from "@/lib/shots";
 import { FILM_STYLES, MAX_MINUTES, QUESTIONS, SCENE_CHOICES, SCENE_TEXT_MAX, STORY_MAX_CHARS, STORY_MAX_WORDS, PASTE_MAX_WORDS, PASTE_MAX_CHARS, clampWords, isFullStory, isLongStory, wordCount, claudeBrief, contextFromAnswers, langOf, missingRequired, parseScript, isBriefText, storyFromBrief, planFromAnswers, sceneCount, splitStory, wantsDialog, extractDialog } from "@/lib/filmPlan";
 
 type Plan = { balance: number | null; cheapest?: string | null; models: { id: string; name: string; group?: string; credits: number | null; maxSec: number; cost?: Record<string, number | null>; resolutions: string[]; maxImages: number; audio: boolean; lipsync?: boolean }[]; error?: string };
@@ -103,10 +104,16 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
   const storyQuotes = ((story || answers.idea || "").match(/["“][^"”\n]{2,600}["”]/g) || []).length;
   const dialogCount = lines.flatMap((l) => (l || "").split(/\s*;\s*/)).filter((x) => x.trim()).length;
   const missingDialog = scenes.length && storyQuotes > dialogCount ? storyQuotes - dialogCount : 0;
-  const total = perScene != null ? perScene * scenes.length : null;
+  // SWD Voice + lip-sync: babak dengan dua watak bercakap dipecah kepada shot 5–8 s (satu penutur satu shot)
+  const SPLIT_DURS = Array.from({ length: Math.max(5, chosen?.maxSec || 15) - 3 }, (_, k) => k + 4);
+  const splitOf = (i: number) => sound === "nereo" && chosen?.lipsync && dialogOn ? speakerTurns(lines[i] || "") : [];
+  const splitSecs = (i: number) => { const t = splitOf(i); return t.length > 1 ? t.map((x) => turnSec(x.line, SPLIT_DURS)) : null; };
+  const filmSecs = scenes.map((_, i) => splitSecs(i)?.reduce((a, b) => a + b, 0) ?? sec);
+  const extraShots = scenes.reduce((a, _, i) => a + Math.max(0, (splitSecs(i)?.length || 1) - 1), 0);
+  const total = perScene != null ? (perScene / sec) * filmSecs.reduce((a, b) => a + b, 0) : null;
   const short = total != null && plan?.balance != null && plan.balance < total;
   const filled = scenes.length >= 2 && scenes.every((s) => s.trim().length >= 10);
-  const brief = useMemo(() => claudeBrief({ title, story: story || answers.idea || "", character, minutes, style, answers, sec }), [title, story, character, minutes, style, answers, sec]);
+  const brief = useMemo(() => claudeBrief({ title, story: story || answers.idea || "", character, minutes, style, answers, sec, voice: sound === "nereo" }), [title, story, character, minutes, style, answers, sec, sound]);
   // Isi arahan pengarah automatik (shot, cahaya, lakonan, SFX, muzik, VFX) ikut genre, masa & kedudukan babak
   const autoAll = (s: string[]) => s.map((text, i) => autoDirect({ text, i, n: s.length, sec, answers }));
   const setDir = (i: number, k: keyof Direction, v: string) => { const d = [...dirs]; d[i] = { ...(d[i] || emptyDir()), [k]: v }; setDirs(d); setAgree(false); };
@@ -332,9 +339,12 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
                   <textarea rows={2} className="input" value={s} maxLength={SCENE_TEXT_MAX}
                     onChange={(e) => { const c = [...scenes]; c[i] = e.target.value; setScenes(c); setAgree(false); }} />
                   {dialogOn && (
-                    <textarea rows={1} className="input border-brand/20 bg-brand/[.05] text-sm" value={lines[i] || ""} maxLength={400}
+                    <textarea rows={1} className="input border-brand/20 bg-brand/[.05] text-sm" value={lines[i] || ""} maxLength={800}
                       placeholder={'💬 Dialogue / narration (optional) — e.g. AMIR: "Aina, will you marry me?" ; NARRATOR: "That night, everything changed."'}
                       onChange={(e) => { const l = [...lines]; l[i] = e.target.value; setLines(l); setAgree(false); }} />
+                  )}
+                  {splitSecs(i) && (
+                    <p className="text-[11px] text-emerald-300">👥 Two characters talk here — this scene will be split into {splitSecs(i)!.length} shots ({splitSecs(i)!.join(" + ")} sec), one per speaker, so each speaker&apos;s lips match.</p>
                   )}
                   <button type="button" onClick={() => setOpenDir(openDir === i ? null : i)} className="inline-flex items-center gap-1 text-xs font-semibold text-brand-2 hover:text-white">
                     🎬 Director notes {openDir === i ? "▴" : "▾"}{openDir !== i && dirs[i]?.shots ? <span className="ml-1 font-normal text-zinc-500">· {dirs[i].shots.replace(/^Shot 1 \([^)]*\):\s*/, "").slice(0, 60)}…</span> : null}
@@ -387,7 +397,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
               )}
             </div>
             <div className="rounded-2xl border border-brand/25 bg-gradient-to-r from-brand/[.12] to-brand-3/[.10] p-4 text-sm">
-              <p className="text-base font-bold">Estimate: {total != null ? `${cr(total)} credits` : "—"}{resolution ? <span className="ml-1 rounded-md bg-white/10 px-1.5 py-0.5 text-xs font-semibold text-zinc-200">@ {resolution}</span> : null} <span className="font-normal text-zinc-400">({scenes.length || n} scenes × {sec} sec × {perScene != null ? cr(perScene) : "?"})</span></p>
+              <p className="text-base font-bold">Estimate: {total != null ? `${cr(total)} credits` : "—"}{resolution ? <span className="ml-1 rounded-md bg-white/10 px-1.5 py-0.5 text-xs font-semibold text-zinc-200">@ {resolution}</span> : null} <span className="font-normal text-zinc-400">({scenes.length || n} scenes × {sec} sec × {perScene != null ? cr(perScene) : "?"}{extraShots ? ` · ${extraShots} scene(s) with two speakers split into shorter shots` : ""})</span></p>
               <p className="mt-1 text-zinc-400">Based on the Swdbot price list for {chosen?.name || "this model"}{resolution ? ` at ${resolution}` : ""} — change the resolution and this price updates. While a scene is generating, Swdbot temporarily holds {chosen?.credits != null ? <b className="text-zinc-200">≈{cr(chosen.credits)}</b> : "a larger amount"} per scene (its highest setting) and automatically returns the difference when the scene finishes, so you only pay the price above. Failed scenes are retried up to 3 times and refunded.
                 {plan.balance != null && <> Your balance: <b className="text-white">{cr(plan.balance)}</b>.</>}</p>
               <p className="mt-1 text-zinc-400">This takes a while (about 1–2 minutes per scene, 3 scenes at a time). Keep the project page open until the film is stitched together.</p>
@@ -482,7 +492,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
         </div>
         <div className="border-t border-white/[.06] px-4 py-3">
           <p className="text-[10px] font-semibold uppercase tracking-[.16em] text-zinc-500">Estimate</p>
-          <p className="mt-0.5 font-display text-2xl font-bold">{perScene != null ? cr(perScene * (scenes.length || n)) : "—"} <span className="text-sm font-medium text-zinc-400">credits{resolution ? ` @ ${resolution}` : ""}</span></p>
+          <p className="mt-0.5 font-display text-2xl font-bold">{total != null && scenes.length ? cr(total) : perScene != null ? cr(perScene * (scenes.length || n)) : "—"} <span className="text-sm font-medium text-zinc-400">credits{resolution ? ` @ ${resolution}` : ""}</span></p>
           {plan?.balance != null && <p className="text-[11px] text-zinc-500">Balance: {cr(plan.balance)}</p>}
           <button type="button" onClick={() => document.getElementById("film-generate")?.scrollIntoView({ behavior: "smooth" })}
             className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-brand/30 bg-brand/10 px-3 py-2 text-sm font-semibold text-brand-2 transition hover:bg-brand/20">

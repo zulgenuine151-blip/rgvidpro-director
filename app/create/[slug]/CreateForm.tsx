@@ -9,7 +9,7 @@ import { cn } from "@/lib/cn";
 import ShimmerButton from "@/components/magic/ShimmerButton";
 import RefImages from "@/components/RefImages";
 import Icon3D from "@/components/Icon3D";
-import { TEMPLATE_DURATIONS, templatePlan, dialogLines, durLabel } from "@/lib/shots";
+import { TEMPLATE_DURATIONS, templateLayout, durLabel } from "@/lib/shots";
 
 interface Tpl {
   slug: string; name: string; emoji: string; tagline: string;
@@ -39,7 +39,7 @@ function fileToDataUri(file: File): Promise<string> {
 }
 
 // Arahan untuk ChatGPT/Claude user: AI mereka jadi "pengarah" yang tanya soalan, bina prompt dan jana video
-function buildBrief(tpl: Tpl, vals: Record<string, string>, aspect: string) {
+function buildBrief(tpl: Tpl, vals: Record<string, string>, aspect: string, voice?: { sec: number }) {
   const ratio = aspect === "16:9" ? "16:9" : "9:16";
   const info = tpl.fields
     .filter((f) => f.type !== "image")
@@ -56,6 +56,13 @@ function buildBrief(tpl: Tpl, vals: Record<string, string>, aspect: string) {
     `2. Write one English video prompt (max 1,500 characters) based on this outline, replacing every {{...}} with my details and refining it to fit my story:`,
     `"""${tpl.skeleton}"""`,
     `   15-second video, ${ratio} ratio. Split it into 2-3 shots with clear camera movement.`,
+    ...(voice ? [
+      `   Also write the spoken DIALOGUE for this ${voice.sec}-second video (it will be voiced by SWD Voice and lip-synced shot by shot):`,
+      `   - One speaker per line, format NAME: "line", one line per row. Never put two characters in the same line.`,
+      `   - Each line is one short shot of 5–8 seconds: about 12–16 words, natural and conversational.`,
+      `   - Write about ${Math.max(1, Math.round(voice.sec / 6.5))} lines in total so no shot feels empty or silent; when two characters talk, alternate their lines.`,
+      `   - Use the language/dialect I ask for. Give the dialogue in a second code block labelled DIALOGUE so I can paste it into the Dialogue box.`,
+    ] : []),
     `3. Show me the prompt and ask for my confirmation.`,
     `4. Once I agree: if the SWDBOT Omni tool (generate_video) is available, call generate_video with ratio "${ratio}" and resolution "1080p", wait with wait_for_job, then give me the link from get_result_link. If I attach images, use them as references (i2v mode).`,
     `   If that tool isn't available, give the final prompt in one code block so I can paste it at https://director.rgvidpro.com/create/prompt-sendiri`,
@@ -103,16 +110,18 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
 
   // Durasi lebih panjang daripada had model → beberapa shot dicantum
   const durs = cur?.durations?.length ? cur.durations : model.startsWith("veo-") ? [8] : [5, 10];
-  const nLines = dialogLines(sound ? dialog : "").length;
-  const plan = templatePlan(model, durs, duration, !!(nereoOn && sound && lipOk), nLines);
+  const layout = templateLayout(model, durs, duration, !!(nereoOn && sound && lipOk), sound ? dialog : "");
+  const plan = layout.plan;
+  // Kredit untuk semua shot (shot pecahan dialog dua watak lebih pendek daripada shot biasa)
+  const creditsFor = (m: (typeof models)[number] | undefined, r?: string) => {
+    if (!m) return null;
+    let t = 0;
+    for (const sc of layout.secs) { const c = estimateCredits({ ...m, durations: m.durations?.length ? m.durations : durs }, sc, r); if (c == null) return null; t += c; }
+    return t;
+  };
   // Resolusi sebenar yang dijana oleh pelayan untuk templat (720p jika model sokong)
   const genRes = resFor(cur);
-  const shotCredits = (() => {
-    if (!cur) return null;
-    // Pelayan jana pada 720p jika model sokong, jika tidak resolusi pertama
-    return estimateCredits({ ...cur, durations: durs }, plan.sec, genRes);
-  })();
-  const estCredits = shotCredits != null ? shotCredits * plan.shots : null;
+  const estCredits = creditsFor(cur, genRes);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -181,7 +190,9 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
             {chips((tpl.durations || TEMPLATE_DURATIONS).map((d) => [String(d), durLabel(d)]), String(duration), (v) => setDuration(Number(v)))}
             <p className="mt-2 text-[11px] text-zinc-400">
               {plan.multi
-                ? <>🎞️ {plan.shots} shots × {plan.sec} sec{plan.total !== duration ? ` (= ${plan.total} sec)` : ""}, rendered separately and stitched into one video{plan.dialog ? " · one dialogue line per shot for lip-sync" : ""}.</>
+                ? layout.split
+                  ? <>🎞️ {layout.secs.length} shots ({layout.secs.join(" + ")} sec = {layout.total} sec), stitched into one video · two characters talk, so each speaker gets their own short shot and the lips match.</>
+                  : <>🎞️ {plan.shots} shots × {plan.sec} sec{plan.total !== duration ? ` (= ${plan.total} sec)` : ""}, rendered separately and stitched into one video{plan.dialog ? " · one dialogue line per shot for lip-sync" : ""}.</>
                 : plan.sec !== duration ? <>This engine makes {plan.sec} sec in one shot.</> : <>One shot of {plan.sec} sec.</>}
               {estCredits != null && <> ≈<b className="text-zinc-200">{Number(estCredits.toFixed(2))} credits{genRes ? ` @ ${genRes}` : ""}</b> (Swdbot price list; a larger amount is held briefly while generating and the difference is refunded).</>}
             </p>
@@ -197,7 +208,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
             <select className="input [color-scheme:dark]" value={model} onChange={(e) => setModel(e.target.value)}>
               {Array.from(new Set(models.map((m) => m.group || "Model"))).map((g) => (
                 <optgroup key={g} label={g}>
-                  {models.filter((m) => (m.group || "Model") === g).map((m) => <option key={m.id} value={m.id}>{m.label}{nereoOn && m.lipsync ? " 👄" : ""}{(() => { const r = resFor(m); const c = estimateCredits(m, plan.sec, r); return c != null ? ` · ≈${Number((c * plan.shots).toFixed(2))} credits${r ? ` @ ${r}` : ""}` : ""; })()}</option>)}
+                  {models.filter((m) => (m.group || "Model") === g).map((m) => <option key={m.id} value={m.id}>{m.label}{nereoOn && m.lipsync ? " 👄" : ""}{(() => { const r = resFor(m); const c = creditsFor(m, r); return c != null ? ` · ≈${Number(c.toFixed(2))} credits${r ? ` @ ${r}` : ""}` : ""; })()}</option>)}
                 </optgroup>
               ))}
             </select>
@@ -206,7 +217,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
             <div className="space-y-2 rounded-2xl border border-brand/20 bg-brand/[.05] p-3">
               <label className="flex items-center gap-2 text-sm font-semibold">
                 <input type="checkbox" checked={sound} onChange={(e) => setSound(e.target.checked)} />
-                🔊 SWD Voice sound — SFX, ambience &amp; music (≈{fmtRM(voiceRM(plan.total))})
+                🔊 SWD Voice sound — SFX, ambience &amp; music (≈{fmtRM(voiceRM(layout.total))})
               </label>
               {sound && (
                 <textarea rows={plan.multi ? 4 : 2} maxLength={1500} className="input text-sm" value={dialog} onChange={(e) => setDialog(e.target.value)}
@@ -231,9 +242,9 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
             <p className="font-semibold">💬 Want to discuss it first?</p>
             <p className="mt-1 text-sm text-muted">Your own AI will ask questions, build the prompt and generate the video. <a href="/sambung" className="text-brand-2 underline-offset-4 hover:underline">How to connect</a></p>
             <div className="mt-4 grid gap-2">
-              <button type="button" className="btn-ghost" onClick={() => window.open(`https://claude.ai/new?q=${encodeURIComponent(buildBrief(tpl, vals, aspect))}`, "_blank")}>Discuss with Claude</button>
-              <button type="button" className="btn-ghost" onClick={() => window.open(`https://chatgpt.com/?q=${encodeURIComponent(buildBrief(tpl, vals, aspect))}`, "_blank")}>Discuss with ChatGPT</button>
-              <button type="button" className="btn-ghost" onClick={async () => { await navigator.clipboard.writeText(buildBrief(tpl, vals, aspect)); setCopied(true); setTimeout(() => setCopied(false), 2000); }}>{copied ? "✓ Copied" : "Copy instructions"}</button>
+              <button type="button" className="btn-ghost" onClick={() => window.open(`https://claude.ai/new?q=${encodeURIComponent(buildBrief(tpl, vals, aspect, nereoOn && sound ? { sec: duration } : undefined))}`, "_blank")}>Discuss with Claude</button>
+              <button type="button" className="btn-ghost" onClick={() => window.open(`https://chatgpt.com/?q=${encodeURIComponent(buildBrief(tpl, vals, aspect, nereoOn && sound ? { sec: duration } : undefined))}`, "_blank")}>Discuss with ChatGPT</button>
+              <button type="button" className="btn-ghost" onClick={async () => { await navigator.clipboard.writeText(buildBrief(tpl, vals, aspect, nereoOn && sound ? { sec: duration } : undefined)); setCopied(true); setTimeout(() => setCopied(false), 2000); }}>{copied ? "✓ Copied" : "Copy instructions"}</button>
             </div>
           </div>
         )}

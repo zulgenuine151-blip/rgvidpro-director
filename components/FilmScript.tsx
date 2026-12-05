@@ -4,7 +4,7 @@ import { Download, MessageSquareQuote, Volume2, VolumeX, Clapperboard, RotateCcw
 import { DIR_FIELDS, type Direction } from "@/lib/direction";
 import { cn } from "@/lib/cn";
 
-type Script = { title: string; story: string; character: string; style: string; lang: string; sceneSec: number; model: string; scenes: { i: number; text: string; line: string; dir?: Direction | null; status: string; mute?: boolean; drift?: boolean; charged?: number | null }[] };
+type Script = { title: string; story: string; character: string; style: string; lang: string; sceneSec: number; model: string; scenes: { i: number; text: string; line: string; dir?: Direction | null; status: string; mute?: boolean; drift?: boolean; charged?: number | null; sec?: number; from?: number | null; part?: number | null; parts?: number | null }[] };
 const tc = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const ST: Record<string, { label: string; cls: string; bar: string }> = {
   done: { label: "Done", cls: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300", bar: "bg-gradient-to-r from-brand to-brand-2" },
@@ -22,8 +22,8 @@ export function scriptText(s: Script) {
     s.story ? `SINOPSIS\n${s.story}\n` : "",
     s.character ? `WATAK\n${s.character}\n` : "",
     "BABAK",
-    ...s.scenes.map((x) => [
-      `\nBABAK ${x.i + 1}  [${tc(x.i * sec)}–${tc((x.i + 1) * sec)}]`,
+    ...s.scenes.map((x, k) => [
+      `\nBABAK ${x.i + 1}  [${tc(s.scenes.slice(0, k).reduce((a, y) => a + (y.sec || sec), 0))}–${tc(s.scenes.slice(0, k + 1).reduce((a, y) => a + (y.sec || sec), 0))}]`,
       x.text,
       x.line ? `DIALOG/NARATIF: ${x.line}` : "",
       ...DIR_FIELDS.filter((f) => x.dir?.[f.key]).map((f) => `${f.label.replace(/^\S+\s/, "").toUpperCase()}: ${x.dir![f.key]}`),
@@ -59,7 +59,12 @@ export default function FilmScript({ id }: { id: number }) {
   }, [id]);
   if (!s) return null;
   const sec = s.sceneSec || 15;
-  const total = s.scenes.length * sec;
+  // Shot pecahan dialog (dua penutur) ada panjang sendiri: masa mula dikira terkumpul
+  const len = (x: Script["scenes"][number]) => x.sec || sec;
+  const starts = s.scenes.reduce<number[]>((a, x, k) => [...a, k ? a[k - 1] + len(s.scenes[k - 1]) : 0], []);
+  const total = s.scenes.reduce((a, x) => a + len(x), 0);
+  const label = (x: Script["scenes"][number]) => x.parts && x.parts > 1 && x.from != null ? `${String(x.from + 1).padStart(2, "0")}${"abcdefgh"[x.part || 0]}` : String(x.i + 1).padStart(2, "0");
+  const uniform = s.scenes.every((x) => len(x) === sec);
   function download() {
     const blob = new Blob([scriptText(s!)], { type: "text/plain;charset=utf-8" });
     const a = document.createElement("a");
@@ -73,7 +78,7 @@ export default function FilmScript({ id }: { id: number }) {
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[.2em] text-zinc-500">Storyboard</p>
           <h3 className="font-display text-xl font-semibold">{s.title || "Script"}</h3>
-          <p className="mt-1 font-mono text-[11px] text-zinc-500">{s.scenes.length} scenes × {sec}s · {tc(total)} · {s.style} · {s.model}</p>
+          <p className="mt-1 font-mono text-[11px] text-zinc-500">{uniform ? `${s.scenes.length} scenes × ${sec}s` : `${s.scenes.length} shots`} · {tc(total)} · {s.style} · {s.model}</p>
         </div>
         <button onClick={download} className="btn-ghost py-2 text-sm"><Download className="h-4 w-4" /> Script (.txt)</button>
       </div>
@@ -87,7 +92,7 @@ export default function FilmScript({ id }: { id: number }) {
               <button key={x.i} onClick={() => jump(x.i)} title={`Scene ${x.i + 1} · ${st.label}`}
                 className={cn("relative h-9 flex-1 overflow-hidden rounded-md border border-white/[.06] transition hover:brightness-125", st.bar)}>
                 {x.status === "submitted" && <span className="absolute inset-0 animate-scan bg-gradient-to-r from-transparent via-brand-2/50 to-transparent" />}
-                <span className="relative font-mono text-[10px] font-semibold text-white/80">{String(x.i + 1).padStart(2, "0")}</span>
+                <span className="relative font-mono text-[10px] font-semibold text-white/80">{label(x)}</span>
               </button>
             );
           })}
@@ -113,8 +118,8 @@ export default function FilmScript({ id }: { id: number }) {
               <span className="pointer-events-none absolute -right-2 -top-4 font-display text-7xl font-bold text-white/[.03]">{String(x.i + 1).padStart(2, "0")}</span>
               <div className="relative flex items-center justify-between gap-2">
                 <span className="flex items-center gap-2">
-                  <span className="rounded-md bg-white/[.06] px-2 py-0.5 font-mono text-[11px] font-semibold text-zinc-200">SC {String(x.i + 1).padStart(2, "0")}</span>
-                  <span className="font-mono text-[11px] text-zinc-500">{tc(x.i * sec)} – {tc((x.i + 1) * sec)}</span>
+                  <span className="rounded-md bg-white/[.06] px-2 py-0.5 font-mono text-[11px] font-semibold text-zinc-200">SC {label(x)}</span>
+                  <span className="font-mono text-[11px] text-zinc-500">{tc(starts[x.i])} – {tc(starts[x.i] + len(x))}</span>
                 </span>
                 <span className={cn("rounded-md border px-2 py-0.5 text-[11px] font-semibold", st.cls)}>{st.label}</span>
               </div>
