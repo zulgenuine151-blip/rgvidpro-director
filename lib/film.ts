@@ -179,7 +179,7 @@ export async function filmTick(id: number) {
           if (f.audio || lip) extra.generate_audio = true;
           if (lip) extra[f.lipsync!] = f.lipsync === "audio_url" ? s.aud!.url : [s.aud!.url];
           const { jobId } = await generate({
-            idempotencyKey: `rgvid-film-${id}-${s.i}-${s.tries}${lip ? "" : "-n"}${s.retry ? `-r${s.retry}` : ""}`, model: f.model,
+            idempotencyKey: `rgvid-film-${id}-${s.i}-${s.tries}${lip ? "" : "-n"}${s.retry ? `-r${s.retry}` : ""}${s.safe ? "-s" : ""}${s.frame ? "-f" : ""}`, model: f.model,
             prompt: lip ? lipsyncPrompt(s.safe ? safePrompt(s.prompt) : s.prompt, !!s.line?.trim()) : s.safe ? safePrompt(s.prompt) : s.prompt,
             duration: secOf(f, s), aspect_ratio: f.aspect, resolution: f.resolution, image_urls: imgs,
             extra: Object.keys(extra).length ? extra : undefined,
@@ -245,6 +245,7 @@ export async function retryFailed(id: number): Promise<number> {
     let n = 0;
     for (const s of f.scenes) {
       if (s.status !== "failed") continue;
+      if (SENSITIVE_ERROR.test(s.error || "")) s.safe = true;
       s.status = "pending"; s.tries = 0; s.retry = (s.retry || 0) + 1; s.error = undefined; s.noLip = false; n++;
       if (s.aud && s.aud.status === "failed") { s.aud.status = "pending"; s.aud.tries = 0; s.aud.error = undefined; }
     }
