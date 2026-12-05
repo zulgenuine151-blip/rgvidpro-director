@@ -4,9 +4,10 @@ import { Download, MessageSquareQuote, Volume2, VolumeX, Clapperboard, RotateCcw
 import { DIR_FIELDS, type Direction } from "@/lib/direction";
 import { cn } from "@/lib/cn";
 import FixShot from "./FixShot";
+import FixVoice, { type DubTurn } from "./FixVoice";
 
 type Fix = { status: string; mode: string; res: string; est: number; charged: number | null; error: string | null };
-type Script = { music?: boolean; musicOk?: boolean; done?: boolean; fixKey?: boolean; refs?: string[]; refChars?: number | null; refNames?: string[]; title: string; story: string; character: string; style: string; lang: string; sceneSec: number; model: string; scenes: { i: number; text: string; line: string; dir?: Direction | null; status: string; mute?: boolean; drift?: boolean; charged?: number | null; sec?: number; from?: number | null; part?: number | null; parts?: number | null; edit?: { in: number; out: number; drop: boolean; actions: string[]; flags: string[]; suggest?: string } | null; cut?: boolean; flip?: boolean; dyn?: boolean; fix?: Fix | null; canUndo?: boolean }[] };
+type Script = { music?: boolean; musicOk?: boolean; done?: boolean; fixKey?: boolean; dubKey?: boolean; dynFilm?: boolean; refs?: string[]; refChars?: number | null; refNames?: string[]; title: string; story: string; character: string; style: string; lang: string; sceneSec: number; model: string; scenes: { i: number; text: string; line: string; dir?: Direction | null; status: string; mute?: boolean; drift?: boolean; charged?: number | null; sec?: number; from?: number | null; part?: number | null; parts?: number | null; edit?: { in: number; out: number; drop: boolean; actions: string[]; flags: string[]; suggest?: string } | null; cut?: boolean; flip?: boolean; dyn?: boolean; fix?: Fix | null; canUndo?: boolean; dub?: { status: string | null; error: string | null; turns: DubTurn[] | null } | null; canUndoDub?: boolean }[] };
 const tc = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const ST: Record<string, { label: string; cls: string; bar: string }> = {
   done: { label: "Done", cls: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300", bar: "bg-gradient-to-r from-brand to-brand-2" },
@@ -44,6 +45,12 @@ export default function FilmScript({ id }: { id: number }) {
   }
   const [ask, setAsk] = useState<number | null>(null);
   const [fixing, setFixing] = useState<number | null>(null);
+  const [voicing, setVoicing] = useState<number | null>(null);
+  async function undoDub(i: number) {
+    setBusy(i);
+    const r = await fetch(`/api/film/${id}/dub`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scene: i, action: "undo" }) }).then((x) => x.json()).catch(() => ({}));
+    if (r.ok) window.location.reload(); else { setBusy(null); alert(r.error || "Could not undo"); }
+  }
   async function undo(i: number) {
     setBusy(i);
     const r = await fetch(`/api/film/${id}/fix`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scene: i, undo: true }) }).then((x) => x.json()).catch(() => ({}));
@@ -65,7 +72,7 @@ export default function FilmScript({ id }: { id: number }) {
       const d = await fetch(`/api/film/${id}`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
       if (stop) return;
       if (d) setS(d);
-      if (d?.scenes?.some((x: { status: string; fix?: Fix | null }) => x.status === "pending" || x.status === "submitted" || x.fix?.status === "submitted")) setTimeout(load, 15000);
+      if (d?.scenes?.some((x: { status: string; fix?: Fix | null; dub?: { status: string | null } | null }) => x.status === "pending" || x.status === "submitted" || x.fix?.status === "submitted" || x.dub?.status === "working")) setTimeout(load, 15000);
     };
     load();
     return () => { stop = true; };
@@ -188,6 +195,11 @@ export default function FilmScript({ id }: { id: number }) {
                         </button>
                       </>
                     )}
+                    {x.status === "done" && s.done && !s.dynFilm && !!x.line && !x.mute && (
+                      <button onClick={() => setVoicing(voicing === x.i ? null : x.i)} disabled={busy !== null} title="Re-voice words the video model pronounced wrongly, in the same character's voice (SWD Dub)" className={cn("inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 disabled:opacity-40", voicing === x.i ? "border-sky-400/50 bg-sky-400/15 text-sky-200" : "border-white/10 text-zinc-300 hover:bg-white/5")}>
+                        🗣️ Fix voice
+                      </button>
+                    )}
                     {x.status === "done" && s.done && (
                       <button onClick={() => setFixing(fixing === x.i ? null : x.i)} disabled={busy !== null} title="Rebuild this shot with the right character, outfit or prop from a photo (SWD Fix)" className={cn("inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 disabled:opacity-40", fixing === x.i ? "border-brand/40 bg-brand/15 text-brand-2" : "border-white/10 text-zinc-300 hover:bg-white/5")}>
                         🛠️ Fix shot
@@ -208,6 +220,17 @@ export default function FilmScript({ id }: { id: number }) {
               )}
               {!x.fix && x.canUndo && s.done && (
                 <button onClick={() => undo(x.i)} disabled={busy !== null} className="relative mt-3 rounded-lg border border-white/15 px-2 py-1 text-xs text-zinc-200 hover:bg-white/5 disabled:opacity-40">↩ Undo fix (free)</button>
+              )}
+              {x.dub?.status && (
+                <p className={cn("relative mt-3 flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-xs", x.dub.status === "failed" ? "border-red-400/30 bg-red-500/10 text-red-200" : x.dub.status === "done" ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-200" : "border-sky-400/30 bg-sky-400/10 text-sky-200")}>
+                  🗣️ {x.dub.status === "working" ? "Fixing the voice with SWD Dub… about 1 minute." : x.dub.status === "done" ? "Voice fixed with SWD Dub." : `Voice fix failed: ${x.dub.error || "error"}`}
+                </p>
+              )}
+              {x.canUndoDub && s.done && (
+                <button onClick={() => undoDub(x.i)} disabled={busy !== null} className="relative mt-2 rounded-lg border border-white/15 px-2 py-1 text-xs text-zinc-200 hover:bg-white/5 disabled:opacity-40">{busy === x.i ? "…" : "↩ Undo voice fix (free)"}</button>
+              )}
+              {voicing === x.i && x.status === "done" && (
+                <FixVoice id={id} scene={x.i} hasKey={!!s.dubKey} initial={x.dub?.turns} onClose={() => setVoicing(null)} />
               )}
               {fixing === x.i && x.status === "done" && (
                 <FixShot id={id} scene={x.i} refs={s.refs || []} refChars={s.refChars ?? null} names={s.refNames || []} hasKey={!!s.fixKey} dialogue={!!x.line && !x.mute} onClose={() => setFixing(null)} />

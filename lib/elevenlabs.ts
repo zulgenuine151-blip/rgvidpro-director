@@ -64,3 +64,67 @@ export async function composeMusic(key: string, prompt: string, sec: number): Pr
   }
   throw new Error(last);
 }
+
+// ── SWD Dub: betulkan sebutan suara model video (transkrip → klon suara watak → jana semula ayat) ──
+export interface HeardWord { text: string; start: number; end: number; speaker?: string }
+async function form(path: string, key: string, fd: FormData, timeout = 180000) {
+  const res = await fetch(BASE + path, { method: "POST", cache: "no-store", signal: AbortSignal.timeout(timeout), headers: { "xi-api-key": key }, body: fd });
+  if (!res.ok) throw new Error((await errOf(res)).text.replace("SWD Music", "SWD Dub"));
+  return res;
+}
+const blob = (buf: Buffer, type: string) => new Blob([new Uint8Array(buf)], { type });
+
+// Transkrip dengan masa setiap perkataan dan penutur (diarisasi)
+export async function transcribe(key: string, audio: Buffer, lang?: string): Promise<{ text: string; words: HeardWord[] }> {
+  let last: Error | null = null;
+  for (const model of ["scribe_v3", "scribe_v2"]) {
+    const fd = new FormData();
+    fd.append("model_id", model);
+    fd.append("file", blob(audio, "audio/mpeg"), "clip.mp3");
+    if (lang) fd.append("language_code", lang);
+    fd.append("timestamps_granularity", "word");
+    fd.append("diarize", "true");
+    fd.append("tag_audio_events", "false");
+    try {
+      const d: any = await (await form("/speech-to-text", key, fd)).json();
+      const words: HeardWord[] = (Array.isArray(d?.words) ? d.words : [])
+        .filter((w: any) => w?.type === "word" && typeof w.start === "number")
+        .map((w: any) => ({ text: String(w.text).trim(), start: Number(w.start), end: Number(w.end), speaker: w.speaker_id ? String(w.speaker_id) : undefined }));
+      return { text: String(d?.text || words.map((w) => w.text).join(" ")), words };
+    } catch (e: any) { last = e; if (!/\(4(00|22)/.test(e.message)) break; }
+  }
+  throw last || new Error("SWD Dub could not transcribe this shot");
+}
+
+// Klon suara segera daripada sampel suara watak dalam klip (dibuang selepas digunakan)
+export async function cloneVoice(key: string, sample: Buffer, name: string): Promise<string> {
+  const fd = new FormData();
+  fd.append("name", `swd-dub-${name}`.slice(0, 60));
+  fd.append("files", blob(sample, "audio/mpeg"), "sample.mp3");
+  fd.append("remove_background_noise", "true");
+  const d: any = await (await form("/voices/add", key, fd)).json();
+  if (!d?.voice_id) throw new Error("SWD Dub could not copy this character's voice");
+  return String(d.voice_id);
+}
+export async function deleteVoice(key: string, id: string) {
+  await fetch(`${BASE}/voices/${encodeURIComponent(id)}`, { method: "DELETE", headers: { "xi-api-key": key }, signal: AbortSignal.timeout(20000) }).catch(() => null);
+}
+
+// Ayat baharu dengan suara yang diklon; model terbaharu dahulu, kemudian model berbilang bahasa
+export async function speak(key: string, voice: string, text: string, o: { lang?: string; prev?: string; next?: string }): Promise<Buffer> {
+  let last = "SWD Dub failed";
+  for (const model_id of ["eleven_v4", "eleven_multilingual_v2"]) {
+    const body: Record<string, unknown> = { text: text.slice(0, 2000), model_id, voice_settings: { stability: 0.5, similarity_boost: 0.9, style: 0.3, use_speaker_boost: true } };
+    if (o.lang && model_id !== "eleven_multilingual_v2") body.language_code = o.lang;
+    if (o.prev) body.previous_text = o.prev.slice(-500);
+    if (o.next) body.next_text = o.next.slice(0, 500);
+    const res = await fetch(`${BASE}/text-to-speech/${encodeURIComponent(voice)}?output_format=mp3_44100_128`, {
+      method: "POST", cache: "no-store", signal: AbortSignal.timeout(120000),
+      headers: { "xi-api-key": key, "Content-Type": "application/json", Accept: "audio/mpeg" }, body: JSON.stringify(body),
+    });
+    if (res.ok) return Buffer.from(await res.arrayBuffer());
+    last = (await errOf(res)).text.replace("SWD Music", "SWD Dub");
+    if (!(res.status === 400 || res.status === 422)) break;
+  }
+  throw new Error(last);
+}

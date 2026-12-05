@@ -22,8 +22,8 @@ export default function MusicForm() {
   return (
     <div className="glass space-y-4 rounded-3xl p-6">
       <div>
-        <h2 className="font-display text-lg font-bold">🎵 SWD Music API Key — optional</h2>
-        <p className="mt-1 text-sm text-muted">Background music for your films and drama videos: an <b className="text-zinc-200">instrumental-only</b> track composed for each scene&apos;s mood (no voices or singing), lowered automatically when characters speak. Used instead of SWD Voice music when connected. Billed from your SWD Music balance.</p>
+        <h2 className="font-display text-lg font-bold">🎵 SWD Music &amp; Dub API Key — optional</h2>
+        <p className="mt-1 text-sm text-muted">Background music for your films and drama videos: an <b className="text-zinc-200">instrumental-only</b> track composed for each scene&apos;s mood (no voices or singing), lowered automatically when characters speak. Used instead of SWD Voice music when connected. The same key turns on <b className="text-zinc-200">Fix voice</b>: re-speak words the video model pronounced wrongly, in the same character&apos;s voice. Billed from your SWD Music balance.</p>
       </div>
       {st.connected ? (
         <div className="rounded-2xl border border-emerald-400/30 bg-emerald-400/5 p-4">
