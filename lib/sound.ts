@@ -7,6 +7,7 @@ import { existsSync } from "fs";
 import path from "path";
 import { MEDIA_DIR } from "./media";
 import { probe } from "./editing";
+import { voicePitch } from "./film";
 import { updateJob } from "./db";
 import { nereoKey, submitAudio, audioStatus, downloadAudio, NO_NEREO } from "./nereo";
 import { generate, type GenerateInput, audioRefOk } from "./swdbot";
@@ -197,7 +198,20 @@ async function firstTick(id: number, s: SoundState) {
     // status "video": tunggu video siap, kemudian gantikan trek audio dengan audio SWD Voice yang sama (masa 0:00 sepadan)
     if (!existsSync(video) || !existsSync(mp3)) return;
     const tmp = path.join(MEDIA_DIR, `${id}.mix.mp4`);
-    const dur = Math.max(1, (await probe(video)).duration || seconds);
+    const pv = await probe(video);
+    const dur = Math.max(1, pv.duration || seconds);
+    // Video dijana DARI audio SWD Voice (lip-sync) dan ada trek audio sendiri: model menjana suara itu serentak dengan bibir — kekalkan
+    let keepOwn = false;
+    if (!s.noLip && s.audioUrl && pv.audio) {
+      const [pc, ps] = await Promise.all([voicePitch(video), voicePitch(mp3)]);
+      keepOwn = pc != null && ps != null && pc / ps > 0.75 && pc / ps < 1.33;
+    }
+    if (keepOwn) {
+      await rm(mp3, { force: true });
+      s.status = "done"; await saveSound(id, s);
+      await finish(id, null);
+      return;
+    }
     await run("ffmpeg", ["-y", "-i", video, "-i", mp3, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-af", "aresample=44100,apad", "-c:a", "aac", "-b:a", "160k", "-t", String(dur), "-movflags", "+faststart", tmp], { timeout: 180000 });
     await rename(tmp, video);
     await rm(mp3, { force: true });
