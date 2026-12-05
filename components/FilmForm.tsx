@@ -290,7 +290,8 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
         <div id="film-refs">
           <p className="field-label">Character &amp; location photos</p>
           <CastPlaceRefs chars={images} setChars={setImages} places={places} setPlaces={(v) => { setPlaces(v); if (v.length) setPlaceMiss(false); }}
-            placeRequired maxImages={chosen?.maxImages} compact missingPlace={placeMiss} charHint="one full-body photo per character · used in every scene" />
+            placeRequired maxImages={chosen?.maxImages} compact missingPlace={placeMiss} charHint="one full-body photo per character · used in every scene"
+            charDesc={character || [answers.protag, answers.support].filter(Boolean).join("; ")} placeDesc={[answers.setting, answers.time].filter(Boolean).join(", ")} />
         </div>
       </section>
 
