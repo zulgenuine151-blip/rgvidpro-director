@@ -90,9 +90,11 @@ export async function POST(req: Request) {
     if (dyn) {
       // Langkah 1 sahaja dibina sekarang: satu shot "line" bagi setiap giliran bercakap (satu penutur); shot lain dirancang selepas audio siap
       const turns = scenes.flatMap((_, k) => speakerTurns(lines[k] || "").map((t) => ({ scene: k, line: t.line })));
-      const targets = sceneTargets(scenes.length * sec, sceneWeights(scenes, lines.map((l) => l.split(/\s+/).filter(Boolean).length)));
+      // Sasaran filem: jumlah saat yang diminta (cth 120 s untuk 5 babak), lalai = babak × saat
+      const tgt = Number(b.targetSec), target = Number.isFinite(tgt) && tgt >= 20 && tgt <= 600 ? Math.round(tgt / 5) * 5 : scenes.length * sec;
+      const targets = sceneTargets(target, sceneWeights(scenes, lines.map((l) => l.split(/\s+/).filter(Boolean).length)));
       film.mode = "shots"; film.stage = "voice";
-      film.dyn = { target: scenes.length * sec, targets, texts: scenes, dirs, context };
+      film.dyn = { target, targets, texts: scenes, dirs, context };
       film.scenes = turns.map((t, i) => ({ i, text: `Dialogue · ${scenes[t.scene]}`, line: t.line, dir: dirs[t.scene], tries: 0, status: "pending" as const, prompt: "",
         sec: voiceRequestSec(t.line), from: t.scene, kind: "line" as const, aud: { status: "pending" as const, tries: 0, prompt: "" } }));
       await saveFilm(film);
