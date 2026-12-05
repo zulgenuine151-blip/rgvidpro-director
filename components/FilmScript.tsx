@@ -4,7 +4,7 @@ import { Download, MessageSquareQuote, Volume2, VolumeX, Clapperboard, RotateCcw
 import { DIR_FIELDS, type Direction } from "@/lib/direction";
 import { cn } from "@/lib/cn";
 
-type Script = { title: string; story: string; character: string; style: string; lang: string; sceneSec: number; model: string; scenes: { i: number; text: string; line: string; dir?: Direction | null; status: string; mute?: boolean; drift?: boolean; charged?: number | null; sec?: number; from?: number | null; part?: number | null; parts?: number | null; edit?: { in: number; out: number; drop: boolean; actions: string[]; flags: string[]; suggest?: string } | null; cut?: boolean; flip?: boolean; dyn?: boolean }[] };
+type Script = { music?: boolean; musicOk?: boolean; title: string; story: string; character: string; style: string; lang: string; sceneSec: number; model: string; scenes: { i: number; text: string; line: string; dir?: Direction | null; status: string; mute?: boolean; drift?: boolean; charged?: number | null; sec?: number; from?: number | null; part?: number | null; parts?: number | null; edit?: { in: number; out: number; drop: boolean; actions: string[]; flags: string[]; suggest?: string } | null; cut?: boolean; flip?: boolean; dyn?: boolean }[] };
 const tc = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const ST: Record<string, { label: string; cls: string; bar: string }> = {
   done: { label: "Done", cls: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300", bar: "bg-gradient-to-r from-brand to-brand-2" },
@@ -85,7 +85,15 @@ export default function FilmScript({ id }: { id: number }) {
           <h3 className="font-display text-xl font-semibold">{s.title || "Script"}</h3>
           <p className="mt-1 font-mono text-[11px] text-zinc-500">{uniform ? `${s.scenes.length} scenes × ${sec}s` : `${s.scenes.length} shots`} · {tc(total)} · {s.style} · {s.model}</p>
         </div>
-        <button onClick={download} className="btn-ghost py-2 text-sm"><Download className="h-4 w-4" /> Script (.txt)</button>
+        <div className="flex flex-wrap gap-2">
+          {s.musicOk && (
+            <button disabled={busy !== null} onClick={async () => { setBusy(-1); const r = await fetch(`/api/film/${id}/music`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on: !s.music }) }).then((x) => x.json()).catch(() => ({})); if (r.ok) window.location.reload(); else { setBusy(null); alert(r.error || "Could not change the music"); } }}
+              className={cn("btn-ghost py-2 text-sm disabled:opacity-40", s.music && "border-brand/40 text-brand-2")}>
+              🎵 {s.music ? "Remove background music" : "Add background music (SWD Voice)"}
+            </button>
+          )}
+          <button onClick={download} className="btn-ghost py-2 text-sm"><Download className="h-4 w-4" /> Script (.txt)</button>
+        </div>
       </div>
 
       {/* Timeline */}

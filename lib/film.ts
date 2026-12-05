@@ -394,6 +394,29 @@ export async function setShotEdit(id: number, i: number, o: { cut?: boolean; fli
   } finally { busy.delete(id); }
 }
 
+// Tambah / buang muzik latar SWD Voice pada filem yang sudah siap (suara model kekal), kemudian cantum semula
+export async function setFilmMusic(id: number, on: boolean): Promise<boolean> {
+  for (let k = 0; busy.has(id) && k < 50; k++) await new Promise((r) => setTimeout(r, 200));
+  busy.add(id);
+  try {
+    const f = await loadFilm(id);
+    if (!f || f.stage !== "done" || f.dyn) return false;
+    const done = f.scenes.filter((x) => x.status === "done");
+    if (on) {
+      if (!nereoKey()) return false;
+      const groups = [...new Set(done.map((x) => x.from ?? x.i))];
+      f.cues = musicCues({ texts: groups.map((g) => done.filter((x) => (x.from ?? x.i) === g).map((x) => x.text).join(" ")), secs: groups.map((g) => done.filter((x) => (x.from ?? x.i) === g).reduce((t, x) => t + secOf(f, x), 0)) });
+      f.cues.forEach((c, k) => { if (c.scene >= 0) c.scene = groups[k]; });
+      (f as any).cueWait = undefined;
+    } else f.cues = undefined;
+    f.stage = "stitching";
+    await saveFilm(f);
+    last.set(id, 0);
+    await updateJob(id, { status: "processing", progress: 90, error: on ? "Composing background music for each scene…" : "Re-stitching without background music…" });
+    return true;
+  } finally { busy.delete(id); }
+}
+
 export async function setMute(id: number, i: number, mute: boolean): Promise<boolean> {
   for (let k = 0; busy.has(id) && k < 50; k++) await new Promise((r) => setTimeout(r, 200));
   busy.add(id);
