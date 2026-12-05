@@ -1,0 +1,12 @@
+# SWD Vid Pro Director — Dockerfile untuk Coolify (salin ke tetapan Dockerfile aplikasi di Coolify).
+# Aplikasi sudah DIBINA oleh GitHub Actions (.github/workflows/deploy.yml) dan diterbitkan sebagai app.tgz;
+# VPS hanya muat turun & jalankan — tiada npm install / next build di VPS.
+FROM node:20-alpine
+WORKDIR /app
+RUN apk add --no-cache ffmpeg
+ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 DATA_DIR=/data MEDIA_DIR=/data/videos
+ADD https://github.com/zulgenuine151-blip/rgvidpro-director/releases/download/build-latest/app.tgz /tmp/app.tgz
+RUN tar xzf /tmp/app.tgz -C /app && rm /tmp/app.tgz && mkdir -p /data/videos && chown -R node:node /data
+USER node
+EXPOSE 3000
+CMD ["node", "server.js"]

@@ -1,4 +1,8 @@
-# Auto-deploy: setiap push ke main, minta Coolify bina semula rgvidpro-director (director.rgvidpro.com).
+# Auto-deploy: setiap push ke main —
+#  1) GitHub BINA aplikasi (Next.js standalone, dalam node:20-alpine supaya sama dengan pelayan)
+#  2) terbitkan sebagai fail siap app.tgz pada release "build-latest"
+#  3) minta Coolify deploy: VPS hanya MUAT TURUN app.tgz & jalankan (tiada build berat di VPS — KVM 1 kecil)
+# Jika build gagal (cth ralat TypeScript), tiada apa dihantar ke VPS dan laman lama terus berjalan.
 # Perlukan GitHub secret COOLIFY_TOKEN = API token Coolify dengan kebenaran "deploy".
 name: Deploy to Coolify
 
@@ -11,10 +15,49 @@ concurrency:
   group: coolify-deploy
   cancel-in-progress: true
 
+permissions:
+  contents: write
+
 jobs:
-  deploy:
+  build:
+    runs-on: ubuntu-latest
+    container: node:20-alpine
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          npm install --no-audit --no-fund
+          mkdir -p public
+          npm run build
+      - name: Package standalone app
+        run: |
+          mkdir -p out/.next
+          cp -r .next/standalone/. out/
+          cp -r .next/static out/.next/static
+          cp -r public out/public
+          echo "${GITHUB_SHA}" > out/BUILD_SHA
+          tar czf app.tgz -C out .
+          ls -lh app.tgz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app
+          path: app.tgz
+          retention-days: 3
+
+  publish-and-deploy:
+    needs: build
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: app
+      - name: Publish app.tgz to release build-latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view build-latest >/dev/null 2>&1 || gh release create build-latest --title "Latest build" --notes "Built automatically by GitHub Actions; Coolify downloads app.tgz from here." --prerelease
+          gh release upload build-latest app.tgz --clobber
       - name: Trigger Coolify deploy
         env:
           COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
@@ -28,4 +71,4 @@ jobs:
             echo "$m -> HTTP $code"; cat resp.txt; echo
             [ "$code" != "405" ] && break
           done
-          if [ "$code" -ge 300 ]; then echo "::error::Coolify jawab HTTP $code"; exit 1; fi
+          case "$code" in 2*) ;; *) echo "::error::Coolify deploy gagal (HTTP $code)"; exit 1;; esac
