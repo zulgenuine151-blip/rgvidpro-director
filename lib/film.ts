@@ -12,7 +12,7 @@ import { probe } from "./editing";
 import { SCENE_SEC, LONG_SCENE_SEC, scenePrompt } from "./filmPlan";
 import { audioPrompt, type Direction } from "./direction";
 import { estimateCredits } from "./cost";
-import { allocate, shotNote, beatPlan, screenSides, dramaticStage, type Measured, type ShotKind } from "./dynPlan";
+import { allocate, shotNote, beatPlan, screenSides, dramaticStage, presencePlan, sceneMusicPrompt, type Measured, type ShotKind } from "./dynPlan";
 import { analyzeClip, decideEdits, type ClipFacts, type EditDecision } from "./editor";
 import { uploadImage } from "./swdbot";
 import { nereoKey, submitAudio, audioStatus, downloadAudio, NO_NEREO, submitLipsync, videoStatus, estimateLipsync } from "./nereo";
@@ -42,6 +42,8 @@ export interface Film {
   // Editor sinematik: muzik latar filem & laporan suntingan (rough cut → trim → audio master → QC)
   score?: { status: "pending" | "submitted" | "done" | "failed"; tries: number; sec: number; prompt: string; statusUrl?: string; error?: string };
   edit?: { decisions: EditDecision[]; notes: string[]; length: number };
+  // Muzik latar ikut babak (satu cue SWD Voice bagi setiap babak, disambung dengan crossfade)
+  cues?: { scene: number; status: "pending" | "submitted" | "done" | "failed"; tries: number; sec: number; prompt: string; statusUrl?: string; error?: string }[];
 }
 
 const file = (id: number) => path.join(DATA_DIR, "films", `${id}.json`);
@@ -200,6 +202,7 @@ export async function filmTick(id: number) {
         }
       }
       if (f.score) await scoreTick(f);
+      if (f.cues) await cuesTick(f);
       const r = report(f);
       const audioWaiting = f.sound === "nereo" && f.scenes.some((s) => s.status === "done" && s.aud && (s.aud.status === "pending" || s.aud.status === "submitted"));
       if (r.done + r.bad === r.n && !audioWaiting) f.stage = r.done ? "stitching" : "failed";
@@ -215,9 +218,16 @@ export async function filmTick(id: number) {
       }
     }
     // 3) cantum semua babak — filem AI Director melalui AI Cinematic Editor (tunggu muzik latar maks ~6 minit)
-    if (f.dyn && !f.score && f.sound === "nereo") {
-      const tot = f.scenes.filter((s) => s.status === "done").reduce((t, s) => t + secOf(f, s), 0);
-      f.score = { status: "pending", tries: 0, sec: Math.min(360, tot + 3), prompt: scorePrompt(f, tot) };
+    if (f.dyn && !f.cues && f.sound === "nereo") f.cues = sceneCues(f, f.scenes.filter((s) => s.status === "done"));
+    if (f.dyn && f.cues?.some((c) => c.status === "pending" || c.status === "submitted")) {
+      await cuesTick(f);
+      const since = (f as any).cueWait || ((f as any).cueWait = Date.now());
+      if (f.cues.some((c) => c.status === "pending" || c.status === "submitted") && Date.now() - since < 6 * 60000) {
+        await saveFilm(f);
+        const ok = f.cues.filter((c) => c.status === "done").length;
+        await updateJob(id, { status: "processing", progress: 91, error: `All shots done · composing background music for each scene (${ok}/${f.cues.length})…` });
+        return;
+      }
     }
     if (f.dyn && f.score && (f.score.status === "pending" || f.score.status === "submitted")) {
       await scoreTick(f);
@@ -516,6 +526,10 @@ async function allocateDyn(f: Film): Promise<string> {
   const plan = allocate(d.targets, measured);
   const beats = beatPlan(plan.shots, d.texts);
   const sides = screenSides(measured);
+  // Watak dalam bingkai: penutur + nama dalam penerangan watak (cth "AINA — wanita…")
+  const named = [...(f.character || "").matchAll(/(?:^|[.;\n]\s*)([A-Z][A-Za-z'-]{1,20})\s*[—:–-]/g)].map((m) => m[1].toUpperCase());
+  const cast = [...new Set([...measured.map((m) => m.who), ...named].filter((w) => w && !/NARRAT|NARAT/i.test(w)))];
+  const presence = presencePlan(plan.shots, beats, d.texts, cast);
   const tmp = path.join(dir, "dyn");
   await rm(tmp, { recursive: true, force: true });
   await mkdir(tmp, { recursive: true });
@@ -540,6 +554,7 @@ async function allocateDyn(f: Film): Promise<string> {
     const prompt = [
       scenePrompt({ style: f.style || "Cinematic", character: f.character || "", scenes: texts, i: x.scene, refs: f.imageUrls.length, roles, prev: bt.before, title: f.title, context: d.context, line: whole ? x.line : undefined, lang: f.lang, sec: x.sec, dir: d.dirs[x.scene], audio: false }),
       shotNote(x),
+      presence[j],
       `DRAMATIC STAGE: ${dramaticStage(x.scene, d.texts.length)}`,
       sides,
       finalShot ? "FINAL SHOT OF THE FILM: after the last action, hold on the characters for a quiet moment (slow push-in or still frame) so the audience can feel the ending; no new action." : "",
@@ -554,7 +569,7 @@ async function allocateDyn(f: Film): Promise<string> {
   await rm(tmp, { recursive: true, force: true });
   f.scenes = out; f.stage = "scenes"; d.notes = plan.notes;
   // Muzik latar + room tone untuk keseluruhan filem (dijana serentak dengan video, dicampur dengan ducking semasa suntingan)
-  if (f.sound === "nereo") f.score = { status: "pending", tries: 0, sec: Math.min(360, plan.total + 3), prompt: scorePrompt(f, plan.total) };
+  if (f.sound === "nereo") f.cues = sceneCues(f, out);
   const mm = (x: number) => { const r = Math.round(x); return `${Math.floor(r / 60)}:${String(r % 60).padStart(2, "0")}`; };
   console.log(`[dyn] film ${f.id}: ${out.length} shots, ${plan.total}s (target ${plan.target}s, dialogue ${plan.dialogue}s) ${out.map((x) => `${x.kind}${x.sec}`).join(" ")}`);
   return `${out.length} shots, ${mm(plan.total)} (target ${mm(plan.target)}, dialogue ${mm(plan.dialogue)})${plan.notes.length ? ` · ${plan.notes.join(" ")}` : ""}`;
@@ -654,6 +669,42 @@ async function scoreTick(f: Film) {
   } catch (e: any) { sc.error = e.message; if (sc.tries >= 2 || /Insufficient|rejected/i.test(e.message)) sc.status = "failed"; }
 }
 
+// Muzik latar ikut babak: satu cue bagi setiap babak, panjang = jumlah shot babak itu (+4 s untuk crossfade)
+function sceneCues(f: Film, scenes: Scene[]): NonNullable<Film["cues"]> {
+  const d = f.dyn!, n = d.texts.length;
+  return d.texts.map((text, k) => {
+    const sec = scenes.filter((x) => x.from === k && !x.cut).reduce((t, x) => t + secOf(f, x), 0);
+    return { scene: k, status: "pending" as const, tries: 0, sec: Math.min(120, Math.ceil(sec + 4)), prompt: sceneMusicPrompt({ scene: k, n, text, context: d.context, music: d.dirs[k]?.music, sec: Math.round(sec) }) };
+  }).filter((c) => c.sec > 4);
+}
+
+async function cuesTick(f: Film) {
+  const key = nereoKey();
+  for (const c of f.cues || []) {
+    if (c.status === "done" || c.status === "failed") continue;
+    if (!key) { c.status = "failed"; c.error = NO_NEREO; continue; }
+    try {
+      if (c.status === "submitted") {
+        const st = await audioStatus(key, c.statusUrl!);
+        if (st.state === "completed") {
+          await mkdir(clipDir(f.id), { recursive: true });
+          await writeFile(path.join(clipDir(f.id), `cue-${c.scene}.mp3`), await downloadAudio(key, st.url!));
+          c.status = "done"; c.error = undefined;
+        } else if (st.state === "failed") { c.error = st.error; c.status = c.tries >= 2 ? "failed" : "pending"; }
+      }
+    } catch (e: any) { c.error = e.message; }
+  }
+  let active = (f.cues || []).filter((c) => c.status === "submitted").length;
+  for (const c of (f.cues || []).filter((x) => x.status === "pending")) {
+    if (active >= 3 || !key) break;
+    try {
+      c.tries++;
+      const { statusUrl } = await submitAudio(key, { prompt: c.prompt, duration: c.sec, reference_audio_urls: [] });
+      c.statusUrl = statusUrl; c.status = "submitted"; c.error = undefined; active++;
+    } catch (e: any) { c.error = e.message; if (c.tries >= 2 || /Insufficient|rejected/i.test(e.message)) c.status = "failed"; }
+  }
+}
+
 // Selaraskan suara SWD Voice dengan bibir klip (sama seperti cantuman biasa); pulangkan fail audio sejajar 0:00
 async function alignVoice(video: string, aud: string, work: string, k: number, dur: number): Promise<{ file: string; warped: boolean }> {
   const plan = await syncPlan(video, aud);
@@ -728,6 +779,7 @@ async function editFilm(f: Film, out: string): Promise<{ drift: Set<number>; edi
   // 3) Render bahagian video (dipotong) + bahagian audio dengan ruang L/J-cut
   const keep = dec.decisions.map((d, k) => ({ d, x: srcs[k] })).filter((y) => !y.d.drop);
   const vparts: string[] = [], aparts: { file: string; at: number }[] = [];
+  const span = new Map<number, [number, number]>();
   let t = 0;
   for (let k = 0; k < keep.length; k++) {
     const { d, x } = keep[k], len = Math.max(0.5, d.out - d.in), lastPart = k === keep.length - 1;
@@ -756,6 +808,8 @@ async function editFilm(f: Film, out: string): Promise<{ drift: Set<number>; edi
         "-af", `${clean}volume=${x.vol},afade=t=in:d=${fin.toFixed(2)},afade=t=out:st=${Math.max(0, alen - fout).toFixed(2)}:d=${fout.toFixed(2)}`, ao], { timeout: 60000 }).catch(() => {});
       if (existsSync(ao)) aparts.push({ file: ao, at: Math.max(0, t - pre) });
     }
+    const sc = x.s.from ?? 0, sp0 = span.get(sc);
+    span.set(sc, [sp0 ? sp0[0] : t, t + realLen]);
     t += realLen;
   }
   const total = t;
@@ -770,10 +824,22 @@ async function editFilm(f: Film, out: string): Promise<{ drift: Set<number>; edi
   const inputs: string[] = [], chains: string[] = [];
   aparts.forEach((a, n) => { inputs.push("-i", a.file); chains.push(`[${n}:a]adelay=${Math.round(a.at * 1000)}:all=1,apad=whole_dur=${total.toFixed(2)}[a${n}]`); });
   const N = aparts.length;
-  const score = path.join(dir, "score.mp3"), hasScore = f.score?.status === "done" && existsSync(score);
+  const score = path.join(dir, "score.mp3");
+  // Muzik ikut babak: setiap cue diletak di awal babaknya dalam garis masa akhir, bertindih ~0.8 s dengan babak sebelumnya (crossfade)
+  const cues = (f.cues || []).filter((c) => c.status === "done" && span.has(c.scene) && existsSync(path.join(dir, `cue-${c.scene}.mp3`)));
+  const hasCues = cues.length > 0, hasScore = !hasCues && f.score?.status === "done" && existsSync(score);
   let graph = chains.join(";") + ";";
   graph += N ? `${aparts.map((_, n) => `[a${n}]`).join("")}amix=inputs=${N}:normalize=0:duration=longest,atrim=0:${total.toFixed(2)}[dlg]` : `anullsrc=r=44100:cl=stereo,atrim=0:${total.toFixed(2)}[dlg]`;
-  if (hasScore) {
+  if (hasCues) {
+    const cl: string[] = [];
+    cues.forEach((c, q) => {
+      const [a, b] = span.get(c.scene)!, at = Math.max(0, a - 0.8), len = Math.min(c.sec, b - a + 1.6);
+      inputs.push("-i", path.join(dir, `cue-${c.scene}.mp3`));
+      cl.push(`[${N + q}:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:${len.toFixed(2)},afade=t=in:d=1.2,afade=t=out:st=${Math.max(0, len - 1.8).toFixed(2)}:d=1.8,adelay=${Math.round(at * 1000)}:all=1,apad=whole_dur=${total.toFixed(2)}[c${q}]`);
+    });
+    graph += `;${cl.join(";")};${cues.map((_, q) => `[c${q}]`).join("")}amix=inputs=${cues.length}:normalize=0:duration=longest,atrim=0:${total.toFixed(2)},volume=0.26[bed]`;
+    graph += `;[dlg]asplit=2[dmix][key];[bed][key]sidechaincompress=threshold=0.02:ratio=8:attack=15:release=400[duck];[dmix][duck]amix=inputs=2:normalize=0:duration=first[mix]`;
+  } else if (hasScore) {
     inputs.push("-stream_loop", "-1", "-i", score);
     graph += `;[dlg]asplit=2[dmix][key];[${N}:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:${total.toFixed(2)},volume=0.26[bed];[bed][key]sidechaincompress=threshold=0.02:ratio=8:attack=15:release=400[duck];[dmix][duck]amix=inputs=2:normalize=0:duration=first[mix]`;
   } else graph += `;[dlg]anull[mix]`;
@@ -788,7 +854,7 @@ async function editFilm(f: Film, out: string): Promise<{ drift: Set<number>; edi
   await rename(out + ".part.mp4", out);
   await rm(work, { recursive: true, force: true });
   const mm = (x: number) => { const r = Math.round(x); return `${Math.floor(r / 60)}:${String(r % 60).padStart(2, "0")}`; };
-  const notes = [...dec.notes, hasScore ? "Background music + room tone mixed under the dialogue with automatic ducking." : f.score ? "Background music could not be generated; clip ambience only." : "", `Final length ${mm(total)}.`].filter(Boolean);
+  const notes = [...dec.notes, hasCues ? `Background music composed for each scene (${cues.length}/${span.size}), crossfaded between scenes and ducked under the dialogue.` : hasScore ? "Background music + room tone mixed under the dialogue with automatic ducking." : f.cues || f.score ? "Background music could not be generated." : "", `Final length ${mm(total)}.`].filter(Boolean);
   return { drift, edit: { decisions: dec.decisions, notes, length: Math.round(total) } };
 }
 

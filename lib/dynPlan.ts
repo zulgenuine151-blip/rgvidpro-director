@@ -198,3 +198,61 @@ export function dramaticStage(scene: number, n: number): string {
   if (p >= 0.25) return "RISING TENSION — emotion grows from the previous scene; each shot is a step further, never the same expression again.";
   return "SETUP — calm, natural beginning; introduce the characters and place before the conflict.";
 }
+
+// ===== Watak dalam bingkai (peringkat skrip) =====
+// Setiap shot diberitahu siapa yang KELIHATAN: watak yang disebut dalam aksi shot ini, yang bercakap, pendengar reaksi,
+// dan watak yang sudah "masuk" ke babak ini lebih awal. Watak lain dilarang muncul (cth isteri belum pulang).
+const mentions = (text: string, name: string) => new RegExp(`(^|[^\\p{L}])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^\\p{L}]|$)`, "iu").test(text || "");
+
+const ARRIVE = /\b(pulang|masuk|tiba|datang|sampai|muncul|balik|enters?|arrives?|comes? (in|home|back)|walks? in)\b/i;
+const sentences = (t: string) => (t || "").split(/(?<=[.!?…])\s+/).map((x) => x.trim()).filter(Boolean);
+// Watak sebagai SUBJEK ayat: nama muncul dalam 4 perkataan pertama ayat (cth "Aina terkaku", "Petang, Hafiz pulang")
+const subjectsOf = (t: string, cast: string[]) => {
+  const out = new Set<string>();
+  for (const sn of sentences(t)) { const head = sn.split(/\s+/).slice(0, 4).join(" "); for (const c of cast) if (mentions(head, c)) out.add(c); }
+  return out;
+};
+
+export function presencePlan(shots: ShotSpec[], beats: BeatInfo[], texts: string[], cast: string[]): string[] {
+  const out: string[] = new Array(shots.length).fill("");
+  if (!cast.length) return out;
+  for (let s = 0; s < texts.length; s++) {
+    const idx = shots.map((x, k) => (x.scene === s ? k : -1)).filter((k) => k >= 0);
+    if (!idx.length) continue;
+    // Watak babak: subjek dalam teks babak + penutur + pendengar reaksi
+    const sceneCast = subjectsOf(texts[s], cast);
+    for (const k of idx) { const x = shots[k]; if (x.who && cast.includes(x.who)) sceneCast.add(x.who); if (x.listener && cast.includes(x.listener)) sceneCast.add(x.listener); }
+    if (!sceneCast.size) for (const c of cast) if (mentions(texts[s], c)) sceneCast.add(c);
+    // Watak yang TIBA dalam babak ini: hanya kelihatan selepas ayat ketibaannya
+    const arrival = new Map<string, string>();
+    for (const sn of sentences(texts[s])) if (ARRIVE.test(sn)) for (const c of subjectsOf(sn, cast)) if (!arrival.has(c)) arrival.set(c, sn);
+    for (const k of idx) {
+      const x = shots[k], b = beats[k];
+      const seen = `${(b?.before.split("Earlier in this scene: ")[1]) || ""} ${b?.now || ""}`;
+      const inFrame = new Set<string>();
+      for (const c of sceneCast) {
+        const arr = arrival.get(c);
+        const speaking = (x.kind === "line" || x.kind === "cont") && x.who === c;
+        if (speaking || x.listener === c || !arr || seen.includes(arr.slice(0, 40))) inFrame.add(c);
+      }
+      if (!inFrame.size) continue;
+      const absent = cast.filter((c) => !inFrame.has(c));
+      out[k] = `CHARACTERS IN FRAME: ${[...inFrame].join(" and ")}${inFrame.size === 1 ? " only" : ""}.` +
+        (absent.length ? ` ${absent.join(" and ")} must NOT appear anywhere in this shot — not in the background, not in a doorway, not as a reflection.` : "");
+    }
+  }
+  return out;
+}
+
+// ===== Muzik latar ikut babak =====
+export function sceneMusicPrompt(o: { scene: number; n: number; text: string; context?: string; music?: string; sec: number }): string {
+  const stage = dramaticStage(o.scene, o.n).split(" — ")[0];
+  return [
+    `Instrumental film underscore for scene ${o.scene + 1} of ${o.n} of a short film${o.context ? ` (${o.context})` : ""}, about ${o.sec} seconds long.`,
+    `What happens in this scene: ${o.text.length > 600 ? o.text.slice(0, 600) + "…" : o.text}`,
+    `Dramatic stage: ${stage}. The music must match this scene's emotion and intensity exactly (e.g. quiet unease, rising tension, a heavy dramatic hit, grief, regret, warmth) and follow how it develops through the scene.`,
+    o.music?.trim() ? `Music direction from the director: ${o.music.trim()}.` : "",
+    `Low, subtle mix that sits under dialogue; start and end softly so it crossfades with the neighbouring scenes. Add a very quiet natural room tone underneath.`,
+    `Strictly no vocals, no singing, no humming, no choir, no speech, no whispering, no lyrics.`,
+  ].filter(Boolean).join(" ");
+}
