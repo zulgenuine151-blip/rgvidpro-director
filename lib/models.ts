@@ -1,14 +1,17 @@
 import { videoModels, type VideoModel, audioRefParam } from "./swdbot";
 import { MODEL_CHOICES } from "./templates";
+import { cinKey, cinDraftModel, isCin, CIN_WALLET } from "./cinapi";
 
-export type Choice = { id: string; label: string; group: string; credits: number | null; maxImages?: number; lipsync?: boolean; durations?: number[]; resolutions?: string[]; pricing?: Record<string, number> };
+export type Choice = { id: string; label: string; group: string; credits: number | null; wallet?: string; maxImages?: number; lipsync?: boolean; durations?: number[]; resolutions?: string[]; pricing?: Record<string, number> };
 
 // Model khas (avatar, tukar gerakan, face swap, lip-sync) tidak sesuai untuk template biasa
 const SKIP = /motion|avatar|swap|omnihuman|lipsync|lip-sync/;
 const norm = (id: string) => id.toLowerCase().replace(/\./g, "-");
 
 // Kumpulan paparan: Seedance 2.5 dahulu, kemudian Seedance lain, kemudian keluarga lain
+export const DRAFT_GROUP = "Seedance 2.5 Draft (SWD Fix key)";
 export function groupOf(id: string): string {
+  if (isCin(id)) return DRAFT_GROUP;
   const n = norm(id);
   if (n.startsWith("seedance-2-5")) return "Seedance 2.5";
   if (n.startsWith("seedance-2")) return "Seedance 2.0";
@@ -20,7 +23,7 @@ export function groupOf(id: string): string {
   if (n.startsWith("grok")) return "Grok Imagine";
   return "Others";
 }
-const ORDER = ["Seedance 2.5", "Seedance 2.0", "Seedance (older)", "Kling", "Google Veo / Gemini", "MiniMax / Hailuo", "Wan", "Grok Imagine", "Others"];
+const ORDER = [DRAFT_GROUP, "Seedance 2.5", "Seedance 2.0", "Seedance (older)", "Kling", "Google Veo / Gemini", "MiniMax / Hailuo", "Wan", "Grok Imagine", "Others"];
 
 export function sortModels<T extends { id: string; credits: number | null }>(list: T[]): T[] {
   return list.slice().sort((a, b) => ORDER.indexOf(groupOf(a.id)) - ORDER.indexOf(groupOf(b.id)) || (a.credits ?? 9e9) - (b.credits ?? 9e9));
@@ -34,8 +37,11 @@ function usable(m: VideoModel) {
 export async function allowedChoices(): Promise<Choice[]> {
   let list: VideoModel[] = [];
   try { list = await videoModels(); } catch {}
-  if (!list.length) return MODEL_CHOICES.map((m) => ({ ...m, group: groupOf(m.id), credits: null }));
-  return sortModels(list.filter(usable)).map((m) => ({ id: m.id, label: m.name, group: groupOf(m.id), credits: m.credits, maxImages: m.maxImages, lipsync: !!audioRefParam(m), durations: m.durations, resolutions: m.resolutions, pricing: m.pricing }));
+  // Seedance 2.5 Draft (cinAPI) — hanya jika kunci SWD Fix disambung; harga dalam kredit SWD Fix
+  const d = cinKey() ? cinDraftModel() : null;
+  const draft: Choice[] = d ? [{ id: d.id, label: d.name, group: DRAFT_GROUP, credits: d.pricing["5"], wallet: CIN_WALLET, maxImages: d.maxImages, lipsync: true, durations: d.durations, resolutions: d.resolutions, pricing: d.pricing }] : [];
+  if (!list.length) return [...draft, ...MODEL_CHOICES.map((m) => ({ ...m, group: groupOf(m.id), credits: null }))];
+  return [...draft, ...sortModels(list.filter(usable)).map((m) => ({ id: m.id, label: m.name, group: groupOf(m.id), credits: m.credits, maxImages: m.maxImages, lipsync: !!audioRefParam(m), durations: m.durations, resolutions: m.resolutions, pricing: m.pricing }))];
 }
 
 // Model lalai template (cth "seedance-2-0-fast") dipadankan dengan id katalog semasa (cth "seedance-2.0-fast-pe")

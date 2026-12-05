@@ -11,6 +11,7 @@ import { saveSound } from "@/lib/sound";
 import { TEMPLATE_DURATIONS, templateLayout } from "@/lib/shots";
 import { arrangeRefs, refRules, MAX_PLACE_IMAGES, PLACE_REQUIRED, NO_PLACE_SLOT, NO_SWD_VOICE } from "@/lib/refs";
 import { startTemplateFilm } from "@/lib/templateFilm";
+import { isCin, cinDraftModel, cinKey, NO_CIN } from "@/lib/cinapi";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -46,7 +47,10 @@ export async function POST(req: Request) {
     let duration = want;
     // Sesuaikan durasi & resolusi dengan apa yang model ini sokong
     let resolution = typeof body.resolution === "string" && /^\d{3,4}p$/.test(body.resolution) ? body.resolution : t.defaults.resolution;
-    const info = (await videoModels().catch(() => [])).find((m) => m.id === model);
+    // Seedance 2.5 Draft (kunci SWD Fix): bukan model katalog Swdbot — sentiasa melalui enjin filem (lib/film.ts)
+    const cin = isCin(model);
+    if (cin && !cinKey()) return NextResponse.json({ error: NO_CIN, needFix: true }, { status: 400 });
+    const info = cin ? cinDraftModel() : (await videoModels().catch(() => [])).find((m) => m.id === model);
     if (info?.resolutions.length && !info.resolutions.includes(resolution))
       resolution = info.resolutions.includes("720p") ? "720p" : info.resolutions[0];
     const durs = info?.durations.length ? info.durations : model.startsWith("veo-") ? [8] : [5, 10];
@@ -57,7 +61,7 @@ export async function POST(req: Request) {
     let { plan } = templateLayout(model, durs, want, !!(info && nereoOn && audioRefParam(info)), dialogIn);
     // Drama dengan muzik latar SWD Voice: guna enjin filem (walaupun satu shot) supaya muzik boleh dicampur
     const music = NO_SWD_VOICE.has(t.slug) && body.music === true && (!!nereoKey() || !!elKey()) && !!info;
-    if (music && !plan.multi) plan = { ...plan, multi: true };
+    if ((music || cin) && !plan.multi) plan = { ...plan, multi: true };
     if (!plan.multi || !info) duration = plan.sec;
     // Gambar tempat (lokasi tetap) dihantar berasingan; wajib untuk template cerita/drama
     const places = (Array.isArray(body.places) ? body.places : []).filter((x: unknown): x is string => typeof x === "string" && x.startsWith("data:image/") && x.length < 8_000_000).slice(0, MAX_PLACE_IMAGES);

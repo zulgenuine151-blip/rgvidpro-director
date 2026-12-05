@@ -80,7 +80,7 @@ function buildBrief(tpl: Tpl, vals: Record<string, string>, aspect: string, voic
   ].join("\n");
 }
 
-export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?: Record<string, Price> | null; models: { id: string; label: string; group?: string; credits?: number | null; maxImages?: number; lipsync?: boolean; durations?: number[]; resolutions?: string[]; pricing?: Record<string, number> }[] }) {
+export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?: Record<string, Price> | null; models: { id: string; label: string; group?: string; credits?: number | null; wallet?: string; maxImages?: number; lipsync?: boolean; durations?: number[]; resolutions?: string[]; pricing?: Record<string, number> }[] }) {
   setLivePrices(prices); // harga terkini dari Swdbot (dihantar oleh pelayan)
   const router = useRouter();
   const [vals, setVals] = useState<Record<string, string>>(() =>
@@ -233,7 +233,9 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
                   ? <>🎞️ {layout.secs.length} shots ({layout.secs.join(" + ")} sec = {layout.total} sec), stitched into one video · two characters talk, so each speaker gets their own short shot and the lips match.</>
                   : <>🎞️ {plan.shots} shots × {plan.sec} sec{plan.total !== duration ? ` (= ${plan.total} sec)` : ""}, rendered separately and stitched into one video{plan.dialog ? " · one dialogue line per shot for lip-sync" : ""}.</>
                 : plan.sec !== duration ? <>This engine makes {plan.sec} sec in one shot.</> : <>One shot of {plan.sec} sec.</>}
-              {estCredits != null && <> ≈<b className="text-zinc-200">{Number(estCredits.toFixed(2))} credits{genRes ? ` @ ${genRes}` : ""}</b> (Swdbot price list; a larger amount is held briefly while generating and the difference is refunded).</>}
+              {estCredits != null && (cur?.wallet
+                ? <> ≈<b className="text-zinc-200">{Math.ceil(estCredits)} {cur.wallet} credits @ 480p</b> (Seedance 2.5 Draft, billed from your {cur.wallet} balance — not Swdbot credits; failed shots are retried automatically and refunded).</>
+                : <> ≈<b className="text-zinc-200">{Number(estCredits.toFixed(2))} credits{genRes ? ` @ ${genRes}` : ""}</b> (Swdbot price list; a larger amount is held briefly while generating and the difference is refunded).</>)}
             </p>
           </div>
           {resChoices.includes("480p") && resChoices.length > 1 && (
@@ -247,7 +249,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
             <select className="input [color-scheme:dark]" value={model} onChange={(e) => setModel(e.target.value)}>
               {Array.from(new Set(models.map((m) => m.group || "Model"))).map((g) => (
                 <optgroup key={g} label={g}>
-                  {models.filter((m) => (m.group || "Model") === g).map((m) => <option key={m.id} value={m.id}>{m.label}{nereoOn && m.lipsync ? " 👄" : ""}{(() => { const r = resFor(m); const c = creditsFor(m, r); return c != null ? ` · ≈${Number(c.toFixed(2))} credits${r ? ` @ ${r}` : ""}` : ""; })()}</option>)}
+                  {models.filter((m) => (m.group || "Model") === g).map((m) => <option key={m.id} value={m.id}>{m.label}{nereoOn && m.lipsync ? " 👄" : ""}{(() => { const r = resFor(m); const c = creditsFor(m, r); return c != null ? ` · ≈${m.wallet ? Math.ceil(c) : Number(c.toFixed(2))} ${m.wallet ? m.wallet + " " : ""}credits${r ? ` @ ${r}` : ""}` : ""; })()}</option>)}
                 </optgroup>
               ))}
             </select>

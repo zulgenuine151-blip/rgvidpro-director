@@ -4,6 +4,7 @@ import { audioCapable, filmModels, maxSceneSec, sceneCost } from "@/lib/film";
 import { credits, audioRefParam } from "@/lib/swdbot";
 import { groupOf, sortModels } from "@/lib/models";
 import { currentOwner, NO_KEY } from "@/lib/userkey";
+import { isCin, CIN_DRAFT, CIN_WALLET } from "@/lib/cinapi";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,8 +19,10 @@ export async function GET() {
     try { balance = await credits(); } catch {}
     return NextResponse.json({
       balance,
-      cheapest: list[0]?.id ?? null,
-      models: sortModels(list).map((m) => ({ id: m.id, name: m.name, group: groupOf(m.id), credits: m.credits, maxSec: maxSceneSec(m),
+      cheapest: list.find((m) => !isCin(m.id))?.id ?? list[0]?.id ?? null,
+      // Drama & Long Film: Seedance 2.5 Draft (kunci SWD Fix) dipilih secara lalai jika disambung
+      preferred: list.some((m) => m.id === CIN_DRAFT) ? CIN_DRAFT : null,
+      models: sortModels(list).map((m) => ({ id: m.id, name: m.name, group: groupOf(m.id), credits: m.credits, wallet: isCin(m.id) ? CIN_WALLET : undefined, maxSec: maxSceneSec(m),
         cost: Object.fromEntries([15, 30].flatMap((s) => m.resolutions.map((r) => [`${r}:${s}`, sceneCost(m, s, r)]))), resolutions: m.resolutions, maxImages: m.maxImages, audio: audioCapable(m), lipsync: !!audioRefParam(m) })),
     });
   } catch (e: any) {

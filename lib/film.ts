@@ -18,16 +18,19 @@ import { uploadImage } from "./swdbot";
 import { elKey, composeMusic, transcribe, cloneVoice, deleteVoice, speak, NO_EL, dubKey, dubCredits } from "./elevenlabs";
 import { userKey } from "./userkey";
 import { credits as swdCredits, chargeCredits } from "./swdbot";
-import { cinKey, submitFix, fixStatus, downloadFix, NO_CIN, fixCredits, FIX_MIN, FIX_MAX, type FixMode, type FixRes } from "./cinapi";
+import { cinKey, submitFix, fixStatus, downloadFix, NO_CIN, fixCredits, FIX_MIN, FIX_MAX, type FixMode, type FixRes, isCin, cinDraftModel, submitDraft, draftStatus } from "./cinapi";
 import { nereoKey, submitAudio, audioStatus, downloadAudio, NO_NEREO, submitLipsync, videoStatus, estimateLipsync, submitStems } from "./nereo";
 
 const run = promisify(execFile);
 const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), "storage");
 const CONCURRENT = 3;
 const MAX_TRIES = 3;
+// Seedance 2.5 Draft (cinAPI): kadar berjaya lebih rendah, kegagalan dipulangkan kredit → lebih banyak percubaan automatik
+const MAX_TRIES_CIN = 5;
+const triesFor = (f: { model: string }) => (isCin(f.model) ? MAX_TRIES_CIN : MAX_TRIES);
 
 export interface SceneAudio { status: "pending" | "submitted" | "done" | "failed"; prompt: string; statusUrl?: string; tries: number; error?: string; url?: string; fit?: boolean; checked?: boolean }
-export interface Scene { i: number; text: string; line?: string; dir?: Direction; aud?: SceneAudio; prompt: string; status: "pending" | "submitted" | "done" | "failed"; job?: string; charged?: number; tries: number; error?: string; noLip?: boolean; lipUsed?: boolean; retry?: number; mute?: boolean; drift?: boolean; sec?: number; from?: number; part?: number; parts?: number; kind?: ShotKind; frame?: string; safe?: boolean; cut?: boolean; flip?: boolean;
+export interface Scene { i: number; text: string; via?: "cin"; cin?: number; line?: string; dir?: Direction; aud?: SceneAudio; prompt: string; status: "pending" | "submitted" | "done" | "failed"; job?: string; charged?: number; tries: number; error?: string; noLip?: boolean; lipUsed?: boolean; retry?: number; mute?: boolean; drift?: boolean; sec?: number; from?: number; part?: number; parts?: number; kind?: ShotKind; frame?: string; safe?: boolean; cut?: boolean; flip?: boolean;
   // SWD Fix: shot siap dibina semula dengan watak/prop daripada gambar (klip asal disimpan untuk Undo)
   fix?: { status: "submitted" | "done" | "failed"; call?: string; mode: FixMode; res: FixRes; images: string[]; prompt?: string; est: number; charged?: number; error?: string; since?: number; backup?: boolean };
   // SWD Dub: betulkan sebutan suara model video, satu giliran bercakap pada satu masa (klip asal disimpan untuk Undo)
@@ -75,13 +78,16 @@ export function filmCapable(m: VideoModel) {
     && m.durations.some((d) => d >= SCENE_SEC) && !m.required.some((r) => /image|video|audio/.test(r));
 }
 export async function filmModels() {
-  return (await videoModels()).filter(filmCapable).sort((a, b) => (sceneCost(a, 15) ?? 9e9) - (sceneCost(b, 15) ?? 9e9));
+  // Seedance 2.5 Draft (kunci SWD Fix) disenaraikan jika kunci itu disambung — dipilih secara lalai untuk Drama & Long Film
+  const cin: VideoModel[] = cinKey() ? [cinDraftModel()] : [];
+  const sw = await videoModels().catch((e) => { if (cin.length) return [] as VideoModel[]; throw e; });
+  return [...cin, ...sw.filter(filmCapable).sort((a, b) => (sceneCost(a, 15) ?? 9e9) - (sceneCost(b, 15) ?? 9e9))];
   // (paparan dikumpul ikut keluarga di route plan; susunan di sini termurah dahulu)
 }
 
 // Model yang boleh hasilkan suara: ada pilihan generate_audio, atau keluarga yang menjana audio sendiri (Seedance 2.x, Veo)
 export function audioCapable(m: VideoModel) {
-  return m.params.includes("generate_audio") || /^seedance-2/.test(m.id) || /^veo/.test(m.id);
+  return m.params.includes("generate_audio") || /^seedance-2/.test(m.id) || /^veo/.test(m.id) || isCin(m.id);
 }
 
 // Panjang babak: ikut pilihan pengguna (15/30) jika model sokong, jika tidak yang terpanjang ≤ pilihan
@@ -191,6 +197,24 @@ export async function filmTick(id: number) {
     if (f.stage === "scenes") {
       // 1) semak babak yang sedang dijana
       for (const s of f.scenes.filter((x) => x.status === "submitted")) {
+        // Seedance 2.5 Draft (cinAPI, kunci SWD Fix)
+        if (s.via === "cin") {
+          try {
+            const key = cinKey();
+            if (!key) { s.error = NO_CIN; continue; }
+            const st = await draftStatus(key, s.job!);
+            if (st.state === "done") {
+              await mkdir(clipDir(id), { recursive: true });
+              await writeFile(path.join(clipDir(id), `${s.i}.mp4`), await downloadFix(key, st.url!));
+              s.status = "done"; s.error = undefined; s.cin = st.charged;
+            } else if (st.state === "failed") {
+              if (SENSITIVE_ERROR.test(st.error || "") && !s.safe) { s.safe = true; s.tries = Math.max(0, s.tries - 1); s.status = "pending"; s.error = undefined; continue; }
+              if (f.lipsync && !s.noLip && AUDIO_REF_ERROR.test(st.error || "")) { s.noLip = true; s.tries = Math.max(0, s.tries - 1); s.status = "pending"; s.error = undefined; continue; }
+              s.error = st.error; s.status = s.tries >= triesFor(f) ? "failed" : "pending";
+            }
+          } catch (e: any) { s.error = e.message; }
+          continue;
+        }
         try {
           const st = await jobStatus(s.job!);
           if (st.state === "completed") {
@@ -234,13 +258,25 @@ export async function filmTick(id: number) {
           const extra: Record<string, unknown> = {};
           if (f.audio || lip) extra.generate_audio = true;
           if (lip) extra[f.lipsync!] = f.lipsync === "audio_url" ? s.aud!.url : [s.aud!.url];
+          if (isCin(f.model)) {
+            // Seedance 2.5 Draft: menjana suara sendiri; rujukan audio (lip-sync) dihantar sebagai audio_urls
+            const key = cinKey();
+            if (!key) throw new Error(NO_CIN + " (401)");
+            const { id: call } = await submitDraft(key, {
+              prompt: lip ? lipsyncPrompt(s.safe ? safePrompt(s.prompt) : s.prompt, !!s.line?.trim()) : s.safe ? safePrompt(s.prompt) : s.prompt,
+              images: imgs, audio: lip ? [s.aud!.url!] : [], duration: secOf(f, s), aspect: f.aspect,
+              idem: `rgvid-film-${id}-${s.i}-${s.tries}`,
+            });
+            s.job = call; s.via = "cin"; s.status = "submitted"; s.error = undefined; s.lipUsed = lip; active++;
+            continue;
+          }
           const { jobId } = await generate({
             idempotencyKey: `rgvid-film-${id}-${s.i}-${s.tries}${lip ? "" : "-n"}${s.retry ? `-r${s.retry}` : ""}${s.safe ? "-s" : ""}${s.frame ? "-f" : ""}`, model: f.model,
             prompt: lip ? lipsyncPrompt(s.safe ? safePrompt(s.prompt) : s.prompt, !!s.line?.trim()) : s.safe ? safePrompt(s.prompt) : s.prompt,
             duration: secOf(f, s), aspect_ratio: f.aspect, resolution: f.resolution, image_urls: imgs,
             extra: Object.keys(extra).length ? extra : undefined,
           });
-          s.job = jobId; s.status = "submitted"; s.error = undefined; s.lipUsed = lip; active++;
+          s.job = jobId; s.via = undefined; s.status = "submitted"; s.error = undefined; s.lipUsed = lip; active++;
         } catch (e: any) {
           s.error = e.message;
           if (/429|concurrent/i.test(e.message)) { s.tries--; break; } // cuba lagi kemudian
@@ -248,7 +284,7 @@ export async function filmTick(id: number) {
           if (/402|Insufficient|rejected|401/i.test(e.message)) { s.status = "failed"; break; }
           // Model menolak rujukan audio: cuba semula tanpa lip-sync (audio masih digabung selepas itu)
           if (lip && /400|422|audio|image|reference/i.test(e.message)) { s.noLip = true; s.tries--; continue; }
-          if (s.tries >= MAX_TRIES) s.status = "failed";
+          if (s.tries >= triesFor(f)) s.status = "failed";
         }
       }
       if (f.score) await scoreTick(f);
@@ -334,6 +370,14 @@ export async function filmTick(id: number) {
   }
 }
 
+// Ringkasan kos Seedance 2.5 Draft (baki SWD Fix, bukan kredit Swdbot)
+function cinNote(f: Film): string {
+  const c = f.scenes.filter((s) => s.status === "done" && s.via === "cin");
+  if (!c.length) return "";
+  const used = c.reduce((a, s) => a + (s.cin || 0), 0);
+  return `${c.length} scene(s) made with Seedance 2.5 Draft (480p)${used ? ` · ${used} SWD Fix credits used` : ""} — billed from your SWD Fix balance, not Swdbot credits.`;
+}
+
 // Peringkat akhir aliran biasa: (pilihan) buang muzik model, campur muzik latar SWD Voice, kemudian siap
 async function finishClassic(f: Film, _ok: boolean) {
   const id = f.id;
@@ -344,7 +388,7 @@ async function finishClassic(f: Film, _ok: boolean) {
     const noAud = f.sound === "nereo" ? f.scenes.filter((s) => s.status === "done" && s.aud?.status === "failed").map((s) => s.i + 1) : [];
     const lipBad = f.scenes.filter((s) => s.lip?.status === "failed").map((s) => s.i + 1);
     const off = f.scenes.filter((s) => s.drift).map((s) => s.i + 1);
-    const notes = [music ? `Background music (${f.cues?.some((c) => c.via === "el" && c.status === "done") ? "SWD Music" : "SWD Voice"}) added${f.iso?.status === "done" ? "; the video model's own music was removed (dialogue & sound effects kept)" : f.iso?.status === "failed" ? "; the video model's own music could not be separated, so it is still underneath" : ""} — music is lowered when characters speak.` : f.cues?.length ? `Background music could not be generated${f.cues.find((c) => c.error)?.error ? ` (${f.cues.find((c) => c.error)!.error!.slice(0, 160)})` : ""}.` : "", bad.length ? `Scene ${bad.join(", ")} failed and was skipped.` : "", lipBad.length ? `Lip-sync failed for scene ${lipBad.join(", ")} (${f.scenes.find((s) => s.lip?.error)?.lip?.error || "error"}); the original clip was kept.` : "", off.length ? `Lips may not match the voice in scene ${off.join(", ")} — regenerate that scene from the storyboard below, or mute it.` : "", noAud.length ? `SWD Voice sound failed for scene ${noAud.join(", ")} (${f.scenes.find((s) => s.aud?.error)?.aud?.error || "error"}).` : ""].filter(Boolean).join(" ");
+    const notes = [music ? `Background music (${f.cues?.some((c) => c.via === "el" && c.status === "done") ? "SWD Music" : "SWD Voice"}) added${f.iso?.status === "done" ? "; the video model's own music was removed (dialogue & sound effects kept)" : f.iso?.status === "failed" ? "; the video model's own music could not be separated, so it is still underneath" : ""} — music is lowered when characters speak.` : f.cues?.length ? `Background music could not be generated${f.cues.find((c) => c.error)?.error ? ` (${f.cues.find((c) => c.error)!.error!.slice(0, 160)})` : ""}.` : "", bad.length ? `Scene ${bad.join(", ")} failed and was skipped.` : "", lipBad.length ? `Lip-sync failed for scene ${lipBad.join(", ")} (${f.scenes.find((s) => s.lip?.error)?.lip?.error || "error"}); the original clip was kept.` : "", off.length ? `Lips may not match the voice in scene ${off.join(", ")} — regenerate that scene from the storyboard below, or mute it.` : "", noAud.length ? `SWD Voice sound failed for scene ${noAud.join(", ")} (${f.scenes.find((s) => s.aud?.error)?.aud?.error || "error"}).` : "", cinNote(f)].filter(Boolean).join(" ");
     await updateJob(id, { status: "completed", progress: 100, result_url: `/api/media/${id}`, error: notes || null });
   }
 }
@@ -805,7 +849,7 @@ export async function regenScene(id: number, i: number): Promise<boolean> {
     if (!f || f.stage !== "done") return false;
     const s = f.scenes.find((x) => x.i === i && (x.status === "done" || x.status === "failed"));
     if (!s) return false;
-    s.status = "pending"; s.tries = 0; s.retry = (s.retry || 0) + 1; s.error = undefined; s.charged = undefined;
+    s.status = "pending"; s.tries = 0; s.retry = (s.retry || 0) + 1; s.error = undefined; s.charged = undefined; s.cin = undefined;
     s.noLip = false; s.lipUsed = undefined; s.job = undefined; s.lip = undefined; s.drift = false; s.mute = false;
     await rm(path.join(clipDir(id), `${i}.orig.mp4`), { force: true });
     await rm(path.join(clipDir(id), `${i}.prefix.mp4`), { force: true }); s.fix = undefined;
@@ -1516,7 +1560,9 @@ const lastBill: Map<number, number> = g.__rgFilmBill || (g.__rgFilmBill = new Ma
 export async function filmCredits(id: number): Promise<number | null> {
   const f = await loadFilm(id);
   if (!f) return null;
-  const done = f.scenes.filter((s) => s.status === "done" && s.job);
+  // Babak Seedance 2.5 Draft dibayar daripada baki SWD Fix (bukan Swdbot) → tidak dikira dalam kredit Swdbot
+  const done = f.scenes.filter((s) => s.status === "done" && s.job && s.via !== "cin");
+  if (!done.length && f.scenes.some((s) => s.status === "done" && s.via === "cin")) { await updateJob(id, { credits: 0 }); return 0; }
   const open = done.filter((s) => s.charged == null);
   if (open.length && Date.now() - (lastBill.get(id) || 0) > 20000) {
     lastBill.set(id, Date.now());
