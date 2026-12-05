@@ -113,7 +113,7 @@ export function allocate(targets: number[], turns: Measured[]): { shots: ShotSpe
   }
   const total = shots.reduce((a, x) => a + x.sec, 0);
   const notes: string[] = [];
-  const mm = (x: number) => `${Math.floor(x / 60)}:${String(Math.round(x % 60)).padStart(2, "0")}`;
+  const mm = (x: number) => { const r = Math.round(x); return `${Math.floor(r / 60)}:${String(r % 60).padStart(2, "0")}`; };
   if (dialogue > target) notes.push(`The recorded dialogue alone needs ${mm(dialogue)}, longer than the ${mm(target)} target, so the film is ${mm(total)}. Dialogue was not cut or sped up — shorten the script if the film must be exactly ${mm(target)}.`);
   else if (Math.abs(total - target) > UNIT) notes.push(`Film length ${mm(total)} (target ${mm(target)}).`);
   const long = turns.filter((_, k) => cuts[k].length > 1).length;

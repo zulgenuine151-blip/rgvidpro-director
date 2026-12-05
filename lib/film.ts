@@ -524,7 +524,7 @@ async function allocateDyn(f: Film): Promise<string> {
   f.scenes = out; f.stage = "scenes"; d.notes = plan.notes;
   // Muzik latar + room tone untuk keseluruhan filem (dijana serentak dengan video, dicampur dengan ducking semasa suntingan)
   if (f.sound === "nereo") f.score = { status: "pending", tries: 0, sec: Math.min(360, plan.total + 3), prompt: scorePrompt(f, plan.total) };
-  const mm = (x: number) => `${Math.floor(x / 60)}:${String(Math.round(x % 60)).padStart(2, "0")}`;
+  const mm = (x: number) => { const r = Math.round(x); return `${Math.floor(r / 60)}:${String(r % 60).padStart(2, "0")}`; };
   console.log(`[dyn] film ${f.id}: ${out.length} shots, ${plan.total}s (target ${plan.target}s, dialogue ${plan.dialogue}s) ${out.map((x) => `${x.kind}${x.sec}`).join(" ")}`);
   return `${out.length} shots, ${mm(plan.total)} (target ${mm(plan.target)}, dialogue ${mm(plan.dialogue)})${plan.notes.length ? ` · ${plan.notes.join(" ")}` : ""}`;
 }
@@ -670,7 +670,11 @@ async function editFilm(f: Film, out: string): Promise<{ drift: Set<number>; edi
       // Shot tanpa dialog tetapi klip ada suara bercakap: perlahankan (muzik/room tone menutupnya)
       src.vol = 0.3; src.flags.push("unexpected talking in a no-dialogue shot (turned down)");
     }
-    if (dialog) {
+    if (dialog && existsSync(mp3)) {
+      // Akhir dialog diukur pada rakaman SWD Voice yang bersih (audio klip ada bunyi latar); +0.6 s jika klip guna suara janaan semula model
+      const sp = await speechSpan(src.aud && src.aud !== mp3 ? src.aud : mp3);
+      if (sp) src.speechEnd = sp.end + (src.aud ? 0 : 0.6);
+    } else if (dialog) {
       const a = src.aud || (src.clipAudio ? path.join(work, `${k}.clip.wav`) : undefined);
       if (a && !src.aud) await run("ffmpeg", ["-y", "-i", video, "-vn", "-ac", "1", "-ar", "16000", a], { timeout: 60000 }).catch(() => {});
       const sp = a && existsSync(a) ? await speechSpan(a) : null;
@@ -743,7 +747,7 @@ async function editFilm(f: Film, out: string): Promise<{ drift: Set<number>; edi
   await run("ffmpeg", ["-y", "-i", vid, "-i", master, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", out + ".part.mp4"], { timeout: 240000 });
   await rename(out + ".part.mp4", out);
   await rm(work, { recursive: true, force: true });
-  const mm = (x: number) => `${Math.floor(x / 60)}:${String(Math.round(x % 60)).padStart(2, "0")}`;
+  const mm = (x: number) => { const r = Math.round(x); return `${Math.floor(r / 60)}:${String(r % 60).padStart(2, "0")}`; };
   const notes = [...dec.notes, hasScore ? "Background music + room tone mixed under the dialogue with automatic ducking." : f.score ? "Background music could not be generated; clip ambience only." : "", `Final length ${mm(total)}.`].filter(Boolean);
   return { drift, edit: { decisions: dec.decisions, notes, length: Math.round(total) } };
 }
