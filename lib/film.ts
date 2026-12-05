@@ -142,7 +142,7 @@ export async function filmTick(id: number) {
           await rename(tmp, film);
           f.iso = { status: "done" };
         } catch (e: any) { f.iso = { status: "failed", error: e.message }; }
-      } else f.iso = { status: "failed", error: st.error || "separation timed out" };
+      } else f.iso = { status: "failed", error: `${st.state}: ${st.error || ""} · outputs=${st.urls?.length ?? 0} ${(st.urls || []).map((u) => u.split("?")[0].split("/").pop()).join(",")}`.slice(0, 400) };
       await finishClassic(f, true);
       return;
     }

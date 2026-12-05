@@ -95,7 +95,9 @@ export async function audioStatus(key: string, statusUrl: string): Promise<Audio
     const outs: any[] = Array.isArray(d?.outputs) ? d.outputs : [];
     const first = outs.find((o) => /\.(mp3|wav|ogg|opus)(\?|$)/i.test(String(o?.url || o))) || outs[0];
     const url = typeof first === "string" ? first : first?.url;
-    const urls = outs.map((o) => (typeof o === "string" ? o : o?.url)).filter((x) => x && /\.(mp3|wav|ogg|opus)(\?|$)/i.test(String(x))).map(String);
+    const all = outs.map((o) => (typeof o === "string" ? o : o?.url)).filter(Boolean).map(String);
+    const aud = all.filter((x) => /\.(mp3|wav|ogg|opus|m4a|flac)(\?|$)/i.test(x));
+    const urls = aud.length ? aud : all;
     return url ? { state: "completed", url: String(url), urls } : { state: "failed", error: "SWD Voice finished but returned no audio file" };
   }
   return { state: "failed", error: nereoError(200, d) };
