@@ -763,7 +763,7 @@ export async function dubFix(id: number, i: number, edits: { k: number; text: st
       }
     } finally { busy.delete(id); dubJobs.delete(tag); }
   })();
-  return { ok: true };
+  return { ok: true, est };
 }
 
 // Kembalikan suara asal shot (percuma), kemudian cantum semula
