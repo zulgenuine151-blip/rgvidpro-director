@@ -28,7 +28,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
   const [character, setCharacter] = useState("");
   const [cast, setCast] = useState<Slot[]>([]);
   const [locs, setLocs] = useState<Slot[]>([]);
-  const [plan, setPlan] = useState(""); // jawapan ChatGPT / Claude yang ditampal (untuk senarai watak & lokasi)
+  const [planText, setPlanText] = useState(""); // jawapan ChatGPT / Claude yang ditampal (untuk senarai watak & lokasi)
   const [placeMiss, setPlaceMiss] = useState(false);
   const [scenes, setScenesRaw] = useState<string[]>([]);
   const [lines, setLines] = useState<string[]>([]);
@@ -159,7 +159,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
       return;
     }
     if (gotLines.some(Boolean) && !wantsDialog(answers)) setA("dialog", "Dialogue + narration");
-    setPlan(paste);
+    setPlanText(paste);
     setErr(""); setScenes(got, gotLines, autoAll(got).map((a, i) => ({ ...a, ...Object.fromEntries(Object.entries(gotDirs[i] || {}).filter(([, v]) => v)) }))); setMinutes(Math.min(MAX_MINUTES, Math.max(1, Math.round((got.length * sec) / 60)))); setShowPaste(false); setAgree(false);
   }
 
@@ -299,7 +299,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
           <p className="field-label">Character &amp; location photos</p>
           <NamedRefs chars={cast} setChars={(v) => { setCast(v); setPlaceMiss(false); }} places={locs} setPlaces={(v) => { setLocs(v); setPlaceMiss(false); }} style={style}
             charMax={Math.max(1, (chosen?.maxImages || 9) - Math.min(1, locs.length || 1))} missing={placeMiss}
-            source={plan} suggest={[character && `CHARACTERS: ${character.replace(/\.\s+(?=[A-Z])/g, " ; ")}`, answers.setting && `LOCATIONS: ${answers.setting.replace(/,\s*/g, " ; ")}`].filter(Boolean).join("\n")} />
+            source={planText} suggest={[character && `CHARACTERS: ${character.replace(/\.\s+(?=[A-Z])/g, " ; ")}`, answers.setting && `LOCATIONS: ${answers.setting.replace(/,\s*/g, " ; ")}`].filter(Boolean).join("\n")} />
         </div>
       </section>
 
