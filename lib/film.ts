@@ -23,7 +23,7 @@ const CONCURRENT = 3;
 const MAX_TRIES = 3;
 
 export interface SceneAudio { status: "pending" | "submitted" | "done" | "failed"; prompt: string; statusUrl?: string; tries: number; error?: string; url?: string; fit?: boolean; checked?: boolean }
-export interface Scene { i: number; text: string; line?: string; dir?: Direction; aud?: SceneAudio; prompt: string; status: "pending" | "submitted" | "done" | "failed"; job?: string; charged?: number; tries: number; error?: string; noLip?: boolean; lipUsed?: boolean; retry?: number; mute?: boolean; drift?: boolean; sec?: number; from?: number; part?: number; parts?: number; kind?: ShotKind; frame?: string; safe?: boolean;
+export interface Scene { i: number; text: string; line?: string; dir?: Direction; aud?: SceneAudio; prompt: string; status: "pending" | "submitted" | "done" | "failed"; job?: string; charged?: number; tries: number; error?: string; noLip?: boolean; lipUsed?: boolean; retry?: number; mute?: boolean; drift?: boolean; sec?: number; from?: number; part?: number; parts?: number; kind?: ShotKind; frame?: string; safe?: boolean; cut?: boolean; flip?: boolean;
   lip?: { status: "pending" | "submitted" | "done" | "failed"; statusUrl?: string; tries: number; error?: string } }
 // Panjang satu babak/shot: shot pecahan dialog (dua penutur) ada panjang sendiri, selebihnya ikut filem
 export const secOf = (f: { duration: number }, s: { sec?: number }) => s.sec || f.duration;
@@ -362,6 +362,26 @@ async function lipTick(f: Film): Promise<string> {
 }
 
 // Matikan / hidupkan dialog satu babak, kemudian cantum semula (tanpa jana semula)
+// Suntingan percuma satu shot (filem AI Director): buang dari filem, atau cermin mendatar (betulkan arah 180°), kemudian sunting semula
+export async function setShotEdit(id: number, i: number, o: { cut?: boolean; flip?: boolean }): Promise<boolean> {
+  for (let k = 0; busy.has(id) && k < 50; k++) await new Promise((r) => setTimeout(r, 200));
+  busy.add(id);
+  try {
+    const f = await loadFilm(id);
+    if (!f || f.stage !== "done" || !f.dyn) return false;
+    const s = f.scenes.find((x) => x.i === i && x.status === "done");
+    if (!s) return false;
+    if (typeof o.cut === "boolean") s.cut = o.cut;
+    if (typeof o.flip === "boolean") s.flip = o.flip;
+    if (f.scenes.every((x) => x.status !== "done" || x.cut)) { s.cut = false; return false; }
+    f.stage = "stitching";
+    await saveFilm(f);
+    last.set(id, 0);
+    await updateJob(id, { status: "processing", progress: 92, error: "Re-editing the film…" });
+    return true;
+  } finally { busy.delete(id); }
+}
+
 export async function setMute(id: number, i: number, mute: boolean): Promise<boolean> {
   for (let k = 0; busy.has(id) && k < 50; k++) await new Promise((r) => setTimeout(r, 200));
   busy.add(id);
@@ -643,7 +663,7 @@ async function editFilm(f: Film, out: string): Promise<{ drift: Set<number>; edi
   const dir = clipDir(f.id), work = path.join(dir, "edit");
   await rm(work, { recursive: true, force: true });
   await mkdir(work, { recursive: true });
-  const shots = f.scenes.filter((s) => s.status === "done" && existsSync(path.join(dir, `${s.i}.mp4`)));
+  const shots = f.scenes.filter((s) => s.status === "done" && !s.cut && existsSync(path.join(dir, `${s.i}.mp4`)));
   if (!shots.length) throw new Error("No scenes to stitch");
   const drift = new Set<number>();
   const first = await probe(path.join(dir, `${shots[0].i}.mp4`));
@@ -699,7 +719,7 @@ async function editFilm(f: Film, out: string): Promise<{ drift: Set<number>; edi
   let t = 0;
   for (let k = 0; k < keep.length; k++) {
     const { d, x } = keep[k], len = Math.max(0.5, d.out - d.in), lastPart = k === keep.length - 1;
-    const v = `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=24,format=yuv420p${k === 0 ? ",fade=t=in:st=0:d=0.5" : ""}${lastPart ? `,fade=t=out:st=${Math.max(0, len - 1.2).toFixed(2)}:d=1.2` : ""}`;
+    const v = `${x.s.flip ? "hflip," : ""}scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=24,format=yuv420p${k === 0 ? ",fade=t=in:st=0:d=0.5" : ""}${lastPart ? `,fade=t=out:st=${Math.max(0, len - 1.2).toFixed(2)}:d=1.2` : ""}`;
     const vo = path.join(work, `${k}.v.mp4`);
     await run("ffmpeg", ["-y", "-ss", d.in.toFixed(2), "-i", x.video, "-t", len.toFixed(2), "-vf", v, "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", vo], { timeout: 240000 });
     vparts.push(vo);

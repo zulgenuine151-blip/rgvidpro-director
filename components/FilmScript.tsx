@@ -4,7 +4,7 @@ import { Download, MessageSquareQuote, Volume2, VolumeX, Clapperboard, RotateCcw
 import { DIR_FIELDS, type Direction } from "@/lib/direction";
 import { cn } from "@/lib/cn";
 
-type Script = { title: string; story: string; character: string; style: string; lang: string; sceneSec: number; model: string; scenes: { i: number; text: string; line: string; dir?: Direction | null; status: string; mute?: boolean; drift?: boolean; charged?: number | null; sec?: number; from?: number | null; part?: number | null; parts?: number | null; edit?: { in: number; out: number; drop: boolean; actions: string[]; flags: string[]; suggest?: string } | null }[] };
+type Script = { title: string; story: string; character: string; style: string; lang: string; sceneSec: number; model: string; scenes: { i: number; text: string; line: string; dir?: Direction | null; status: string; mute?: boolean; drift?: boolean; charged?: number | null; sec?: number; from?: number | null; part?: number | null; parts?: number | null; edit?: { in: number; out: number; drop: boolean; actions: string[]; flags: string[]; suggest?: string } | null; cut?: boolean; flip?: boolean; dyn?: boolean }[] };
 const tc = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const ST: Record<string, { label: string; cls: string; bar: string }> = {
   done: { label: "Done", cls: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300", bar: "bg-gradient-to-r from-brand to-brand-2" },
@@ -41,6 +41,11 @@ export default function FilmScript({ id }: { id: number }) {
     if (r.ok) window.location.reload(); else { setBusy(null); alert(r.error || "Could not change this scene"); }
   }
   const [ask, setAsk] = useState<number | null>(null);
+  async function shotEdit(i: number, o: { cut?: boolean; flip?: boolean }) {
+    setBusy(i);
+    const r = await fetch(`/api/film/${id}/shot`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scene: i, ...o }) }).then((x) => x.json()).catch(() => ({}));
+    if (r.ok) window.location.reload(); else { setBusy(null); alert(r.error || "Could not edit this shot"); }
+  }
   async function regen(i: number) {
     setBusy(i);
     const r = await fetch(`/api/film/${id}/regen`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scene: i }) }).then((x) => x.json()).catch(() => ({}));
@@ -156,9 +161,21 @@ export default function FilmScript({ id }: { id: number }) {
                       <button onClick={() => setAsk(null)} disabled={busy !== null} className="rounded-lg border border-white/10 px-2.5 py-1.5 text-zinc-300 hover:bg-white/5">Cancel</button>
                     </>
                   ) : (
+                    <>
+                    {x.dyn && x.status === "done" && (
+                      <>
+                        <button onClick={() => shotEdit(x.i, { cut: !x.cut })} disabled={busy !== null} className={cn("rounded-lg border px-2.5 py-1.5 disabled:opacity-40", x.cut ? "border-red-400/40 bg-red-500/15 text-red-200" : "border-white/10 text-zinc-300 hover:bg-white/5")}>
+                          {x.cut ? "↩ Put back in film" : "🗑️ Remove from film"}
+                        </button>
+                        <button onClick={() => shotEdit(x.i, { flip: !x.flip })} disabled={busy !== null} title="Mirror the picture left↔right to fix the 180° screen direction (free)" className={cn("rounded-lg border px-2.5 py-1.5 disabled:opacity-40", x.flip ? "border-brand/40 bg-brand/15 text-brand-2" : "border-white/10 text-zinc-300 hover:bg-white/5")}>
+                          ⇋ {x.flip ? "Mirrored" : "Mirror shot"}
+                        </button>
+                      </>
+                    )}
                     <button onClick={() => setAsk(x.i)} disabled={busy !== null} className={cn("inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 disabled:opacity-40", x.drift ? "border-amber-400/40 bg-amber-400/10 font-semibold text-amber-200 hover:bg-amber-400/20" : "border-white/10 text-zinc-300 hover:bg-white/5")}>
                       <RotateCcw className="h-3.5 w-3.5" /> Regenerate scene
                     </button>
+                    </>
                   )}
                 </div>
               )}
