@@ -1,0 +1,143 @@
+// ===== AI Director: perancang shot dinamik berasaskan audio sebenar (Seed / SWD Voice) =====
+// Unit asas 5 saat. Durasi babak ikut kandungan cerita (bukan sama rata), durasi shot dialog ikut panjang
+// suara SEBENAR yang dirakam, dialog > 15 s dipecah pada jeda semula jadi kepada klip bersambung.
+// Fungsi di sini tulen (tiada I/O) supaya boleh diuji.
+
+export const UNIT = 5;
+export const CLIP_MAX = 15; // had model video & had rujukan audio Seedance
+export const CLIP_MIN = 4;
+const ceilU = (x: number) => Math.max(UNIT, Math.ceil((x - 1e-6) / UNIT) * UNIT);
+
+export type ShotKind = "est" | "line" | "cont" | "react" | "action";
+
+// Berat babak: babak dengan lebih banyak dialog & aksi diberi masa lebih
+export function sceneWeights(texts: string[], dialogWords: number[]): number[] {
+  return texts.map((t, i) => 1 + Math.min(2, (t || "").split(/\s+/).filter(Boolean).length / 150) + Math.min(3, (dialogWords[i] || 0) / 25));
+}
+
+// Sasaran setiap babak: gandaan 5 saat, jumlahnya = sasaran filem
+export function sceneTargets(total: number, weights: number[]): number[] {
+  const units = Math.max(weights.length, Math.round(total / UNIT));
+  const W = weights.reduce((a, b) => a + b, 0) || 1;
+  const raw = weights.map((w) => (w / W) * units);
+  const out = raw.map((r) => Math.max(1, Math.floor(r)));
+  let left = units - out.reduce((a, b) => a + b, 0);
+  const order = raw.map((r, i) => [r - Math.floor(r), i] as const).sort((a, b) => b[0] - a[0]);
+  for (let k = 0; left > 0; k = (k + 1) % order.length, left--) out[order[k][1]]++;
+  while (left < 0) { const i = out.indexOf(Math.max(...out)); out[i]--; left++; }
+  return out.map((u) => u * UNIT);
+}
+
+export interface Measured {
+  scene: number; who: string; line: string;
+  end: number;                       // saat suara terakhir tamat dalam fail audio
+  pauses: [number, number][];        // jeda (senyap) dalam fail audio
+  hasAudio: boolean;
+}
+export interface Piece { from: number; to: number; sec: number; cutMidWord?: boolean }
+
+// Pecah satu ayat kepada klip ≤ 15 s pada jeda semula jadi; klip terakhir dibundarkan ke unit 5 s
+export function cutTurn(m: Measured): Piece[] {
+  const L = m.end + 0.5;
+  if (L <= CLIP_MAX) return [{ from: 0, to: Math.min(L, CLIP_MAX), sec: Math.min(CLIP_MAX, ceilU(L)) }];
+  const out: Piece[] = [];
+  let pos = 0;
+  while (L - pos > CLIP_MAX) {
+    const k = Math.ceil((L - pos) / CLIP_MAX), ideal = pos + (L - pos) / k;
+    const mids = m.pauses.map(([a, b]) => (a + b) / 2).filter((t) => t > pos + CLIP_MIN && t < pos + CLIP_MAX - 0.3);
+    const best = mids.sort((a, b) => Math.abs(a - ideal) - Math.abs(b - ideal))[0];
+    const cut = best ?? pos + CLIP_MAX - 0.3;
+    out.push({ from: pos, to: cut, sec: Math.min(CLIP_MAX, Math.max(CLIP_MIN, Math.ceil(cut - pos + 0.15))), cutMidWord: best == null });
+    pos = cut;
+  }
+  out.push({ from: pos, to: L, sec: Math.min(CLIP_MAX, ceilU(L - pos)) });
+  return out;
+}
+
+export interface ShotSpec {
+  kind: ShotKind; scene: number; sec: number;
+  who?: string; line?: string; listener?: string;
+  turn?: number; from?: number; to?: number; // segmen audio (untuk line / cont)
+  piece?: number; pieces?: number;
+}
+
+// Pecah masa tanpa dialog kepada shot ≤ 15 s (unit 5)
+function actionChunks(b: number): number[] {
+  const out: number[] = [];
+  while (b > 0) { const n = Math.ceil(b / CLIP_MAX); const c = Math.min(CLIP_MAX, ceilU(b / n)); out.push(c); b -= c; }
+  return out;
+}
+
+export function allocate(targets: number[], turns: Measured[]): { shots: ShotSpec[]; total: number; target: number; dialogue: number; notes: string[] } {
+  const S = targets.length, target = targets.reduce((a, b) => a + b, 0);
+  const cuts = turns.map(cutTurn);
+  const D = Array.from({ length: S }, (_, s) => turns.reduce((a, t, k) => a + (t.scene === s ? cuts[k].reduce((x, p) => x + p.sec, 0) : 0), 0));
+  const dialogue = D.reduce((a, b) => a + b, 0);
+  // Masa tanpa dialog: diagih semula antara babak (babak yang dialognya melebihi sasaran "meminjam" dari babak lain)
+  const R = Math.max(0, target - dialogue);
+  const spare = targets.map((t, s) => Math.max(0, t - D[s]));
+  const SP = spare.reduce((a, b) => a + b, 0);
+  const B = spare.map((x) => (SP > 0 ? Math.floor(((x * Math.min(1, R / SP)) + 1e-6) / UNIT) * UNIT : 0));
+  let left = R - B.reduce((a, b) => a + b, 0);
+  const order = spare.map((x, s) => [x - B[s], s] as const).sort((a, b) => b[0] - a[0]);
+  for (const [, s] of order) if (left >= UNIT && B[s] < spare[s]) { B[s] += UNIT; left -= UNIT; }
+  // Babak tanpa dialog mesti ada sekurang-kurangnya satu shot
+  for (let s = 0; s < S; s++) if (!D[s] && !B[s]) B[s] = UNIT;
+
+  const shots: ShotSpec[] = [];
+  for (let s = 0; s < S; s++) {
+    const tk = turns.map((t, k) => k).filter((k) => turns[k].scene === s);
+    let b = B[s];
+    if (!tk.length) { for (const c of actionChunks(b)) shots.push({ kind: "action", scene: s, sec: c }); continue; }
+    const cast = [...new Set(tk.map((k) => turns[k].who).filter((w) => w && !/NARRAT|NARAT/i.test(w)))];
+    // 1) shot pembuka babak  2) reaksi pendengar sebelum dia membalas  3) pembuka lebih panjang  4) reaksi penutup
+    let est = 0;
+    if (b >= UNIT) { est = UNIT; b -= UNIT; }
+    const react = new Set<number>();
+    for (let j = 0; j < tk.length - 1 && b >= UNIT; j++) {
+      const a = turns[tk[j]], n = turns[tk[j + 1]];
+      if (a.who !== n.who && n.who && !/NARRAT|NARAT/i.test(n.who)) { react.add(j); b -= UNIT; }
+    }
+    if (est && b >= UNIT) { est += UNIT; b -= UNIT; }
+    let closing = false;
+    if (b >= UNIT && cast.length) { closing = true; b -= UNIT; }
+    if (est) shots.push({ kind: "est", scene: s, sec: est });
+    tk.forEach((k, j) => {
+      const t = turns[k];
+      cuts[k].forEach((p, q) => shots.push({ kind: q ? "cont" : "line", scene: s, sec: p.sec, who: t.who, line: t.line, turn: k, from: p.from, to: p.to, piece: q, pieces: cuts[k].length }));
+      if (react.has(j)) shots.push({ kind: "react", scene: s, sec: UNIT, who: t.who, listener: turns[tk[j + 1]].who });
+    });
+    const lastWho = turns[tk[tk.length - 1]].who;
+    if (closing) shots.push({ kind: "react", scene: s, sec: UNIT, who: lastWho, listener: cast.find((c) => c !== lastWho) || cast[0] });
+    for (const c of actionChunks(b)) shots.push({ kind: "action", scene: s, sec: c });
+  }
+  const total = shots.reduce((a, x) => a + x.sec, 0);
+  const notes: string[] = [];
+  const mm = (x: number) => `${Math.floor(x / 60)}:${String(Math.round(x % 60)).padStart(2, "0")}`;
+  if (dialogue > target) notes.push(`The recorded dialogue alone needs ${mm(dialogue)}, longer than the ${mm(target)} target, so the film is ${mm(total)}. Dialogue was not cut or sped up — shorten the script if the film must be exactly ${mm(target)}.`);
+  else if (Math.abs(total - target) > UNIT) notes.push(`Film length ${mm(total)} (target ${mm(target)}).`);
+  const long = turns.filter((_, k) => cuts[k].length > 1).length;
+  if (long) notes.push(`${long} long line(s) continue across ${cuts.reduce((a, c) => a + (c.length > 1 ? c.length : 0), 0)} connected clips, cut at natural pauses.`);
+  if (cuts.some((c) => c.some((p) => p.cutMidWord))) notes.push(`A very long sentence had no pause, so it was cut at 15 s — consider splitting it into shorter sentences.`);
+  return { shots, total, target, dialogue, notes };
+}
+
+// Anggaran tempoh rakaman yang diminta daripada Seed (longgar supaya ayat tidak dipotong)
+export function voiceRequestSec(line: string): number {
+  const words = line.replace(/^\s*[^:："]{1,30}\s*[:：]\s*/, "").split(/\s+/).filter(Boolean).length;
+  return Math.max(5, Math.min(40, Math.ceil(words / 2.0 + 3)));
+}
+
+// Nota shot untuk prompt video
+export function shotNote(x: ShotSpec, prevWho?: string): string {
+  const narr = (w?: string) => !!w && /NARRAT|NARAT/i.test(w);
+  switch (x.kind) {
+    case "est": return `SHOT TYPE: opening/establishing shot of this scene (${x.sec}s) — show the location and the characters in their starting positions; nobody speaks yet, mouths closed; natural ambient sound only.`;
+    case "line": return narr(x.who)
+      ? `SHOT TYPE: narration (${x.sec}s) — an off-screen narrator speaks over this shot; nobody on screen talks, mouths closed.`
+      : `SHOT TYPE: dialogue (${x.sec}s) — ONLY ${x.who || "the speaker"} speaks this line on camera, face clearly visible, lips in sync from the first word to the last; any other character listens and reacts naturally with mouth closed.${(x.pieces || 1) > 1 ? ` This is part 1 of ${x.pieces} of one continuous line: end on ${x.who} still mid-speech, holding the same framing.` : ""}`;
+    case "cont": return `SHOT TYPE: CONTINUATION of the previous clip (${x.sec}s, part ${(x.piece || 0) + 1} of ${x.pieces}) — the SAME moment carries on with no cut: same camera angle, framing, lens and camera movement, same body position, expression, gaze direction, lighting and background. Start exactly from the final frame of the previous clip (the LAST reference image). ${narr(x.who) ? "The narrator keeps speaking off-screen." : `${x.who} keeps speaking, lips in sync.`}`;
+    case "react": return `SHOT TYPE: reaction shot (${x.sec}s) — close on ${x.listener || "the listener"} silently reacting to what ${x.who || prevWho || "the other character"} just said: a clear, natural facial expression and body language that fits the emotion. Nobody speaks, mouths closed; soft ambient sound only.`;
+    case "action": return `SHOT TYPE: action (${x.sec}s) — the scene action with no dialogue; nobody speaks, mouths closed; natural sound effects and ambience.`;
+  }
+}

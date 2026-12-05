@@ -7,7 +7,8 @@ import { FILM_STYLES, MAX_SCENES, SCENE_TEXT_MAX, STORY_MAX_CHARS, scenePrompt, 
 import { currentOwner, NO_KEY } from "@/lib/userkey";
 import { audioPrompt, cleanDir } from "@/lib/direction";
 import { nereoKey, NO_NEREO } from "@/lib/nereo";
-import { splitDialogShots, splitNote } from "@/lib/shots";
+import { splitDialogShots, splitNote, speakerTurns } from "@/lib/shots";
+import { sceneTargets, sceneWeights, voiceRequestSec } from "@/lib/dynPlan";
 import { arrangeRefs, MAX_PLACE_IMAGES } from "@/lib/refs";
 
 export const runtime = "nodejs";
@@ -55,9 +56,12 @@ export async function POST(req: Request) {
   const sec = sceneDuration(m, want);
   if (shots && sound !== "nereo") return NextResponse.json({ error: "Shot mode needs SWD Voice for the dialogue" }, { status: 400 });
 
+  // AI Director dinamik (SWD Voice + model lip-sync + ada dialog): rakam semua ayat DAHULU, kemudian durasi babak & shot
+  // dirancang ikut panjang audio sebenar (unit 5 s), bukan dibahagi sama rata
+  const dyn = sound === "nereo" && !shots && !!audioRefParam(m) && lines.some((l) => l.trim());
   // SWD Voice + lip-sync: babak yang ada dua watak bercakap dipecah — satu shot 5–8 s bagi setiap giliran bercakap
   let S = scenes, L = lines, D = dirs, secs: (number | undefined)[] = scenes.map(() => undefined), parts: { from: number; part: number; parts: number }[] | null = null;
-  if (sound === "nereo" && !shots && audioRefParam(m)) {
+  if (!dyn && sound === "nereo" && !shots && audioRefParam(m)) {
     const subs = splitDialogShots(lines, m.durations);
     if (subs.length > scenes.length) {
       S = subs.map((x) => x.parts > 1 ? `${scenes[x.src]}\n${splitNote(x.who || "", x.part, x.parts)}` : scenes[x.src]);
@@ -83,6 +87,19 @@ export async function POST(req: Request) {
       scenes: S.map((text, i) => ({ i, text: shots && !L[i] ? `${text} No dialogue in this shot: nobody speaks, mouths stay closed.` : text, line: L[i] || undefined, dir: D[i], tries: 0, sec: secs[i], ...(parts && parts[i].parts > 1 ? parts[i] : {}),
         aud: sound === "nereo" && (!shots || L[i]) ? { status: "pending" as const, tries: 0, prompt: audioPrompt({ sec: secs[i] || sec, text, line: L[i], dir: D[i], lang, voices, voiceNotes, i, n: S.length }) } : undefined, status: "pending", prompt: scenePrompt({ style, character, scenes: S, i, refs: imageUrls.length, roles, title, context, line: L[i], lang, sec: secs[i] || sec, dir: D[i], audio: sound === "video" && audioCapable(m) }) })),
     };
+    if (dyn) {
+      // Langkah 1 sahaja dibina sekarang: satu shot "line" bagi setiap giliran bercakap (satu penutur); shot lain dirancang selepas audio siap
+      const turns = scenes.flatMap((_, k) => speakerTurns(lines[k] || "").map((t) => ({ scene: k, line: t.line })));
+      const targets = sceneTargets(scenes.length * sec, sceneWeights(scenes, lines.map((l) => l.split(/\s+/).filter(Boolean).length)));
+      film.mode = "shots"; film.stage = "voice";
+      film.dyn = { target: scenes.length * sec, targets, texts: scenes, dirs, context };
+      film.scenes = turns.map((t, i) => ({ i, text: `Dialogue · ${scenes[t.scene]}`, line: t.line, dir: dirs[t.scene], tries: 0, status: "pending" as const, prompt: "",
+        sec: voiceRequestSec(t.line), from: t.scene, kind: "line" as const, aud: { status: "pending" as const, tries: 0, prompt: "" } }));
+      await saveFilm(film);
+      await updateJob(job.id, { status: "processing", progress: 1, error: `Step 1/3 · Recording the dialogue first with SWD Voice (${turns.length} lines). Scene and shot lengths are then planned from the real length of each line.` });
+      await filmTick(job.id);
+      return NextResponse.json({ id: job.id });
+    }
     await saveFilm(film);
     await updateJob(job.id, { status: "processing", progress: 1, error: `Scene 0/${S.length} done · starting…${S.length > scenes.length ? ` (${S.length - scenes.length} extra shot(s): scenes where two characters talk were split so each speaker gets their own shot)` : ""}` });
     await filmTick(job.id); // hantar 3 babak pertama terus
