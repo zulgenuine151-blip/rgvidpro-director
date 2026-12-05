@@ -22,7 +22,7 @@ const CONCURRENT = 3;
 const MAX_TRIES = 3;
 
 export interface SceneAudio { status: "pending" | "submitted" | "done" | "failed"; prompt: string; statusUrl?: string; tries: number; error?: string; url?: string; fit?: boolean; checked?: boolean }
-export interface Scene { i: number; text: string; line?: string; dir?: Direction; aud?: SceneAudio; prompt: string; status: "pending" | "submitted" | "done" | "failed"; job?: string; charged?: number; tries: number; error?: string; noLip?: boolean; lipUsed?: boolean; retry?: number; mute?: boolean; drift?: boolean; sec?: number; from?: number; part?: number; parts?: number; kind?: ShotKind; frame?: string;
+export interface Scene { i: number; text: string; line?: string; dir?: Direction; aud?: SceneAudio; prompt: string; status: "pending" | "submitted" | "done" | "failed"; job?: string; charged?: number; tries: number; error?: string; noLip?: boolean; lipUsed?: boolean; retry?: number; mute?: boolean; drift?: boolean; sec?: number; from?: number; part?: number; parts?: number; kind?: ShotKind; frame?: string; safe?: boolean;
   lip?: { status: "pending" | "submitted" | "done" | "failed"; statusUrl?: string; tries: number; error?: string } }
 // Panjang satu babak/shot: shot pecahan dialog (dua penutur) ada panjang sendiri, selebihnya ikut filem
 export const secOf = (f: { duration: number }, s: { sec?: number }) => s.sec || f.duration;
@@ -146,6 +146,8 @@ export async function filmTick(id: number) {
             if (st.charged != null && st.settled) s.charged = st.charged;
           } else if (st.state === "failed") {
             // Model tolak rujukan audio selepas dihantar: jana semula tanpa lip-sync (suara digabung selepas itu), tanpa kira percubaan
+            // Penapis teks model ("sensitive information"): hantar semula sekali dengan prompt ringkas & selamat
+            if (SENSITIVE_ERROR.test(st.error || "") && !s.safe) { s.safe = true; s.tries = Math.max(0, s.tries - 1); s.status = "pending"; s.error = undefined; continue; }
             if (f.lipsync && !s.noLip && AUDIO_REF_ERROR.test(st.error || "")) { s.noLip = true; s.tries = Math.max(0, s.tries - 1); s.status = "pending"; s.error = undefined; continue; }
             s.error = st.error; s.status = s.tries >= MAX_TRIES ? "failed" : "pending";
           }
@@ -178,7 +180,7 @@ export async function filmTick(id: number) {
           if (lip) extra[f.lipsync!] = f.lipsync === "audio_url" ? s.aud!.url : [s.aud!.url];
           const { jobId } = await generate({
             idempotencyKey: `rgvid-film-${id}-${s.i}-${s.tries}${lip ? "" : "-n"}${s.retry ? `-r${s.retry}` : ""}`, model: f.model,
-            prompt: lip ? lipsyncPrompt(s.prompt, !!s.line?.trim()) : s.prompt,
+            prompt: lip ? lipsyncPrompt(s.safe ? safePrompt(s.prompt) : s.prompt, !!s.line?.trim()) : s.safe ? safePrompt(s.prompt) : s.prompt,
             duration: secOf(f, s), aspect_ratio: f.aspect, resolution: f.resolution, image_urls: imgs,
             extra: Object.keys(extra).length ? extra : undefined,
           });
@@ -186,6 +188,7 @@ export async function filmTick(id: number) {
         } catch (e: any) {
           s.error = e.message;
           if (/429|concurrent/i.test(e.message)) { s.tries--; break; } // cuba lagi kemudian
+          if (SENSITIVE_ERROR.test(e.message) && !s.safe) { s.safe = true; s.tries--; continue; }
           if (/402|Insufficient|rejected|401/i.test(e.message)) { s.status = "failed"; break; }
           // Model menolak rujukan audio: cuba semula tanpa lip-sync (audio masih digabung selepas itu)
           if (lip && /400|422|audio|image|reference/i.test(e.message)) { s.noLip = true; s.tries--; continue; }
@@ -419,6 +422,18 @@ async function lastFrame(f: Film, i: number): Promise<string> {
   const jpg = path.join(clipDir(f.id), `${i}.last.jpg`);
   await run("ffmpeg", ["-y", "-sseof", "-0.08", "-i", path.join(clipDir(f.id), `${i}.mp4`), "-frames:v", "1", "-q:v", "3", jpg], { timeout: 60000 });
   return uploadImage(`data:image/jpeg;base64,${(await readFile(jpg)).toString("base64")}`, `film-${f.id}-frame-${i}.jpg`);
+}
+
+// Penapis teks model video menolak sesetengah prompt sebagai "sensitive information" (cth senarai ciri fizikal yang panjang).
+// Versi selamat: buang konteks babak sebelumnya & ringkaskan kunci watak/tempat kepada ayat pendek.
+export const SENSITIVE_ERROR = /sensitive information|sensitive content|re-enter/i;
+export function safePrompt(p: string): string {
+  return p
+    .replace(/CHARACTER LOCK[^]*?(?=LOCATION LOCK|Any product|This scene continues|This is the opening scene|Scene action:|$)/, "Keep every character exactly as in the reference images, with the same outfit and accessories in every shot. ")
+    .replace(/LOCATION LOCK[^]*?(?=Any product|This scene continues|This is the opening scene|Scene action:|$)/, "The scene takes place in the location shown in the reference image, with the same furniture and props. ")
+    .replace("Recurring characters — keep their face, age, hair, body and clothing IDENTICAL in every scene:", "Characters:")
+    .replace(/This scene continues directly from the previous scene:[^]*?(?=Scene action:)/, "")
+    .replace(/Every character keeps the same face, outfit and accessories in this scene as in all other scenes\. ?/, "");
 }
 
 const KIND_LABEL: Record<ShotKind, string> = { est: "Opening shot", line: "Dialogue", cont: "Dialogue (continues)", react: "Reaction", action: "Action" };
