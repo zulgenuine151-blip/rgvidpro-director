@@ -368,7 +368,7 @@ export async function setShotEdit(id: number, i: number, o: { cut?: boolean; fli
   busy.add(id);
   try {
     const f = await loadFilm(id);
-    if (!f || f.stage !== "done" || !f.dyn) return false;
+    if (!f || (f.stage !== "done" && f.stage !== "stitching") || !f.dyn) return false;
     const s = f.scenes.find((x) => x.i === i && x.status === "done");
     if (!s) return false;
     if (typeof o.cut === "boolean") s.cut = o.cut;
