@@ -179,7 +179,7 @@ export function parseScenes(text: string): string[] {
   return out.filter(Boolean).slice(0, MAX_SCENES);
 }
 
-export function scenePrompt(o: { style: string; character: string; scenes: string[]; i: number; refs: number; roles?: { chars: number; places: number }; title?: string; context?: string; line?: string; lang?: string; sec?: number; dir?: Partial<Direction>; audio?: boolean }) {
+export function scenePrompt(o: { style: string; character: string; scenes: string[]; i: number; refs: number; roles?: { chars: number; places: number }; prev?: string; title?: string; context?: string; line?: string; lang?: string; sec?: number; dir?: Partial<Direction>; audio?: boolean }) {
   const sec = o.sec || SCENE_SEC;
   const n = o.scenes.length;
   const prev = o.i > 0 ? o.scenes[o.i - 1] : "";
@@ -190,7 +190,9 @@ export function scenePrompt(o: { style: string; character: string; scenes: strin
     o.character.trim() ? `Recurring characters — keep their face, age, hair, body and clothing IDENTICAL in every scene: ${o.character.trim()}.` : "",
     o.roles && (o.roles.chars || o.roles.places) ? refRules(o.roles.chars, o.roles.places) : o.refs ? "Match the people, products and places in the reference images exactly." : "",
     o.roles?.chars || o.character.trim() ? "Every character keeps the same face, outfit and accessories in this scene as in all other scenes." : "",
-    prev ? `This scene continues directly from the previous scene: ${prev.length > 500 ? prev.slice(0, 500) + "…" : prev}` : "This is the opening scene.",
+    o.prev != null
+      ? (o.prev.trim() ? `ALREADY HAPPENED (do NOT show these actions again — continue from where they left off): ${o.prev.length > 900 ? "…" + o.prev.slice(-900) : o.prev}` : "This is the opening of the film.")
+      : prev ? `This scene continues directly from the previous scene: ${prev.length > 500 ? prev.slice(0, 500) + "…" : prev}` : "This is the opening scene.",
     `Scene action: ${o.scenes[o.i].length > SCENE_PROMPT_TEXT_MAX ? fitTo(o.scenes[o.i], SCENE_PROMPT_TEXT_MAX) : o.scenes[o.i]}`,
     directionPrompt(o.dir, o.audio !== false),
     o.line?.trim() ? `Spoken audio in ${o.lang || "the same language the lines are written in"} — say these lines exactly, natural voices, lips in sync for on-screen characters, a narrator line is an off-screen voice-over: ${o.line.trim()}` : "",

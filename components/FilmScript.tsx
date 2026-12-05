@@ -4,7 +4,7 @@ import { Download, MessageSquareQuote, Volume2, VolumeX, Clapperboard, RotateCcw
 import { DIR_FIELDS, type Direction } from "@/lib/direction";
 import { cn } from "@/lib/cn";
 
-type Script = { title: string; story: string; character: string; style: string; lang: string; sceneSec: number; model: string; scenes: { i: number; text: string; line: string; dir?: Direction | null; status: string; mute?: boolean; drift?: boolean; charged?: number | null; sec?: number; from?: number | null; part?: number | null; parts?: number | null }[] };
+type Script = { title: string; story: string; character: string; style: string; lang: string; sceneSec: number; model: string; scenes: { i: number; text: string; line: string; dir?: Direction | null; status: string; mute?: boolean; drift?: boolean; charged?: number | null; sec?: number; from?: number | null; part?: number | null; parts?: number | null; edit?: { in: number; out: number; drop: boolean; actions: string[]; flags: string[]; suggest?: string } | null }[] };
 const tc = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const ST: Record<string, { label: string; cls: string; bar: string }> = {
   done: { label: "Done", cls: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300", bar: "bg-gradient-to-r from-brand to-brand-2" },
@@ -135,6 +135,11 @@ export default function FilmScript({ id }: { id: number }) {
                     </button>
                   )}
                 </div>
+              )}
+              {x.edit && (x.edit.actions.length > 0 || x.edit.flags.length > 0) && (
+                <p className={cn("relative mt-3 rounded-xl border px-3 py-2 text-[11px] leading-relaxed", x.edit.drop ? "border-red-400/30 bg-red-500/10 text-red-200" : "border-sky-400/25 bg-sky-400/[.07] text-sky-100")}>
+                  ✂️ <b>Editor:</b> {[...x.edit.actions, ...x.edit.flags.filter((g) => !/lips may not match/.test(g))].join(" · ") || "kept"}{x.edit.suggest ? ` — suggestion: ${x.edit.suggest}` : ""}
+                </p>
               )}
               {x.status === "done" && x.drift && !x.mute && (
                 <p className="relative mt-3 flex items-start gap-2 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs text-amber-200">

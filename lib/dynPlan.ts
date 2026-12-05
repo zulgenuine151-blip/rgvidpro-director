@@ -141,3 +141,60 @@ export function shotNote(x: ShotSpec, prevWho?: string): string {
     case "action": return `SHOT TYPE: action (${x.sec}s) — the scene action with no dialogue; nobody speaks, mouths closed; natural sound effects and ambience.`;
   }
 }
+
+// ===== Kesinambungan aksi (peringkat skrip) =====
+// Teks babak dipecah kepada "beat" aksi mengikut ayat; setiap shot dalam babak mendapat beat seterusnya mengikut
+// turutan masa, dan diberitahu apa yang SUDAH berlaku supaya aksi (cth jumpa resit, peluk) tidak diulang.
+export function splitBeats(text: string): string[] {
+  const parts = (text || "").replace(/\s+/g, " ").split(/(?<=[.!?…])\s+(?=[A-Z0-9"“(])/).map((x) => x.trim()).filter(Boolean);
+  return parts.length ? parts : [text.trim()].filter(Boolean);
+}
+
+export interface BeatInfo { now: string; before: string; first: boolean; last: boolean }
+// Beat bagi setiap shot (ikut indeks dalam senarai shots)
+export function beatPlan(shots: ShotSpec[], texts: string[]): BeatInfo[] {
+  const out: BeatInfo[] = new Array(shots.length);
+  const summary = (s: number) => texts.slice(0, s).map((t, k) => `Scene ${k + 1}: ${t.length > 220 ? t.slice(0, 220) + "…" : t}`).join(" ");
+  for (let s = 0; s < texts.length; s++) {
+    const idx = shots.map((x, k) => (x.scene === s ? k : -1)).filter((k) => k >= 0);
+    if (!idx.length) continue;
+    const beats = splitBeats(texts[s]);
+    const total = idx.reduce((a, k) => a + shots[k].sec, 0) || 1;
+    let t = 0, next = 0;
+    idx.forEach((k, j) => {
+      // Beat TIDAK bertindih: setiap shot bermula selepas beat shot sebelumnya; jika beat sudah habis, shot meneruskan detik yang sama
+      const B = beats.length;
+      t += shots[k].sec;
+      const left = idx.length - j - 1;
+      let a = Math.min(next, B - 1);
+      let b = Math.max(a, Math.min(B - 1 - Math.min(left, Math.max(0, B - 1 - a)), Math.round((t / total) * B) - 1));
+      if (j === idx.length - 1) b = B - 1;
+      const same = next > B - 1;
+      next = b + 1;
+      const prevScenes = s > 0 ? summary(s) : "";
+      const inScene = beats.slice(0, same ? B - 1 : a).join(" ");
+      out[k] = {
+        now: same ? `${beats[B - 1]} (continue this same moment — do not restart the action)` : beats.slice(a, b + 1).join(" "),
+        before: [prevScenes, inScene ? `Earlier in this scene: ${inScene}` : ""].filter(Boolean).join(" "),
+        first: j === 0, last: j === idx.length - 1,
+      };
+    });
+  }
+  return out;
+}
+
+// Peraturan 180°: setiap watak kekal di sisi bingkai yang sama sepanjang filem
+export function screenSides(turns: { who: string }[]): string {
+  const cast = [...new Set(turns.map((t) => t.who).filter((w) => w && !/NARRAT|NARAT/i.test(w)))];
+  if (cast.length < 2) return "";
+  return `SCREEN DIRECTION (keep the 180° line across every shot): ${cast[0]} is always on the LEFT side of frame looking right; ${cast[1]} is always on the RIGHT side of frame looking left${cast.length > 2 ? `; ${cast.slice(2).join(", ")} stay in the background between them` : ""}. Close-ups, over-the-shoulder and reaction shots keep these sides and eyelines.`;
+}
+
+// Tahap dramatik babak dalam filem (untuk perkembangan emosi)
+export function dramaticStage(scene: number, n: number): string {
+  const p = n <= 1 ? 1 : scene / (n - 1);
+  if (scene === n - 1 && n > 2) return "RESOLUTION — the conflict is over: emotions settle (relief, warmth). Do not repeat the climax actions; let the moment breathe.";
+  if (p >= 0.6) return "CLIMAX — the emotional peak of the film; the turning point happens ONCE in this scene.";
+  if (p >= 0.25) return "RISING TENSION — emotion grows from the previous scene; each shot is a step further, never the same expression again.";
+  return "SETUP — calm, natural beginning; introduce the characters and place before the conflict.";
+}
