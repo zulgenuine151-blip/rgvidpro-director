@@ -237,7 +237,7 @@ export async function imageModel(): Promise<ImageModel | null> {
       const low = pr.filter(([k]) => /1k|low|per|job|default/i.test(k)).map(([, v]) => v);
       const cheap = low.length ? Math.min(...low) : pr.length ? Math.min(...pr.map(([, v]) => v)) : NaN;
       const fallback: Record<string, number> = { "nano-banana-2-1": 0.478, "nano-banana-2-1-plus": 0.478, "seedream-5-0-flash": 0.478, "seedream-4-5": 0.598, "qwen-image-3": 0.598 };
-      const credits = Number.isFinite(cheap) ? cheap : fallback[String(m.id)] ?? (Number.isFinite(rc) ? rc : null);
+      const credits = fallback[String(m.id)] ?? (Number.isFinite(cheap) ? cheap : Number.isFinite(rc) ? rc : null); // harga 1K yang diterbitkan Swdbot
       return { id: String(m.id), name: String(m.name || m.id), params: Object.keys(props), credits, aspects: en("aspect_ratio"), resolutions: en("resolution") };
     })
     .filter((m: ImageModel) => m.params.includes("prompt"));
