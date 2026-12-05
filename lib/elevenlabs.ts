@@ -23,7 +23,11 @@ async function errOf(res: Response) {
   const det = d?.detail;
   const status = String(det?.status || det?.code || "");
   const msg = typeof det === "string" ? det : det?.message || t.slice(0, 160);
-  if (res.status === 401 && /missing_permissions/.test(status + msg)) return { perm: true, text: "Your SWD Music key has no permission for music — enable “Music” for this key, or create a key with full access" };
+  if (res.status === 401 && /missing_permissions/.test(status + msg)) {
+    const p = /permission\s+([a-z_]+)/i.exec(String(msg))?.[1] || "";
+    const name: Record<string, string> = { speech_to_text: "Speech to Text", text_to_speech: "Text to Speech", voices_write: "Voices (write)", voices_read: "Voices (read)", music_generation: "Music", user_read: "User (read)", sound_generation: "Sound Effects" };
+    return { perm: true, text: `Your SWD Music key is missing the “${name[p] || p || "required"}” permission — turn it on for this key in the provider's API key settings, or use a key with full access` };
+  }
   if (res.status === 401) return { text: "SWD Music API key rejected — check it in the 🔑 API Key menu" };
   if (/quota|credits|insufficient/i.test(status + msg)) return { text: "Not enough SWD Music credits — top up your SWD Music account" };
   if (res.status === 429) return { text: "SWD Music is busy — will try again" };
