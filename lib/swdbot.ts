@@ -232,7 +232,13 @@ export async function imageModel(): Promise<ImageModel | null> {
       const props = m?.input_schema?.properties || {};
       const en = (k: string) => (Array.isArray(props[k]?.enum) ? props[k].enum.map(String) : []);
       const rc = Number(m?.reserved_credits);
-      return { id: String(m.id), name: String(m.name || m.id), params: Object.keys(props), credits: Number.isFinite(rc) ? rc : null, aspects: en("aspect_ratio"), resolutions: en("resolution") };
+      // Harga sebenar pada 1K (reserved_credits ialah pegangan untuk pilihan paling mahal)
+      const pr: [string, number][] = m?.pricing && typeof m.pricing === "object" ? Object.entries<any>(m.pricing).map(([k, v]) => [k, Number(typeof v === "object" ? v?.credits ?? v?.price : v)] as [string, number]).filter(([, v]) => Number.isFinite(v)) : [];
+      const low = pr.filter(([k]) => /1k|low|per|job|default/i.test(k)).map(([, v]) => v);
+      const cheap = low.length ? Math.min(...low) : pr.length ? Math.min(...pr.map(([, v]) => v)) : NaN;
+      const fallback: Record<string, number> = { "nano-banana-2-1": 0.478, "nano-banana-2-1-plus": 0.478, "seedream-5-0-flash": 0.478, "seedream-4-5": 0.598, "qwen-image-3": 0.598 };
+      const credits = Number.isFinite(cheap) ? cheap : fallback[String(m.id)] ?? (Number.isFinite(rc) ? rc : null);
+      return { id: String(m.id), name: String(m.name || m.id), params: Object.keys(props), credits, aspects: en("aspect_ratio"), resolutions: en("resolution") };
     })
     .filter((m: ImageModel) => m.params.includes("prompt"));
   return IMG_PREF.map((id) => list.find((m) => m.id === id)).find(Boolean) || list.sort((a, b) => (a.credits ?? 99) - (b.credits ?? 99))[0] || null;
