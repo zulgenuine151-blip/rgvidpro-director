@@ -30,7 +30,7 @@ export const secOf = (f: { duration: number }, s: { sec?: number }) => s.sec || 
 
 export interface Film {
   id: number; model: string; aspect: string; resolution?: string; duration: number;
-  imageUrls: string[]; refChars?: number; refPlaces?: number; scenes: Scene[]; stage: "voice" | "scenes" | "lipsync" | "stitching" | "done" | "failed"; created: string;
+  imageUrls: string[]; refChars?: number; refPlaces?: number; scenes: Scene[]; stage: "voice" | "scenes" | "lipsync" | "stitching" | "isolating" | "done" | "failed"; created: string;
   title?: string; story?: string; character?: string; style?: string; lang?: string; audio?: boolean;
   sound?: "video" | "nereo"; voices?: { name: string; url: string }[]; voiceNotes?: string; // bunyi oleh SWD Voice
   // Lip-sync: audio SWD Voice dijana DAHULU, kemudian dihantar sebagai rujukan audio (@Audio1) kepada model video
@@ -43,6 +43,8 @@ export interface Film {
   score?: { status: "pending" | "submitted" | "done" | "failed"; tries: number; sec: number; prompt: string; statusUrl?: string; error?: string };
   edit?: { decisions: EditDecision[]; notes: string[]; length: number };
   // Muzik latar ikut babak (satu cue SWD Voice bagi setiap babak, disambung dengan crossfade)
+  // Asingkan muzik yang dijana model video daripada dialog & kesan bunyi (supaya hanya muzik latar SWD Voice digunakan)
+  iso?: { status: "submitted" | "done" | "failed"; statusUrl?: string; error?: string; since?: number };
   cues?: { scene: number; status: "pending" | "submitted" | "done" | "failed"; tries: number; sec: number; prompt: string; statusUrl?: string; error?: string; stem?: "submitted" | "done" | "skipped"; stemUrl?: string }[];
 }
 
@@ -115,6 +117,34 @@ export async function filmTick(id: number) {
         await updateJob(id, { status: "processing", progress: 50 + Math.round((ok / Math.max(1, L.length)) * 40), error: `Lip-syncing scenes to the dialogue: ${ok}/${L.length} done${note}` });
         return;
       }
+    }
+    // Asingkan muzik model video: tunggu hasil pemisahan trek, bina semula audio = dialog + kesan bunyi, kemudian siap
+    if (f.stage === "isolating") {
+      const key = nereoKey();
+      let st: Awaited<ReturnType<typeof audioStatus>> = { state: "failed", error: NO_NEREO };
+      try { if (key && f.iso?.statusUrl) st = await audioStatus(key, f.iso.statusUrl); } catch (e: any) { st = { state: "failed", error: e.message }; }
+      if (st.state === "running" && Date.now() - (f.iso?.since || 0) < 8 * 60000) {
+        await updateJob(id, { status: "processing", progress: 95, error: "Removing the video model's own music (keeping dialogue & sound effects)…" });
+        return;
+      }
+      if (st.state === "completed" && (st.urls?.length || 0) >= 2) {
+        try {
+          const dir = clipDir(id), urls = st.urls!;
+          const voc = path.join(dir, "iso-vocals.mp3"), sfx = path.join(dir, "iso-sfx.mp3");
+          await writeFile(voc, await downloadAudio(key!, urls[0]));
+          const hasSfx = urls.length >= 3;
+          if (hasSfx) await writeFile(sfx, await downloadAudio(key!, urls[2]));
+          const film = path.join(MEDIA_DIR, `${id}.mp4`), tmp = path.join(dir, "iso-film.mp4");
+          const args = ["-y", "-i", film, "-i", voc, ...(hasSfx ? ["-i", sfx] : []),
+            "-filter_complex", hasSfx ? "[1:a][2:a]amix=inputs=2:normalize=0:duration=longest[a]" : "[1:a]anull[a]",
+            "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", tmp];
+          await run("ffmpeg", args, { timeout: 240000 });
+          await rename(tmp, film);
+          f.iso = { status: "done" };
+        } catch (e: any) { f.iso = { status: "failed", error: e.message }; }
+      } else f.iso = { status: "failed", error: st.error || "separation timed out" };
+      await finishClassic(f, true);
+      return;
     }
     // AI Director dinamik — langkah 1: rakam semua dialog dahulu, ukur panjang sebenar, kemudian rancang shot
     if (f.stage === "voice") {
@@ -259,21 +289,43 @@ export async function filmTick(id: number) {
       .filter((c) => existsSync(c.video))
       .map((c) => ({ i: c.i, video: c.video, mute: c.mute, keep: c.keep, audio: f.sound === "nereo" && existsSync(c.audio) ? c.audio : undefined }));
     const drift = await stitch(clips, path.join(MEDIA_DIR, `${id}.mp4`), path.join(clipDir(id), "norm"));
-    // Pilihan pengguna: muzik latar SWD Voice di bawah audio model (dialog/SFX kekal daripada model video)
-    const music = f.cues?.length ? await mixMusic(f, path.join(MEDIA_DIR, `${id}.mp4`)).catch((e) => { console.log(`[music] ${e.message}`); return false; }) : false;
     // Babak yang bibirnya mungkin tak sepadan dengan suara → pengguna diberi pilihan jana semula babak itu sahaja
     for (const s of f.scenes) s.drift = s.status === "done" && !s.mute && !!s.line?.trim() && drift.has(s.i);
+    // Muzik latar SWD Voice: asingkan dahulu muzik yang dijana model video (kekalkan dialog + kesan bunyi)
+    if (f.cues?.some((c) => c.status === "done") && f.sound !== "nereo") {
+      const key = nereoKey();
+      try {
+        if (!key) throw new Error(NO_NEREO);
+        const wav = path.join(clipDir(id), "film-audio.mp3");
+        await run("ffmpeg", ["-y", "-i", path.join(MEDIA_DIR, `${id}.mp4`), "-vn", "-ac", "2", "-ar", "44100", "-c:a", "libmp3lame", "-b:a", "192k", wav], { timeout: 120000 });
+        const pub = await publishAudio(wav, f.origin || "https://director.rgvidpro.com", 360);
+        const { statusUrl } = await submitStems(key, pub, "Separate this audio into three tracks: all vocals, background music, and sound effects.");
+        f.iso = { status: "submitted", statusUrl, since: Date.now() }; f.stage = "isolating";
+        await saveFilm(f);
+        await updateJob(id, { status: "processing", progress: 94, error: "Removing the video model's own music (keeping dialogue & sound effects)…" });
+        return;
+      } catch (e: any) { f.iso = { status: "failed", error: e.message }; }
+    }
+    return await finishClassic(f, drift.size >= 0);
+  } catch (e: any) {
+    await updateJob(id, { error: `Temporary error: ${e.message}`.slice(0, 500) });
+  } finally {
+    busy.delete(id);
+  }
+}
+
+// Peringkat akhir aliran biasa: (pilihan) buang muzik model, campur muzik latar SWD Voice, kemudian siap
+async function finishClassic(f: Film, _ok: boolean) {
+  const id = f.id;
+  {
+    const music = f.cues?.length ? await mixMusic(f, path.join(MEDIA_DIR, `${id}.mp4`)).catch((e) => { console.log(`[music] ${e.message}`); return false; }) : false;
     f.stage = "done"; await saveFilm(f);
     const bad = f.scenes.filter((s) => s.status === "failed").map((s) => s.i + 1);
     const noAud = f.sound === "nereo" ? f.scenes.filter((s) => s.status === "done" && s.aud?.status === "failed").map((s) => s.i + 1) : [];
     const lipBad = f.scenes.filter((s) => s.lip?.status === "failed").map((s) => s.i + 1);
     const off = f.scenes.filter((s) => s.drift).map((s) => s.i + 1);
-    const notes = [music ? "Background music (SWD Voice) added under the video's own dialogue and sound, ducked when characters speak." : f.cues?.length ? "Background music could not be generated." : "", bad.length ? `Scene ${bad.join(", ")} failed and was skipped.` : "", lipBad.length ? `Lip-sync failed for scene ${lipBad.join(", ")} (${f.scenes.find((s) => s.lip?.error)?.lip?.error || "error"}); the original clip was kept.` : "", off.length ? `Lips may not match the voice in scene ${off.join(", ")} — regenerate that scene from the storyboard below, or mute it.` : "", noAud.length ? `SWD Voice sound failed for scene ${noAud.join(", ")} (${f.scenes.find((s) => s.aud?.error)?.aud?.error || "error"}).` : ""].filter(Boolean).join(" ");
+    const notes = [music ? `Background music (SWD Voice) added${f.iso?.status === "done" ? "; the video model's own music was removed (dialogue & sound effects kept)" : f.iso?.status === "failed" ? "; the video model's own music could not be separated, so it is still underneath" : ""} — music is lowered when characters speak.` : f.cues?.length ? "Background music could not be generated." : "", bad.length ? `Scene ${bad.join(", ")} failed and was skipped.` : "", lipBad.length ? `Lip-sync failed for scene ${lipBad.join(", ")} (${f.scenes.find((s) => s.lip?.error)?.lip?.error || "error"}); the original clip was kept.` : "", off.length ? `Lips may not match the voice in scene ${off.join(", ")} — regenerate that scene from the storyboard below, or mute it.` : "", noAud.length ? `SWD Voice sound failed for scene ${noAud.join(", ")} (${f.scenes.find((s) => s.aud?.error)?.aud?.error || "error"}).` : ""].filter(Boolean).join(" ");
     await updateJob(id, { status: "completed", progress: 100, result_url: `/api/media/${id}`, error: notes || null });
-  } catch (e: any) {
-    await updateJob(id, { error: `Temporary error: ${e.message}`.slice(0, 500) });
-  } finally {
-    busy.delete(id);
   }
 }
 

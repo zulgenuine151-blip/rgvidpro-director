@@ -69,8 +69,8 @@ export async function submitAudio(key: string, r: AudioReq): Promise<{ requestId
 }
 
 // Pisahkan audio kepada trek (vokal / muzik latar) — untuk buang sebarang suara manusia daripada muzik latar
-export async function submitStems(key: string, audioUrl: string): Promise<{ statusUrl: string }> {
-  const d = await call("/byteplus/seed-audio-1.5/stem-separation", key, { audio_url: audioUrl, prompt: "Separate this audio into two tracks: all vocals, and background music.", output_format: "mp3", sample_rate: 44100 });
+export async function submitStems(key: string, audioUrl: string, prompt = "Separate this audio into two tracks: all vocals, and background music."): Promise<{ statusUrl: string }> {
+  const d = await call("/byteplus/seed-audio-1.5/stem-separation", key, { audio_url: audioUrl, prompt, output_format: "mp3", sample_rate: 44100 });
   const requestId = String(d?.request_id ?? d?.id ?? "");
   let statusUrl = String(d?.status_url ?? "");
   if (statusUrl && statusUrl.startsWith("/")) statusUrl = NEREO_ORIGIN + statusUrl;
