@@ -837,11 +837,11 @@ async function editFilm(f: Film, out: string): Promise<{ drift: Set<number>; edi
       inputs.push("-i", path.join(dir, `cue-${c.scene}.mp3`));
       cl.push(`[${N + q}:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:${len.toFixed(2)},afade=t=in:d=1.2,afade=t=out:st=${Math.max(0, len - 1.8).toFixed(2)}:d=1.8,adelay=${Math.round(at * 1000)}:all=1,apad=whole_dur=${total.toFixed(2)}[c${q}]`);
     });
-    graph += `;${cl.join(";")};${cues.map((_, q) => `[c${q}]`).join("")}amix=inputs=${cues.length}:normalize=0:duration=longest,atrim=0:${total.toFixed(2)},volume=0.26[bed]`;
+    graph += `;${cl.join(";")};${cues.map((_, q) => `[c${q}]`).join("")}amix=inputs=${cues.length}:normalize=0:duration=longest,atrim=0:${total.toFixed(2)},volume=0.78[bed]`;
     graph += `;[dlg]asplit=2[dmix][key];[bed][key]sidechaincompress=threshold=0.02:ratio=8:attack=15:release=400[duck];[dmix][duck]amix=inputs=2:normalize=0:duration=first[mix]`;
   } else if (hasScore) {
     inputs.push("-stream_loop", "-1", "-i", score);
-    graph += `;[dlg]asplit=2[dmix][key];[${N}:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:${total.toFixed(2)},volume=0.26[bed];[bed][key]sidechaincompress=threshold=0.02:ratio=8:attack=15:release=400[duck];[dmix][duck]amix=inputs=2:normalize=0:duration=first[mix]`;
+    graph += `;[dlg]asplit=2[dmix][key];[${N}:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:${total.toFixed(2)},volume=0.78[bed];[bed][key]sidechaincompress=threshold=0.02:ratio=8:attack=15:release=400[duck];[dmix][duck]amix=inputs=2:normalize=0:duration=first[mix]`;
   } else graph += `;[dlg]anull[mix]`;
   graph += `;[mix]afade=t=out:st=${Math.max(0, total - 2).toFixed(2)}:d=2,alimiter=limit=0.95[out]`;
   const gfile = path.join(work, "graph.txt");
