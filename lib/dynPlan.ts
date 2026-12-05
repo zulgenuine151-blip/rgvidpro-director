@@ -245,14 +245,33 @@ export function presencePlan(shots: ShotSpec[], beats: BeatInfo[], texts: string
 }
 
 // ===== Muzik latar ikut babak =====
+// Mood muzik daripada kata kunci babak (Melayu/Inggeris) — teks cerita TIDAK dihantar ke model audio
+// (model audio menyuarakan teks cerita sebagai suara orang jika ia dimasukkan dalam prompt)
+const MOODS: [RegExp, string, string][] = [
+  [/marah|tengkar|memuncak|meninggi|tampar|nampar|amuk|jerit|tengking|angry|fight|slap|shout/i, "tense and angry", "dark low strings, pounding low drums, dissonant swells"],
+  [/sedih|nangis|tangis|air mata|kecewa|terduduk|retak|hancur|pilu|sad|cry|tears|grief/i, "sorrowful and melancholic", "solo piano with soft cello"],
+  [/sesal|maaf|berlutut|insaf|regret|sorry|apolog/i, "regretful and tender", "slow piano and warm sustained strings"],
+  [/curiga|rahsia|terjumpa|terkejut|pucat|kaku|berdebar|mesej|telefon|mengeras|genggam|notis|surat|suspic|secret|shock/i, "suspenseful and uneasy", "sparse plucked strings over a low drone"],
+  [/gembira|senyum|peluk|bahagia|lega|tenang|syukur|happy|smile|hug|relief|warm/i, "warm and hopeful", "gentle acoustic guitar and soft strings"],
+  [/pagi|bersiap|biasa|rumah|morning|calm/i, "calm and gentle", "light piano and soft pads"],
+];
+export function musicMood(text: string): { mood: string; instruments: string } {
+  // Ikut urutan kemunculan dalam babak (cth curiga → marah)
+  const hit = MOODS.map((m) => ({ m, at: (text || "").search(m[0]) })).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at).map((x) => x.m);
+  if (!hit.length) return { mood: "cinematic and emotional", instruments: "soft piano and strings" };
+  const last = hit.slice(0, 2);
+  return { mood: last.map((h) => h[1]).join(", turning "), instruments: last.map((h) => h[2]).join(", then ") };
+}
+
 export function sceneMusicPrompt(o: { scene: number; n: number; text: string; context?: string; music?: string; sec: number }): string {
-  const stage = dramaticStage(o.scene, o.n).split(" — ")[0];
+  const { mood, instruments } = musicMood(o.text);
+  const stage = dramaticStage(o.scene, o.n);
+  const intensity = /^CLIMAX/.test(stage) ? "high, building to a strong dramatic peak" : /^RISING/.test(stage) ? "medium, slowly building" : /^RESOLUTION/.test(stage) ? "low, settling and resolving softly" : "low and subtle";
+  const sec = Math.max(5, o.sec);
   return [
-    `Instrumental film underscore for scene ${o.scene + 1} of ${o.n} of a short film${o.context ? ` (${o.context})` : ""}, about ${o.sec} seconds long.`,
-    `What happens in this scene: ${o.text.length > 600 ? o.text.slice(0, 600) + "…" : o.text}`,
-    `Dramatic stage: ${stage}. The music must match this scene's emotion and intensity exactly (e.g. quiet unease, rising tension, a heavy dramatic hit, grief, regret, warmth) and follow how it develops through the scene.`,
-    o.music?.trim() ? `Music direction from the director: ${o.music.trim()}.` : "",
-    `Low, subtle mix that sits under dialogue; start and end softly so it crossfades with the neighbouring scenes. Add a very quiet natural room tone underneath.`,
-    `Strictly no vocals, no singing, no humming, no choir, no speech, no whispering, no lyrics.`,
-  ].filter(Boolean).join(" ");
+    `Instrumental background music only, a film underscore of ${sec} seconds.`,
+    `Mood: ${mood}. Intensity: ${intensity}. Instruments: ${instruments}. Slow to medium tempo, no lead melody singing.`,
+    `[0s:${sec}s] instrumental music only. Fade in softly at the start and fade out softly at the end.`,
+    `Absolutely no human voice of any kind: no speaking, no narration, no dialogue, no words, no singing, no humming, no choir, no whispering, no breathing, no crowd. No sound effects.`,
+  ].join(" ");
 }

@@ -68,7 +68,18 @@ export async function submitAudio(key: string, r: AudioReq): Promise<{ requestId
   return { requestId, statusUrl };
 }
 
-export type AudioState = { state: "running" | "completed" | "failed"; url?: string; error?: string };
+// Pisahkan audio kepada trek (vokal / muzik latar) — untuk buang sebarang suara manusia daripada muzik latar
+export async function submitStems(key: string, audioUrl: string): Promise<{ statusUrl: string }> {
+  const d = await call("/byteplus/seed-audio-1.5/stem-separation", key, { audio_url: audioUrl, prompt: "Separate this audio into two tracks: all vocals, and background music.", output_format: "mp3", sample_rate: 44100 });
+  const requestId = String(d?.request_id ?? d?.id ?? "");
+  let statusUrl = String(d?.status_url ?? "");
+  if (statusUrl && statusUrl.startsWith("/")) statusUrl = NEREO_ORIGIN + statusUrl;
+  if (!statusUrl && requestId) statusUrl = `${BASE}/requests/${encodeURIComponent(requestId)}`;
+  if (!statusUrl) throw new Error("SWD Voice did not return a status_url");
+  return { statusUrl };
+}
+
+export type AudioState = { state: "running" | "completed" | "failed"; url?: string; urls?: string[]; error?: string };
 export async function audioStatus(key: string, statusUrl: string): Promise<AudioState> {
   const u = new URL(statusUrl);
   if (u.origin !== NEREO_ORIGIN) throw new Error("Invalid SWD Voice status_url");
@@ -84,7 +95,8 @@ export async function audioStatus(key: string, statusUrl: string): Promise<Audio
     const outs: any[] = Array.isArray(d?.outputs) ? d.outputs : [];
     const first = outs.find((o) => /\.(mp3|wav|ogg|opus)(\?|$)/i.test(String(o?.url || o))) || outs[0];
     const url = typeof first === "string" ? first : first?.url;
-    return url ? { state: "completed", url: String(url) } : { state: "failed", error: "SWD Voice finished but returned no audio file" };
+    const urls = outs.map((o) => (typeof o === "string" ? o : o?.url)).filter((x) => x && /\.(mp3|wav|ogg|opus)(\?|$)/i.test(String(x))).map(String);
+    return url ? { state: "completed", url: String(url), urls } : { state: "failed", error: "SWD Voice finished but returned no audio file" };
   }
   return { state: "failed", error: nereoError(200, d) };
 }

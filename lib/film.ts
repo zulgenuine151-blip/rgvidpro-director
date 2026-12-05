@@ -15,7 +15,7 @@ import { estimateCredits } from "./cost";
 import { allocate, shotNote, beatPlan, screenSides, dramaticStage, presencePlan, sceneMusicPrompt, type Measured, type ShotKind } from "./dynPlan";
 import { analyzeClip, decideEdits, type ClipFacts, type EditDecision } from "./editor";
 import { uploadImage } from "./swdbot";
-import { nereoKey, submitAudio, audioStatus, downloadAudio, NO_NEREO, submitLipsync, videoStatus, estimateLipsync } from "./nereo";
+import { nereoKey, submitAudio, audioStatus, downloadAudio, NO_NEREO, submitLipsync, videoStatus, estimateLipsync, submitStems } from "./nereo";
 
 const run = promisify(execFile);
 const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), "storage");
@@ -43,7 +43,7 @@ export interface Film {
   score?: { status: "pending" | "submitted" | "done" | "failed"; tries: number; sec: number; prompt: string; statusUrl?: string; error?: string };
   edit?: { decisions: EditDecision[]; notes: string[]; length: number };
   // Muzik latar ikut babak (satu cue SWD Voice bagi setiap babak, disambung dengan crossfade)
-  cues?: { scene: number; status: "pending" | "submitted" | "done" | "failed"; tries: number; sec: number; prompt: string; statusUrl?: string; error?: string }[];
+  cues?: { scene: number; status: "pending" | "submitted" | "done" | "failed"; tries: number; sec: number; prompt: string; statusUrl?: string; error?: string; stem?: "submitted" | "done" | "skipped"; stemUrl?: string }[];
 }
 
 const file = (id: number) => path.join(DATA_DIR, "films", `${id}.json`);
@@ -756,12 +756,25 @@ async function cuesTick(f: Film) {
     if (c.status === "done" || c.status === "failed") continue;
     if (!key) { c.status = "failed"; c.error = NO_NEREO; continue; }
     try {
-      if (c.status === "submitted") {
+      if (c.status === "submitted" && c.stem === "submitted") {
+        // Langkah 2: pisah trek — simpan trek MUZIK LATAR sahaja (trek vokal dibuang)
+        const st = await audioStatus(key, c.stemUrl!);
+        if (st.state === "completed") {
+          const urls = st.urls?.length ? st.urls : [st.url!];
+          const pick = urls.length > 1 ? urls[1] : urls[0];
+          await writeFile(path.join(clipDir(f.id), `cue-${c.scene}.mp3`), await downloadAudio(key, pick));
+          c.stem = "done"; c.status = "done"; c.error = undefined;
+        } else if (st.state === "failed") { c.stem = "skipped"; c.status = "done"; c.error = `stem separation failed: ${st.error}`; }
+      } else if (c.status === "submitted") {
         const st = await audioStatus(key, c.statusUrl!);
         if (st.state === "completed") {
           await mkdir(clipDir(f.id), { recursive: true });
-          await writeFile(path.join(clipDir(f.id), `cue-${c.scene}.mp3`), await downloadAudio(key, st.url!));
-          c.status = "done"; c.error = undefined;
+          const raw = path.join(clipDir(f.id), `cue-${c.scene}.mp3`);
+          await writeFile(raw, await downloadAudio(key, st.url!));
+          try {
+            const pub = await publishAudio(raw, f.origin || "https://director.rgvidpro.com", 360);
+            c.stemUrl = (await submitStems(key, pub)).statusUrl; c.stem = "submitted";
+          } catch (e: any) { c.stem = "skipped"; c.status = "done"; c.error = `stem separation unavailable: ${e.message}`; }
         } else if (st.state === "failed") { c.error = st.error; c.status = c.tries >= 2 ? "failed" : "pending"; }
       }
     } catch (e: any) { c.error = e.message; }
