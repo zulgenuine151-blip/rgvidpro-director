@@ -71,10 +71,10 @@ function AskAI({ prompt, what }: { prompt: string; what: string }) {
   const q = encodeURIComponent(prompt);
   return (
     <div className="rounded-xl border border-sky-400/25 bg-sky-400/[.06] p-3 text-[11px] leading-relaxed text-sky-100">
-      <p className="flex gap-1.5"><Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0" /><span><b>No {what} photo?</b> Ask ChatGPT or Claude to create one for you in the chat, download it, then upload it here. The request is filled in for you:</span></p>
+      <p className="flex gap-1.5"><Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0" /><span><b>No {what} photo?</b> Ask ChatGPT to create a realistic one for you in the chat (Claude can help with illustrations), download it, then upload it here. The request is filled in for you:</span></p>
       <div className="mt-2 flex flex-wrap gap-2">
-        <a href={`https://chatgpt.com/?q=${q}`} target="_blank" rel="noreferrer" className="rounded-lg border border-white/15 px-2.5 py-1 font-semibold text-white hover:bg-white/10">Create with ChatGPT ↗</a>
-        <a href={`https://claude.ai/new?q=${q}`} target="_blank" rel="noreferrer" className="rounded-lg border border-white/15 px-2.5 py-1 font-semibold text-white hover:bg-white/10">Create with Claude ↗</a>
+        <a href={`https://chatgpt.com/?q=${q}`} target="_blank" rel="noreferrer" className="rounded-lg bg-brand px-2.5 py-1 font-semibold text-white hover:brightness-110">Create with ChatGPT ↗ <span className="ml-1 rounded bg-white/20 px-1 text-[9px] uppercase tracking-wide">Recommended</span></a>
+        <a href={`https://claude.ai/new?q=${q}`} target="_blank" rel="noreferrer" title="Claude is better at illustrations than realistic photos" className="rounded-lg border border-white/15 px-2.5 py-1 text-zinc-300 hover:bg-white/10">Claude ↗ <span className="text-[10px] text-zinc-500">(illustration)</span></a>
         <button type="button" onClick={() => navigator.clipboard?.writeText(prompt)} className="rounded-lg border border-white/15 px-2.5 py-1 text-zinc-300 hover:bg-white/10">Copy request</button>
       </div>
     </div>
