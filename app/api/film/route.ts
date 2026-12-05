@@ -36,7 +36,8 @@ export async function POST(req: Request) {
   const hasDialog = lines.some(Boolean);
   const dirs = scenes.map((_, i) => cleanDir(Array.isArray(b.dirs) ? b.dirs[i] : null));
   // Bunyi oleh SWD Voice: suara watak dari contoh suara yang dimuat naik (@audio1…@audio6)
-  const sound: "video" | "nereo" = b.sound === "nereo" ? "nereo" : "video";
+  // Long Film / drama: sentiasa guna suara model video (keputusan pemilik — lebih konsisten); SWD Voice untuk template lain sahaja
+  const sound = "video" as "video" | "nereo";
   if (sound === "nereo" && !nereoKey()) return NextResponse.json({ error: NO_NEREO, needNereo: true }, { status: 400 });
   const voices = (Array.isArray(b.voices) ? b.voices : [])
     .map((v: any) => ({ name: String(v?.name || "").trim().slice(0, 30), url: String(v?.url || "") }))

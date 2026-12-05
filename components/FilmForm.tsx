@@ -411,10 +411,8 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
             </div>
             <div className="space-y-3 rounded-2xl border border-white/10 bg-white/[.02] p-4">
               <p className="field-label">🔊 Sound source (dialogue, narration, SFX, music)</p>
-              <div className="flex flex-wrap gap-2">
-                <button type="button" className={chip(sound === "video")} onClick={() => { setSound("video"); setAgree(false); }}>Video model</button>
-                <button type="button" className={chip(sound === "nereo")} onClick={() => { setSound("nereo"); setAgree(false); }}>SWD Voice — consistent voices</button>
-              </div>
+              {/* Drama & Long Film: suara dijana terus oleh model video (lebih konsisten untuk cerita); SWD Voice hanya untuk template lain */}
+              <p className="text-xs text-zinc-400">Long films use the <b className="text-zinc-200">video model&apos;s own voices</b>, sound effects and ambience — generated together with the picture for the most consistent result. Pick a model marked 🔊.</p>
               {sound === "nereo" && (nereoOn === false ? (
                 <a href="/kunci" className="block rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-sm text-amber-200">Connect your SWD Voice API key first in the 🔑 API Key menu →</a>
               ) : (

@@ -9,7 +9,7 @@ import { cn } from "@/lib/cn";
 import ShimmerButton from "@/components/magic/ShimmerButton";
 import RefImages from "@/components/RefImages";
 import CastPlaceRefs from "@/components/CastPlaceRefs";
-import { PLACE_REQUIRED, NO_PLACE_SLOT } from "@/lib/refs";
+import { PLACE_REQUIRED, NO_PLACE_SLOT, NO_SWD_VOICE } from "@/lib/refs";
 import Icon3D from "@/components/Icon3D";
 import { TEMPLATE_DURATIONS, templateLayout, durLabel } from "@/lib/shots";
 
@@ -111,7 +111,9 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
     const best = models.filter((m) => m.lipsync).sort((a, b) => est(a) - est(b))[0];
     if (best) setModel(best.id);
   }, [nereoOn, sound, dialog, lipOk]);
-  useEffect(() => { fetch("/api/key/nereo", { cache: "no-store" }).then((r) => r.json()).then((d) => setNereoOn(!!d.connected)).catch(() => setNereoOn(false)); }, []);
+  // Template drama/filem: suara daripada model video sendiri (tiada SWD Voice)
+  const noVoice = NO_SWD_VOICE.has(tpl.slug);
+  useEffect(() => { if (noVoice) return; fetch("/api/key/nereo", { cache: "no-store" }).then((r) => r.json()).then((d) => setNereoOn(!!d.connected)).catch(() => setNereoOn(false)); }, [noVoice]);
 
   // Durasi lebih panjang daripada had model → beberapa shot dicantum
   const durs = cur?.durations?.length ? cur.durations : model.startsWith("veo-") ? [8] : [5, 10];
@@ -227,7 +229,9 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
               ))}
             </select>
           </div>
-          {nereoOn ? (
+          {noVoice ? (
+            <p className="rounded-2xl border border-sky-400/25 bg-sky-400/[.06] p-3 text-[12px] text-sky-100">🔊 Drama videos use the <b>video model&apos;s own voices</b>, sound effects and ambience — generated together with the picture for the most consistent result. Write the dialogue in the story/prompt above.</p>
+          ) : nereoOn ? (
             <div className="space-y-2 rounded-2xl border border-brand/20 bg-brand/[.05] p-3">
               <label className="flex items-center gap-2 text-sm font-semibold">
                 <input type="checkbox" checked={sound} onChange={(e) => setSound(e.target.checked)} />

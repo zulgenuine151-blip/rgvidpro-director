@@ -3,6 +3,8 @@ export const MAX_PLACE_IMAGES = 2;
 
 // Template yang WAJIB ada gambar tempat (cerita/drama dengan beberapa shot di lokasi yang sama)
 export const PLACE_REQUIRED = new Set(["micro-drama", "short-film", "film-teaser", "trailer", "kids-story", "brand-film", "ugc-ad"]);
+// Template drama/filem: suara dijana oleh model video sendiri (tiada SWD Voice) — lebih konsisten untuk cerita
+export const NO_SWD_VOICE = new Set(["micro-drama", "short-film", "film-teaser", "trailer"]);
 // Template yang subjeknya sendiri ialah tempat/objek — slot tempat tidak ditunjukkan
 export const NO_PLACE_SLOT = new Set(["photo-animate", "real-estate", "travel-promo", "car-ad", "app-launch"]);
 

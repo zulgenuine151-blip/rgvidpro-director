@@ -8,7 +8,7 @@ import { currentOwner, NO_KEY } from "@/lib/userkey";
 import { nereoKey } from "@/lib/nereo";
 import { saveSound } from "@/lib/sound";
 import { TEMPLATE_DURATIONS, templateLayout } from "@/lib/shots";
-import { arrangeRefs, refRules, MAX_PLACE_IMAGES, PLACE_REQUIRED, NO_PLACE_SLOT } from "@/lib/refs";
+import { arrangeRefs, refRules, MAX_PLACE_IMAGES, PLACE_REQUIRED, NO_PLACE_SLOT, NO_SWD_VOICE } from "@/lib/refs";
 import { startTemplateFilm } from "@/lib/templateFilm";
 
 export const runtime = "nodejs";
@@ -50,7 +50,7 @@ export async function POST(req: Request) {
       resolution = info.resolutions.includes("720p") ? "720p" : info.resolutions[0];
     const durs = info?.durations.length ? info.durations : model.startsWith("veo-") ? [8] : [5, 10];
     const dialogIn = typeof body.dialog === "string" ? body.dialog.trim().slice(0, 1500) : "";
-    const nereoOn = body.sound !== false && !!nereoKey();
+    const nereoOn = body.sound !== false && !!nereoKey() && !NO_SWD_VOICE.has(t.slug);
     // Lebih panjang daripada had model (atau dialog lip-sync Seedance > 15 s): pecah kepada beberapa shot dan cantum
     // Dua watak bercakap + lip-sync: sentiasa dipecah kepada shot (satu penutur satu shot) walaupun video pendek
     const { plan } = templateLayout(model, durs, want, !!(info && nereoOn && audioRefParam(info)), dialogIn);
@@ -75,7 +75,7 @@ export async function POST(req: Request) {
       const gen = { model, prompt, duration, aspect_ratio: aspect, resolution, image_urls,
         negative_prompt: "blurry, distorted face, extra fingers, watermark, text, logo artifacts, low quality" };
       // Bunyi SWD Voice automatik jika kunci SWD Voice disambung (boleh dimatikan dengan sound:false)
-      if (body.sound !== false && nereoKey()) {
+      if (nereoOn) {
         const dialog = dialogIn.slice(0, 600);
         const ctx = { template: t.slug, prompt, inputs, dialog, lang: "the same language the lines are written in" };
         const param = info ? audioRefParam(info) : null;
