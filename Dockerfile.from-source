@@ -1,7 +1,9 @@
-# RG Vid Pro Director — sedia untuk Coolify (port 3000, volume /data)
+# SANDARAN SAHAJA — Dockerfile lama yang membina dari kod sumber di VPS (berat untuk KVM 1).
+# Hanya guna jika GitHub Actions tidak boleh digunakan: salin ke tetapan Dockerfile di Coolify.
 FROM node:20-alpine AS build
 WORKDIR /app
-COPY . .
+ADD https://codeload.github.com/zulgenuine151-blip/rgvidpro-director/tar.gz/refs/heads/main /tmp/src.tgz
+RUN tar xzf /tmp/src.tgz --strip-components=1 -C /app && rm /tmp/src.tgz
 RUN npm install --no-audit --no-fund && mkdir -p public && npm run build
 
 FROM node:20-alpine
