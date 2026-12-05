@@ -746,6 +746,9 @@ async function scoreTick(f: Film) {
   } catch (e: any) { sc.error = e.message; if (sc.tries >= 2 || /Insufficient|rejected/i.test(e.message)) sc.status = "failed"; }
 }
 
+// Arahan kepada model video bila muzik latar datang daripada SWD Voice (elak muzik model bertindih)
+export const NO_MODEL_MUSIC = "AUDIO: absolutely NO background music, no score, no song, no instruments — only the characters' voices, natural sound effects and room ambience (music is added separately in editing).";
+
 // Muzik latar sahaja (drama / Long Film dengan suara model): satu cue bagi setiap babak, atau satu cue untuk keseluruhan video (scene -1)
 export function musicCues(o: { texts: string[]; secs: number[]; context?: string; whole?: boolean }): NonNullable<Film["cues"]> {
   if (o.whole) {

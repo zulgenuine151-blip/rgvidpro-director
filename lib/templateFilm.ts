@@ -3,7 +3,7 @@
 import { createJob, updateJob } from "./db";
 import { uploadImage, audioRefParam, type VideoModel } from "./swdbot";
 import { publicOrigin } from "./publicAudio";
-import { saveFilm, filmTick, audioCapable, musicCues, type Film } from "./film";
+import { saveFilm, filmTick, audioCapable, musicCues, NO_MODEL_MUSIC, type Film } from "./film";
 import { audioPrompt } from "./direction";
 import { refRules, arrangeRefs } from "./refs";
 import { dialogLines, placeLines, shotBeat, splitDialogShots, splitNote, type ShotPlan } from "./shots";
@@ -74,6 +74,7 @@ export async function startTemplateFilm(o: {
       }),
     };
     // Pilihan: satu lagu latar SWD Voice untuk keseluruhan video (drama dengan suara model)
+    if (o.music) for (const sc of film.scenes) sc.prompt = `${sc.prompt}\n${NO_MODEL_MUSIC}`;
     if (o.music) film.cues = musicCues({ texts: [o.prompt.slice(0, 600)], secs: [total], whole: true });
     await saveFilm(film);
     await updateJob(job.id, { status: "processing", progress: 1, error: `Shot 0/${n} done · ${n} shots will be stitched into one ${total}s video${n > N0 ? ` (two characters talk: each speaker gets their own shot)` : ""}…` });

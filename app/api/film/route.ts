@@ -9,7 +9,7 @@ import { audioPrompt, cleanDir } from "@/lib/direction";
 import { nereoKey, NO_NEREO } from "@/lib/nereo";
 import { splitDialogShots, splitNote, speakerTurns } from "@/lib/shots";
 import { sceneTargets, sceneWeights, voiceRequestSec } from "@/lib/dynPlan";
-import { musicCues } from "@/lib/film";
+import { musicCues, NO_MODEL_MUSIC } from "@/lib/film";
 import { arrangeRefs, MAX_PLACE_IMAGES } from "@/lib/refs";
 
 export const runtime = "nodejs";
@@ -105,6 +105,10 @@ export async function POST(req: Request) {
       return NextResponse.json({ id: job.id });
     }
     // Pilihan: muzik latar SWD Voice untuk setiap babak (suara & bunyi lain kekal daripada model video)
+    if (b.music === true && nereoKey()) {
+      // Muzik latar datang daripada SWD Voice: arahkan model video supaya TIDAK menjana muzik sendiri
+      for (const sc of film.scenes) sc.prompt = `${sc.prompt}\n${NO_MODEL_MUSIC}`;
+    }
     if (b.music === true && nereoKey()) film.cues = musicCues({ texts: film.scenes.map((x) => x.text), secs: film.scenes.map((x) => x.sec || sec), context });
     await saveFilm(film);
     await updateJob(job.id, { status: "processing", progress: 1, error: `Scene 0/${S.length} done · starting…${S.length > scenes.length ? ` (${S.length - scenes.length} extra shot(s): scenes where two characters talk were split so each speaker gets their own shot)` : ""}` });
