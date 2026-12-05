@@ -18,7 +18,6 @@ import { uploadImage } from "./swdbot";
 import { elKey, composeMusic, transcribe, cloneVoice, deleteVoice, speak, NO_EL, dubKey, dubCredits } from "./elevenlabs";
 import { userKey } from "./userkey";
 import { credits as swdCredits, chargeCredits } from "./swdbot";
-import { speakerTurns } from "./shots";
 import { cinKey, submitFix, fixStatus, downloadFix, NO_CIN, fixCredits, FIX_MIN, FIX_MAX, type FixMode, type FixRes } from "./cinapi";
 import { nereoKey, submitAudio, audioStatus, downloadAudio, NO_NEREO, submitLipsync, videoStatus, estimateLipsync, submitStems } from "./nereo";
 
@@ -612,7 +611,20 @@ export async function undoFix(id: number, i: number): Promise<boolean> {
 
 // ── SWD Dub: semak & betulkan sebutan dialog yang dijana model video ──
 const dubJobs: Set<string> = g.__rgDubJobs || (g.__rgDubJobs = new Set());
-const isMalay = (l?: string) => !l || /malay|melayu|kedah|kelantan|terengganu|utara|negeri|johor|sabah|sarawak|perak|pahang|bahasa/i.test(l);
+const MALAY_WORDS = /\b(tak|nak|dengan|abang|mak|ayah|hang|aku|kita|sayang|dah|lagi|apa|mana|ni|tu|pun|kat|dulu|sudah|tidak|saya|awak)\b/gi;
+// Bahasa dialog: ikut tetapan filem; jika tidak dinyatakan, teka daripada perkataan dalam skrip
+const isMalay = (l?: string, sample = "") => /malay|melayu|kedah|kelantan|terengganu|utara|negeri|johor|sabah|sarawak|perak|pahang|bahasa/i.test(l || "")
+  || (!/english|indonesia|chinese|mandarin|tamil|arab|japan|korea|thai/i.test(l || "") && ((sample.match(MALAY_WORDS) || []).length >= 2 || !l));
+// Giliran dialog dalam skrip: NAMA: "…" atau NAMA (nota): "…", sebaris atau dipisah " ; "
+function scriptTurns(line: string): { who: string; text: string }[] {
+  const re = /(?:^|[\s;"”.!?])([A-Z][A-Z0-9 '\-]{0,30}?(?:\s*\([^)]{0,40}\))?)\s*[:：]\s*/g;
+  const marks: { who: string; at: number; end: number }[] = [];
+  for (let m; (m = re.exec(line));) marks.push({ who: m[1].trim(), at: m.index + m[0].indexOf(m[1]), end: m.index + m[0].length });
+  if (!marks.length) return line.trim() ? [{ who: "", text: spokenText(line) }] : [];
+  return marks.map((m, k) => ({ who: m.who, text: line.slice(m.end, k + 1 < marks.length ? marks[k + 1].at : undefined).replace(/["“”]/g, "").replace(/\s*;\s*$/, "").trim() }))
+    .filter((x) => x.text && !/^NARRAT|^NARAT/i.test(x.who));
+}
+const overlap = (a: string, b: string) => { const A = a.split(/\s+/).map(norm).filter(Boolean), B = new Set(b.split(/\s+/).map(norm).filter(Boolean)); return A.length ? A.filter((w) => B.has(w)).length / A.length : 0; };
 const norm = (w: string) => w.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]/gu, "");
 // Perkataan yang didengar tetapi tidak sepadan dengan skrip (LCS ikut perkataan)
 function badWords(heard: string[], want: string[]): number[] {
@@ -638,7 +650,7 @@ export async function dubCheck(id: number, i: number): Promise<{ ok: true; turns
   const mp3 = path.join(clipDir(id), `${i}.dub-src.mp3`);
   await clipAudio(f, i, mp3);
   let heard: Awaited<ReturnType<typeof transcribe>>;
-  try { heard = await transcribe(key!, await readFile(mp3), isMalay(f.lang) ? "msa" : undefined); }
+  try { heard = await transcribe(key!, await readFile(mp3), isMalay(f.lang, s.line) ? "msa" : undefined); }
   catch (e: any) { return { ok: false, error: e.message }; }
   if (!heard.words.length) return { ok: false, error: "No speech was heard in this shot" };
   // Giliran = perkataan berturutan oleh penutur yang sama (atau jeda > 1.5 s)
@@ -648,13 +660,15 @@ export async function dubCheck(id: number, i: number): Promise<{ ok: true; turns
     if (cur && cur.speaker === (w.speaker || "s0") && w.start - prev!.end < 1.5) cur.words.push(w);
     else raw.push({ speaker: w.speaker || "s0", words: [w] });
   }
-  const want = speakerTurns(s.line || "").map((t) => ({ who: t.who, text: t.line.split(/\s;\s/).map(spokenText).join(" ") }));
+  const want = scriptTurns(s.line || "");
   const one = want.length === 1 && raw.length > 1;
   const groups = one ? [{ speaker: raw[0].speaker, words: raw.flatMap((r) => r.words) }] : raw;
   const paired = want.length === groups.length;
+  // Bilangan berbeza: padankan setiap giliran yang didengar dengan baris skrip yang paling banyak perkataan sama
+  const best = (heard: string) => { let k = -1, sc = 0.25; want.forEach((w, q) => { const o = overlap(heard, w.text); if (o > sc) { sc = o; k = q; } }); return k >= 0 ? want[k] : undefined; };
   const turns: DubTurn[] = groups.map((r, k) => {
     const words = r.words.map((w) => w.text);
-    const w = paired ? want[k] : undefined;
+    const w = paired ? want[k] : best(words.join(" "));
     return { speaker: r.speaker, who: w?.who || undefined, start: r.words[0].start, end: r.words[r.words.length - 1].end, heard: words.join(" "), bad: w ? badWords(words, w.text.split(/\s+/)) : [], want: w?.text };
   });
   for (let k = 0; busy.has(id) && k < 50; k++) await new Promise((r) => setTimeout(r, 200));
@@ -704,7 +718,7 @@ export async function dubFix(id: number, i: number, edits: { k: number; text: st
       await rm(work, { recursive: true, force: true }); await mkdir(work, { recursive: true });
       const turns = s!.dub!.turns!, src = path.join(work, "src.wav"), len = await mediaDur(clip);
       await run("ffmpeg", ["-y", "-i", clip, "-vn", "-ac", "2", "-ar", "44100", src], { timeout: 60000 });
-      const lang = isMalay(f!.lang) ? "ms" : undefined;
+      const lang = isMalay(f!.lang, s!.line) ? "ms" : undefined;
       const made: { start: number; end: number; file: string }[] = [];
       const cloned = new Map<string, string>();
       for (const e of edits.filter((x) => turns[x.k] && x.text.trim())) {
