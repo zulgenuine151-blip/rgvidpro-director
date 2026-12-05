@@ -53,7 +53,10 @@ export async function POST(req: Request) {
     const nereoOn = body.sound !== false && !!nereoKey() && !NO_SWD_VOICE.has(t.slug);
     // Lebih panjang daripada had model (atau dialog lip-sync Seedance > 15 s): pecah kepada beberapa shot dan cantum
     // Dua watak bercakap + lip-sync: sentiasa dipecah kepada shot (satu penutur satu shot) walaupun video pendek
-    const { plan } = templateLayout(model, durs, want, !!(info && nereoOn && audioRefParam(info)), dialogIn);
+    let { plan } = templateLayout(model, durs, want, !!(info && nereoOn && audioRefParam(info)), dialogIn);
+    // Drama dengan muzik latar SWD Voice: guna enjin filem (walaupun satu shot) supaya muzik boleh dicampur
+    const music = NO_SWD_VOICE.has(t.slug) && body.music === true && !!nereoKey() && !!info;
+    if (music && !plan.multi) plan = { ...plan, multi: true };
     if (!plan.multi || !info) duration = plan.sec;
     // Gambar tempat (lokasi tetap) dihantar berasingan; wajib untuk template cerita/drama
     const places = (Array.isArray(body.places) ? body.places : []).filter((x: unknown): x is string => typeof x === "string" && x.startsWith("data:image/") && x.length < 8_000_000).slice(0, MAX_PLACE_IMAGES);
@@ -64,7 +67,7 @@ export async function POST(req: Request) {
     // Satu shot: peraturan watak & tempat terus dalam prompt (berbilang shot: ditambah pada setiap shot oleh templateFilm)
     if (!(plan.multi && info) && ar.urls.length && t.slug !== "photo-animate") prompt += " " + refRules(ar.chars, ar.places, true);
     if (plan.multi && info) {
-      const r = await startTemplateFilm({ owner, slug: t.slug, name: t.name, prompt, inputs: textInputs, images, places: NO_PLACE_SLOT.has(t.slug) ? [] : places, model: info, aspect, resolution, plan, dialog: dialogIn, nereo: nereoOn });
+      const r = await startTemplateFilm({ owner, slug: t.slug, name: t.name, prompt, inputs: textInputs, images, places: NO_PLACE_SLOT.has(t.slug) ? [] : places, model: info, aspect, resolution, plan, dialog: dialogIn, nereo: nereoOn, music });
       return NextResponse.json(r, { status: r.error ? 502 : 200 });
     }
     const job = await createJob({ template: t.slug, model, prompt, inputs: textInputs, aspect, owner });

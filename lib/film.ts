@@ -219,7 +219,7 @@ export async function filmTick(id: number) {
     }
     // 3) cantum semua babak — filem AI Director melalui AI Cinematic Editor (tunggu muzik latar maks ~6 minit)
     if (f.dyn && !f.cues && f.sound === "nereo") f.cues = sceneCues(f, f.scenes.filter((s) => s.status === "done"));
-    if (f.dyn && f.cues?.some((c) => c.status === "pending" || c.status === "submitted")) {
+    if (f.cues?.some((c) => c.status === "pending" || c.status === "submitted")) {
       await cuesTick(f);
       const since = (f as any).cueWait || ((f as any).cueWait = Date.now());
       if (f.cues.some((c) => c.status === "pending" || c.status === "submitted") && Date.now() - since < 6 * 60000) {
@@ -259,6 +259,8 @@ export async function filmTick(id: number) {
       .filter((c) => existsSync(c.video))
       .map((c) => ({ i: c.i, video: c.video, mute: c.mute, keep: c.keep, audio: f.sound === "nereo" && existsSync(c.audio) ? c.audio : undefined }));
     const drift = await stitch(clips, path.join(MEDIA_DIR, `${id}.mp4`), path.join(clipDir(id), "norm"));
+    // Pilihan pengguna: muzik latar SWD Voice di bawah audio model (dialog/SFX kekal daripada model video)
+    const music = f.cues?.length ? await mixMusic(f, path.join(MEDIA_DIR, `${id}.mp4`)).catch((e) => { console.log(`[music] ${e.message}`); return false; }) : false;
     // Babak yang bibirnya mungkin tak sepadan dengan suara → pengguna diberi pilihan jana semula babak itu sahaja
     for (const s of f.scenes) s.drift = s.status === "done" && !s.mute && !!s.line?.trim() && drift.has(s.i);
     f.stage = "done"; await saveFilm(f);
@@ -266,7 +268,7 @@ export async function filmTick(id: number) {
     const noAud = f.sound === "nereo" ? f.scenes.filter((s) => s.status === "done" && s.aud?.status === "failed").map((s) => s.i + 1) : [];
     const lipBad = f.scenes.filter((s) => s.lip?.status === "failed").map((s) => s.i + 1);
     const off = f.scenes.filter((s) => s.drift).map((s) => s.i + 1);
-    const notes = [bad.length ? `Scene ${bad.join(", ")} failed and was skipped.` : "", lipBad.length ? `Lip-sync failed for scene ${lipBad.join(", ")} (${f.scenes.find((s) => s.lip?.error)?.lip?.error || "error"}); the original clip was kept.` : "", off.length ? `Lips may not match the voice in scene ${off.join(", ")} — regenerate that scene from the storyboard below, or mute it.` : "", noAud.length ? `SWD Voice sound failed for scene ${noAud.join(", ")} (${f.scenes.find((s) => s.aud?.error)?.aud?.error || "error"}).` : ""].filter(Boolean).join(" ");
+    const notes = [music ? "Background music (SWD Voice) added under the video's own dialogue and sound, ducked when characters speak." : f.cues?.length ? "Background music could not be generated." : "", bad.length ? `Scene ${bad.join(", ")} failed and was skipped.` : "", lipBad.length ? `Lip-sync failed for scene ${lipBad.join(", ")} (${f.scenes.find((s) => s.lip?.error)?.lip?.error || "error"}); the original clip was kept.` : "", off.length ? `Lips may not match the voice in scene ${off.join(", ")} — regenerate that scene from the storyboard below, or mute it.` : "", noAud.length ? `SWD Voice sound failed for scene ${noAud.join(", ")} (${f.scenes.find((s) => s.aud?.error)?.aud?.error || "error"}).` : ""].filter(Boolean).join(" ");
     await updateJob(id, { status: "completed", progress: 100, result_url: `/api/media/${id}`, error: notes || null });
   } catch (e: any) {
     await updateJob(id, { error: `Temporary error: ${e.message}`.slice(0, 500) });
@@ -667,6 +669,53 @@ async function scoreTick(f: Film) {
       sc.statusUrl = statusUrl; sc.status = "submitted"; sc.error = undefined;
     }
   } catch (e: any) { sc.error = e.message; if (sc.tries >= 2 || /Insufficient|rejected/i.test(e.message)) sc.status = "failed"; }
+}
+
+// Muzik latar sahaja (drama / Long Film dengan suara model): satu cue bagi setiap babak, atau satu cue untuk keseluruhan video (scene -1)
+export function musicCues(o: { texts: string[]; secs: number[]; context?: string; whole?: boolean }): NonNullable<Film["cues"]> {
+  if (o.whole) {
+    const sec = o.secs.reduce((a, b) => a + b, 0);
+    return [{ scene: -1, status: "pending", tries: 0, sec: Math.min(240, Math.ceil(sec + 4)), prompt: sceneMusicPrompt({ scene: 0, n: 1, text: o.texts.join(" "), context: o.context, sec: Math.round(sec) }) }];
+  }
+  return o.texts.map((text, k) => ({ scene: k, status: "pending" as const, tries: 0, sec: Math.min(120, Math.ceil(o.secs[k] + 4)), prompt: sceneMusicPrompt({ scene: k, n: o.texts.length, text, context: o.context, sec: Math.round(o.secs[k]) }) }));
+}
+
+// Campur muzik latar ke dalam filem yang sudah dicantum (audio model kekal; muzik di-"duck" bila ada suara)
+async function mixMusic(f: Film, file: string) {
+  const dir = clipDir(f.id), work = path.join(dir, "music");
+  const cues = (f.cues || []).filter((c) => c.status === "done" && existsSync(path.join(dir, `cue-${c.scene}.mp3`)));
+  if (!cues.length) return false;
+  await rm(work, { recursive: true, force: true });
+  await mkdir(work, { recursive: true });
+  // Masa mula setiap babak dalam filem = jumlah tempoh klip sebelumnya (sama seperti cantuman)
+  const span = new Map<number, [number, number]>();
+  let t = 0;
+  for (const s of f.scenes.filter((x) => x.status === "done" && existsSync(path.join(dir, `${x.i}.mp4`)))) {
+    const d = (await probe(path.join(dir, `${s.i}.mp4`))).duration || secOf(f, s);
+    const k = s.from ?? s.i, p = span.get(k);
+    span.set(k, [p ? p[0] : t, t + d]); t += d;
+  }
+  const total = t;
+  const inputs = ["-i", file], cl: string[] = [];
+  cues.forEach((c, q) => {
+    const [a, b] = c.scene === -1 ? [0, total] : span.get(c.scene) || [0, 0];
+    if (b <= a) return;
+    const at = Math.max(0, a - 0.8), len = Math.min(c.sec, b - a + 1.6);
+    inputs.push("-i", path.join(dir, `cue-${c.scene}.mp3`));
+    const n = inputs.filter((x) => x === "-i").length - 1;
+    cl.push(`[${n}:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:${len.toFixed(2)},afade=t=in:d=1.2,afade=t=out:st=${Math.max(0, len - 1.8).toFixed(2)}:d=1.8,adelay=${Math.round(at * 1000)}:all=1,apad=whole_dur=${total.toFixed(2)}[c${cl.length}]`);
+  });
+  if (!cl.length) return false;
+  const graph = `${cl.join(";")};${cl.map((_, q) => `[c${q}]`).join("")}amix=inputs=${cl.length}:normalize=0:duration=longest,atrim=0:${total.toFixed(2)},volume=0.6[bed];` +
+    `[0:a]aresample=44100,aformat=channel_layouts=stereo,asplit=2[film][key];[bed][key]sidechaincompress=threshold=0.05:ratio=6:attack=20:release=450[duck];` +
+    `[film][duck]amix=inputs=2:normalize=0:duration=first,afade=t=out:st=${Math.max(0, total - 2).toFixed(2)}:d=2,alimiter=limit=0.95[out]`;
+  const g = path.join(work, "graph.txt");
+  await writeFile(g, graph);
+  const tmp = path.join(work, "out.mp4");
+  await run("ffmpeg", ["-y", ...inputs, "-filter_complex_script", g, "-map", "0:v", "-map", "[out]", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", tmp], { timeout: 300000 });
+  await rename(tmp, file);
+  await rm(work, { recursive: true, force: true });
+  return true;
 }
 
 // Muzik latar ikut babak: satu cue bagi setiap babak, panjang = jumlah shot babak itu (+4 s untuk crossfade)

@@ -3,7 +3,7 @@
 import { createJob, updateJob } from "./db";
 import { uploadImage, audioRefParam, type VideoModel } from "./swdbot";
 import { publicOrigin } from "./publicAudio";
-import { saveFilm, filmTick, audioCapable, type Film } from "./film";
+import { saveFilm, filmTick, audioCapable, musicCues, type Film } from "./film";
 import { audioPrompt } from "./direction";
 import { refRules, arrangeRefs } from "./refs";
 import { dialogLines, placeLines, shotBeat, splitDialogShots, splitNote, type ShotPlan } from "./shots";
@@ -32,7 +32,7 @@ function shotPrompt(o: { base: string; k: number; n: number; sec: number; total:
 
 export async function startTemplateFilm(o: {
   owner: string; slug: string; name: string; prompt: string; inputs: Record<string, string>; images: string[]; places?: string[];
-  model: VideoModel; aspect: string; resolution: string; plan: ShotPlan; dialog: string; nereo: boolean;
+  model: VideoModel; aspect: string; resolution: string; plan: ShotPlan; dialog: string; nereo: boolean; music?: boolean;
 }): Promise<{ id: number; error?: string }> {
   const { model: m, plan } = o;
   const lang = "the same language the lines are written in";
@@ -73,6 +73,8 @@ export async function startTemplateFilm(o: {
         };
       }),
     };
+    // Pilihan: satu lagu latar SWD Voice untuk keseluruhan video (drama dengan suara model)
+    if (o.music) film.cues = musicCues({ texts: [o.prompt.slice(0, 600)], secs: [total], whole: true });
     await saveFilm(film);
     await updateJob(job.id, { status: "processing", progress: 1, error: `Shot 0/${n} done · ${n} shots will be stitched into one ${total}s video${n > N0 ? ` (two characters talk: each speaker gets their own shot)` : ""}…` });
     await filmTick(job.id);
