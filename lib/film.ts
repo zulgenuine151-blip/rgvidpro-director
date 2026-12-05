@@ -399,7 +399,10 @@ async function speechCheck(file: string, line: string): Promise<{ speech: number
 // Bila suara tamat & di mana jeda semula jadi dalam rakaman (untuk tempoh shot dan titik potong klip sambungan)
 async function speechSpan(file: string): Promise<{ end: number; pauses: [number, number][] } | null> {
   try {
-    const { stderr } = await run("ffmpeg", ["-i", file, "-af", "silencedetect=noise=-38dB:d=0.18", "-f", "null", "-"], { timeout: 60000 });
+    // Ambang senyap relatif kepada kekuatan suara (rakaman Seed ada bunyi latar rendah, jeda antara ayat jarang senyap mutlak)
+    const vol = await run("ffmpeg", ["-i", file, "-af", "volumedetect", "-f", "null", "-"], { timeout: 60000 }).then((r) => Number(/mean_volume: (-?[\d.]+)/.exec(r.stderr)?.[1])).catch(() => NaN);
+    const th = Number.isFinite(vol) ? Math.max(-50, Math.min(-28, vol - 14)) : -38;
+    const { stderr } = await run("ffmpeg", ["-i", file, "-af", `silencedetect=noise=${th.toFixed(0)}dB:d=0.15`, "-f", "null", "-"], { timeout: 60000 });
     const total = (await probe(file)).duration || 0;
     const st = [...stderr.matchAll(/silence_start: ([\d.]+)/g)].map((m) => Number(m[1]));
     const en = [...stderr.matchAll(/silence_end: ([\d.]+)/g)].map((m) => Number(m[1]));

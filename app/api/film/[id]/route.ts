@@ -15,6 +15,6 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
   return NextResponse.json({
     title: f.title || "", story: f.story || "", character: f.character || "", style: f.style || "", lang: f.lang || "",
     sceneSec: f.duration, model: f.model,
-    scenes: f.scenes.map((s) => ({ i: s.i, text: s.text, line: s.line || "", dir: s.dir || null, status: s.status, mute: !!s.mute, drift: !!s.drift, charged: s.charged ?? null, sec: s.sec || f.duration, from: s.from ?? null, part: s.part ?? null, parts: s.parts ?? null, kind: s.kind ?? null })),
+    scenes: f.scenes.map((s) => ({ i: s.i, text: s.text, line: s.line || "", dir: s.dir || null, status: s.status, mute: !!s.mute, drift: !!s.drift, charged: s.charged ?? null, sec: s.sec || f.duration, from: s.from ?? null, part: s.part ?? null, parts: s.parts ?? null, kind: s.kind ?? null, error: s.status === "failed" ? (s.error || "").slice(0, 300) : null })),
   });
 }
