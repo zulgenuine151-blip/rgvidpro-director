@@ -1,5 +1,6 @@
 // Perancang filem panjang (dikongsi browser & pelayan): pecah cerita kepada babak, bina prompt setiap babak.
 import { directionPrompt, splitDirection, type Direction } from "./direction";
+import { refRules } from "./refs";
 
 export const SCENE_SEC = 15; // panjang babak lalai (model yang had 15 saat)
 export const LONG_SCENE_SEC = 30; // model yang sokong 30 saat (cth Seedance 2.5) — kurang sambungan, lebih lancar
@@ -178,7 +179,7 @@ export function parseScenes(text: string): string[] {
   return out.filter(Boolean).slice(0, MAX_SCENES);
 }
 
-export function scenePrompt(o: { style: string; character: string; scenes: string[]; i: number; refs: number; title?: string; context?: string; line?: string; lang?: string; sec?: number; dir?: Partial<Direction>; audio?: boolean }) {
+export function scenePrompt(o: { style: string; character: string; scenes: string[]; i: number; refs: number; roles?: { chars: number; places: number }; title?: string; context?: string; line?: string; lang?: string; sec?: number; dir?: Partial<Direction>; audio?: boolean }) {
   const sec = o.sec || SCENE_SEC;
   const n = o.scenes.length;
   const prev = o.i > 0 ? o.scenes[o.i - 1] : "";
@@ -187,7 +188,8 @@ export function scenePrompt(o: { style: string; character: string; scenes: strin
     sec >= 20 ? `This ${sec}-second scene unfolds as 2–3 consecutive shots with natural cuts or camera moves (establishing → action → reaction), keeping the story moving the whole time.` : "",
     o.context?.trim() ? `Genre, mood and world of the film: ${o.context.trim()}.` : "",
     o.character.trim() ? `Recurring characters — keep their face, age, hair, body and clothing IDENTICAL in every scene: ${o.character.trim()}.` : "",
-    o.refs ? "Match the people, products and places in the reference images exactly." : "",
+    o.roles && (o.roles.chars || o.roles.places) ? refRules(o.roles.chars, o.roles.places) : o.refs ? "Match the people, products and places in the reference images exactly." : "",
+    o.roles?.chars || o.character.trim() ? "Every character keeps the same face, outfit and accessories in this scene as in all other scenes." : "",
     prev ? `This scene continues directly from the previous scene: ${prev.length > 500 ? prev.slice(0, 500) + "…" : prev}` : "This is the opening scene.",
     `Scene action: ${o.scenes[o.i].length > SCENE_PROMPT_TEXT_MAX ? fitTo(o.scenes[o.i], SCENE_PROMPT_TEXT_MAX) : o.scenes[o.i]}`,
     directionPrompt(o.dir, o.audio !== false),
@@ -217,7 +219,7 @@ export function claudeBrief(o: { title: string; story: string; character: string
     "HOW TO WORK:",
     "1. Interview me first. Ask ONE question at a time for every item marked (NOT ANSWERED YET) above, plus anything else you need for a well-structured plot (character motivation, cause and effect, relationships between characters, how the character changes by the end, whether I want character dialogue or voice-over narration and in which language). Give 2–3 suggested options for each question so it's easy to answer.",
     "2. Once everything is clear, summarise the story in 5 lines (opening, conflict, twist, climax, ending) and ask me to confirm.",
-    `3. Then write EXACTLY ${n} scenes following a 3-act structure (setup ~25%, conflict & twist ~50%, climax & resolution ~25%). Every scene must follow directly from the previous one (clear cause and effect), state the location & time, character action, emotion, camera movement, and end with how it transitions to the next scene.`,
+    `3. Then write EXACTLY ${n} scenes following a 3-act structure (setup ~25%, conflict & twist ~50%, climax & resolution ~25%). Every scene must follow directly from the previous one (clear cause and effect). The whole film is shot in ONE fixed location (I will upload a photo of it) — keep every scene in that same place and use the furniture and props that are in it; do not move the story to other places. Keep each character's face, outfit and accessories exactly the same in every scene. State the time, character action, emotion, camera movement, and end with how it transitions to the next scene.`,
     `LENGTH: write each scene in DETAIL — about ${perSceneWords} words of scene description per scene (≈${totalWords.toLocaleString("en-US")} words for the whole plan, never more than ${maxSceneWords} words in one scene). Describe moment by moment what each character does, their facial expressions and body language, the setting and props, the weather and light, and what the audience sees and hears, so a video AI can film it exactly. Do NOT summarise in one line.`,
     "Write the whole plan in your reply; if it is too long, stop after a complete scene and continue from the next SCENE number when I say \"continue\".",
     "FORMAT: start every scene with \"SCENE <number>:\" on a new line (the description may run over several lines), then the fields separated by \" | \":",

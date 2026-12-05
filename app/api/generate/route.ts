@@ -8,6 +8,7 @@ import { currentOwner, NO_KEY } from "@/lib/userkey";
 import { nereoKey } from "@/lib/nereo";
 import { saveSound } from "@/lib/sound";
 import { TEMPLATE_DURATIONS, templateLayout } from "@/lib/shots";
+import { arrangeRefs, refRules, MAX_PLACE_IMAGES, PLACE_REQUIRED, NO_PLACE_SLOT } from "@/lib/refs";
 import { startTemplateFilm } from "@/lib/templateFilm";
 
 export const runtime = "nodejs";
@@ -54,19 +55,22 @@ export async function POST(req: Request) {
     // Dua watak bercakap + lip-sync: sentiasa dipecah kepada shot (satu penutur satu shot) walaupun video pendek
     const { plan } = templateLayout(model, durs, want, !!(info && nereoOn && audioRefParam(info)), dialogIn);
     if (!plan.multi || !info) duration = plan.sec;
-    const textInputs = { ...inputs, ...(images.length ? { refs: String(images.length) } : {}) };
+    // Gambar tempat (lokasi tetap) dihantar berasingan; wajib untuk template cerita/drama
+    const places = (Array.isArray(body.places) ? body.places : []).filter((x: unknown): x is string => typeof x === "string" && x.startsWith("data:image/") && x.length < 8_000_000).slice(0, MAX_PLACE_IMAGES);
+    if (PLACE_REQUIRED.has(t.slug) && !places.length) return NextResponse.json({ error: "Please upload a location image (the place where the story happens) so every shot stays in the same place." }, { status: 400 });
+    const ar = arrangeRefs(images, NO_PLACE_SLOT.has(t.slug) ? [] : places, info ? Math.max(0, info.maxImages || 0) : 9);
+    const textInputs = { ...inputs, ...(images.length ? { refs: String(images.length) } : {}), ...(ar.places ? { place: String(ar.places) } : {}) };
     let prompt = t.buildPrompt(localizeInputs(t, inputs));
-    if (images.length && t.slug !== "photo-animate") prompt += ` REFERENCE IMAGES (${images.length}): use them for the exact appearance of the characters, products and places shown; keep them consistent in every shot.` +
-      ` If a reference image shows a person, that exact person is the main character: same face, skin tone, hijab or hair, clothing colours and accessories (e.g. watch, jewellery) as in that image; do not invent a different person or change their outfit colours — this overrides any general description of the character above.` +
-      ` If a reference image shows a product, show that exact product (shape, colour, material, logo placement).`;
+    // Satu shot: peraturan watak & tempat terus dalam prompt (berbilang shot: ditambah pada setiap shot oleh templateFilm)
+    if (!(plan.multi && info) && ar.urls.length && t.slug !== "photo-animate") prompt += " " + refRules(ar.chars, ar.places, true);
     if (plan.multi && info) {
-      const r = await startTemplateFilm({ owner, slug: t.slug, name: t.name, prompt, inputs: textInputs, images, model: info, aspect, resolution, plan, dialog: dialogIn, nereo: nereoOn });
+      const r = await startTemplateFilm({ owner, slug: t.slug, name: t.name, prompt, inputs: textInputs, images, places: NO_PLACE_SLOT.has(t.slug) ? [] : places, model: info, aspect, resolution, plan, dialog: dialogIn, nereo: nereoOn });
       return NextResponse.json(r, { status: r.error ? 502 : 200 });
     }
     const job = await createJob({ template: t.slug, model, prompt, inputs: textInputs, aspect, owner });
 
     try {
-      const image_urls = await Promise.all(images.map((img, i) => uploadImage(img, `ref-${job.id}-${i + 1}.jpg`)));
+      const image_urls = await Promise.all(ar.urls.map((img, i) => uploadImage(img, `ref-${job.id}-${i + 1}.jpg`)));
 
       const gen = { model, prompt, duration, aspect_ratio: aspect, resolution, image_urls,
         negative_prompt: "blurry, distorted face, extra fingers, watermark, text, logo artifacts, low quality" };

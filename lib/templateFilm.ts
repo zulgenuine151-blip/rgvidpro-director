@@ -5,11 +5,12 @@ import { uploadImage, audioRefParam, type VideoModel } from "./swdbot";
 import { publicOrigin } from "./publicAudio";
 import { saveFilm, filmTick, audioCapable, type Film } from "./film";
 import { audioPrompt } from "./direction";
+import { refRules, arrangeRefs } from "./refs";
 import { dialogLines, placeLines, shotBeat, splitDialogShots, splitNote, type ShotPlan } from "./shots";
 
 const NO_TEXT = "No on-screen text, subtitles, logos or watermarks.";
 
-function shotPrompt(o: { base: string; k: number; n: number; sec: number; total: number; refs: number; line: string; shotsMode: boolean; lang: string; beat: string; solo?: string }) {
+function shotPrompt(o: { base: string; k: number; n: number; sec: number; total: number; refs: number; roles?: { chars: number; places: number }; line: string; shotsMode: boolean; lang: string; beat: string; solo?: string }) {
   const speaker = o.line.match(/^\s*([^:"“]{1,30})\s*:/)?.[1]?.trim();
   return [
     o.base,
@@ -19,7 +20,7 @@ function shotPrompt(o: { base: string; k: number; n: number; sec: number; total:
     o.sec >= 20 ? `Within these ${o.sec} seconds use 2–3 consecutive camera set-ups with natural cuts so the shot never feels static.` : "",
     o.k > 0 ? "Continue smoothly from the previous shot." : "",
     "Keep the same people (face, age, hair, clothing), products, place, lighting, colour grade and style in every shot.",
-    o.refs ? "Match the people, products and places in the reference images exactly." : "",
+    o.roles && (o.roles.chars || o.roles.places) ? refRules(o.roles.chars, o.roles.places, true) : o.refs ? "Match the people, products and places in the reference images exactly." : "",
     o.line
       ? (o.shotsMode || o.solo) && speaker && !/NARRAT/i.test(speaker)
         ? `${speaker} speaks on camera, face clearly visible, lips in sync, in ${o.lang}: ${o.line}. Nobody else talks.`
@@ -30,7 +31,7 @@ function shotPrompt(o: { base: string; k: number; n: number; sec: number; total:
 }
 
 export async function startTemplateFilm(o: {
-  owner: string; slug: string; name: string; prompt: string; inputs: Record<string, string>; images: string[];
+  owner: string; slug: string; name: string; prompt: string; inputs: Record<string, string>; images: string[]; places?: string[];
   model: VideoModel; aspect: string; resolution: string; plan: ShotPlan; dialog: string; nereo: boolean;
 }): Promise<{ id: number; error?: string }> {
   const { model: m, plan } = o;
@@ -48,10 +49,12 @@ export async function startTemplateFilm(o: {
     inputs: { ...o.inputs, title, tpl: o.slug, scenes: String(subs.length) },
   });
   try {
-    const imageUrls = await Promise.all(o.images.slice(0, Math.max(0, m.maxImages || 0)).map((img, i) => uploadImage(img, `tpl-${job.id}-ref-${i + 1}.jpg`)));
+    const ar = arrangeRefs(o.images, o.places || [], Math.max(0, m.maxImages || 0));
+    const imageUrls = await Promise.all(ar.urls.map((img, i) => uploadImage(img, `tpl-${job.id}-ref-${i + 1}.jpg`)));
+    const roles = { chars: ar.chars, places: ar.places };
     const n = subs.length, sec = plan.sec, N0 = plan.shots;
     const film: Film = {
-      id: job.id, model: m.id, aspect: o.aspect, resolution: o.resolution, duration: sec, imageUrls, stage: "scenes", created: new Date().toISOString(),
+      id: job.id, model: m.id, aspect: o.aspect, resolution: o.resolution, duration: sec, imageUrls, refChars: ar.chars, refPlaces: ar.places, stage: "scenes", created: new Date().toISOString(),
       title, story: o.prompt.slice(0, 4000), character: "", style: "Cinematic", lang,
       audio: sound === "video" && audioCapable(m), sound, voices: [], voiceNotes: "",
       lipsync: sound === "nereo" ? audioRefParam(m) || undefined : undefined, origin: publicOrigin(), mode: shotsMode ? "shots" : undefined,
@@ -66,7 +69,7 @@ export async function startTemplateFilm(o: {
           aud: sound === "nereo" && (!shotsMode || line)
             ? { status: "pending" as const, tries: 0, prompt: audioPrompt({ sec: s2, text: `${o.prompt.slice(0, 600)} — ${text}`, line, lang, voices: [], voiceNotes: "", i, n }) }
             : undefined,
-          prompt: shotPrompt({ base: o.prompt, k: i, n, sec: s2, total, refs: imageUrls.length, line, shotsMode, lang, beat, solo }),
+          prompt: shotPrompt({ base: o.prompt, k: i, n, sec: s2, total, refs: imageUrls.length, roles, line, shotsMode, lang, beat, solo }),
         };
       }),
     };

@@ -8,6 +8,8 @@ import type { Field } from "@/lib/templates";
 import { cn } from "@/lib/cn";
 import ShimmerButton from "@/components/magic/ShimmerButton";
 import RefImages from "@/components/RefImages";
+import CastPlaceRefs from "@/components/CastPlaceRefs";
+import { PLACE_REQUIRED, NO_PLACE_SLOT } from "@/lib/refs";
 import Icon3D from "@/components/Icon3D";
 import { TEMPLATE_DURATIONS, templateLayout, durLabel } from "@/lib/shots";
 
@@ -86,6 +88,9 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
   const [err, setErr] = useState("");
   const [copied, setCopied] = useState(false);
   const [images, setImages] = useState<string[]>([]);
+  const [places, setPlaces] = useState<string[]>([]);
+  const [placeMiss, setPlaceMiss] = useState(false);
+  const placeSlot = !NO_PLACE_SLOT.has(tpl.slug), placeReq = PLACE_REQUIRED.has(tpl.slug);
   const modelMax = models.find((m) => m.id === model)?.maxImages;
   const cur = models.find((m) => m.id === model);
   const lipOk = !!cur?.lipsync;
@@ -125,12 +130,13 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (placeReq && !places.length) { setPlaceMiss(true); setErr("Please upload a location photo so every shot stays in the same place."); document.getElementById("tpl-refs")?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
     setBusy(true); setErr("");
     try {
       const r = await fetch("/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ template: tpl.slug, inputs: vals, images, model, aspect, duration, resolution: genRes, sound: !!nereoOn && sound, dialog: sound ? dialog : "" }),
+        body: JSON.stringify({ template: tpl.slug, inputs: vals, images, places: placeSlot ? places : [], model, aspect, duration, resolution: genRes, sound: !!nereoOn && sound, dialog: sound ? dialog : "" }),
       });
       const d = await r.json();
       if (d.id) router.push(`/projects/${d.id}`);
@@ -164,15 +170,23 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
         <div className="panel space-y-6 p-5 sm:p-6">
           {tpl.fields.map((f) => (
             <div key={f.key}>
-              <label className="field-label">{f.label}{f.required && <span className="text-brand"> *</span>}</label>
+              <label className="field-label">{f.type === "image" && tpl.slug !== "photo-animate" ? (placeSlot ? "Character, product & location photos" : "Character & product photos") : f.label}{f.required && <span className="text-brand"> *</span>}</label>
               {f.type === "text" && <input className="input" value={vals[f.key]} placeholder={f.placeholder} onChange={(e) => set(f.key, e.target.value)} maxLength={200} />}
               {f.type === "textarea" && <textarea className="input min-h-[110px]" rows={f.key === "prompt" ? 8 : 3} value={vals[f.key]} placeholder={f.placeholder} onChange={(e) => set(f.key, e.target.value)} maxLength={f.key === "prompt" ? 4000 : 500} />}
               {f.type === "select" && chips(f.options!.map((o) => [o, o]), vals[f.key], (v) => set(f.key, v))}
               {f.type === "image" && (
+                tpl.slug === "photo-animate" ? (
                 <div className="rounded-2xl border border-dashed border-brand/25 bg-brand/[.03] p-4">
                   <RefImages value={images} onChange={setImages}
                     hint={modelMax === 1 ? "this model only uses the first image (start frame)" : modelMax && modelMax < 9 ? `this model uses up to ${modelMax} images` : "characters, product, place or style"} />
                 </div>
+                ) : (
+                <div id="tpl-refs">
+                  <CastPlaceRefs chars={images} setChars={setImages} places={places} setPlaces={(v) => { setPlaces(v); if (v.length) setPlaceMiss(false); }}
+                    showPlace={placeSlot} placeRequired={placeReq} maxImages={modelMax || undefined} missingPlace={placeMiss}
+                    charLabel="Characters & product" charHint={modelMax === 1 ? "this model only uses the first image (start frame)" : "full-body photo per character, plus product photos"} />
+                </div>
+                )
               )}
             </div>
           ))}

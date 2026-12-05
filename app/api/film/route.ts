@@ -8,6 +8,7 @@ import { currentOwner, NO_KEY } from "@/lib/userkey";
 import { audioPrompt, cleanDir } from "@/lib/direction";
 import { nereoKey, NO_NEREO } from "@/lib/nereo";
 import { splitDialogShots, splitNote } from "@/lib/shots";
+import { arrangeRefs, MAX_PLACE_IMAGES } from "@/lib/refs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -44,6 +45,8 @@ export async function POST(req: Request) {
   const style = FILM_STYLES[b.style] ? String(b.style) : "Cinematic";
   const aspect = ["16:9", "9:16", "1:1"].includes(b.aspect) ? String(b.aspect) : "16:9";
   const images: string[] = (Array.isArray(b.images) ? b.images : []).filter((x: unknown): x is string => typeof x === "string" && x.startsWith("data:image/")).slice(0, 9);
+  // Gambar tempat (lokasi tetap untuk semua babak) — dihantar berasingan supaya prompt tahu gambar mana watak, mana tempat
+  const places: string[] = (Array.isArray(b.places) ? b.places : []).filter((x: unknown): x is string => typeof x === "string" && x.startsWith("data:image/")).slice(0, MAX_PLACE_IMAGES);
 
   const models = await filmModels().catch(() => []);
   const m = models.find((x) => x.id === b.model) || models[0];
@@ -69,14 +72,16 @@ export async function POST(req: Request) {
     inputs: { title, style, scenes: String(scenes.length), character: character.slice(0, 500) },
   });
   try {
-    const imageUrls = await Promise.all(images.slice(0, Math.max(0, m.maxImages || 0)).map((img, i) => uploadImage(img, `film-${job.id}-ref-${i + 1}.jpg`)));
+    const ar = arrangeRefs(images, places, Math.max(0, m.maxImages || 0));
+    const imageUrls = await Promise.all(ar.urls.map((img, i) => uploadImage(img, `film-${job.id}-ref-${i + 1}.jpg`)));
+    const roles = { chars: ar.chars, places: ar.places };
     const film: Film = {
-      id: job.id, model: m.id, aspect, resolution, duration: sec, imageUrls, stage: "scenes", created: new Date().toISOString(),
+      id: job.id, model: m.id, aspect, resolution, duration: sec, imageUrls, refChars: ar.chars, refPlaces: ar.places, stage: "scenes", created: new Date().toISOString(),
       title, story: String(b.story || "").slice(0, STORY_MAX_CHARS), character, style, lang, audio: sound === "video" && hasDialog, sound, voices, voiceNotes,
       // Lip-sync: model terima rujukan audio → SWD Voice dijana dahulu dan video dijana mengikut audio itu
       lipsync: sound === "nereo" ? audioRefParam(m) || undefined : undefined, origin: publicOrigin(), mode: shots ? "shots" : undefined,
       scenes: S.map((text, i) => ({ i, text: shots && !L[i] ? `${text} No dialogue in this shot: nobody speaks, mouths stay closed.` : text, line: L[i] || undefined, dir: D[i], tries: 0, sec: secs[i], ...(parts && parts[i].parts > 1 ? parts[i] : {}),
-        aud: sound === "nereo" && (!shots || L[i]) ? { status: "pending" as const, tries: 0, prompt: audioPrompt({ sec: secs[i] || sec, text, line: L[i], dir: D[i], lang, voices, voiceNotes, i, n: S.length }) } : undefined, status: "pending", prompt: scenePrompt({ style, character, scenes: S, i, refs: imageUrls.length, title, context, line: L[i], lang, sec: secs[i] || sec, dir: D[i], audio: sound === "video" && audioCapable(m) }) })),
+        aud: sound === "nereo" && (!shots || L[i]) ? { status: "pending" as const, tries: 0, prompt: audioPrompt({ sec: secs[i] || sec, text, line: L[i], dir: D[i], lang, voices, voiceNotes, i, n: S.length }) } : undefined, status: "pending", prompt: scenePrompt({ style, character, scenes: S, i, refs: imageUrls.length, roles, title, context, line: L[i], lang, sec: secs[i] || sec, dir: D[i], audio: sound === "video" && audioCapable(m) }) })),
     };
     await saveFilm(film);
     await updateJob(job.id, { status: "processing", progress: 1, error: `Scene 0/${S.length} done · starting…${S.length > scenes.length ? ` (${S.length - scenes.length} extra shot(s): scenes where two characters talk were split so each speaker gets their own shot)` : ""}` });

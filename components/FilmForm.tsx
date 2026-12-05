@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { fmtRM, voiceRM, usdToRM } from "@/lib/voicePrice";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/cn";
-import RefImages from "@/components/RefImages";
+import CastPlaceRefs from "@/components/CastPlaceRefs";
 import { BookOpen, Users, Clapperboard, Wallet, Film, Sparkles, X, Plus, ChevronDown } from "lucide-react";
 import { DIR_FIELDS, autoDirect, emptyDir, type Direction } from "@/lib/direction";
 import { speakerTurns, turnSec } from "@/lib/shots";
@@ -27,6 +27,8 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
   const [aspect, setAspect] = useState("16:9");
   const [character, setCharacter] = useState("");
   const [images, setImages] = useState<string[]>([]);
+  const [places, setPlaces] = useState<string[]>([]);
+  const [placeMiss, setPlaceMiss] = useState(false);
   const [scenes, setScenesRaw] = useState<string[]>([]);
   const [lines, setLines] = useState<string[]>([]);
   const [dirs, setDirs] = useState<Direction[]>([]); // arahan pengarah setiap babak
@@ -159,12 +161,14 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
   }
 
   async function submit() {
+    // Gambar tempat wajib: semua babak dirakam di lokasi yang sama
+    if (!places.length) { setPlaceMiss(true); setErr("Please upload a location photo (step 2) so every scene stays in the same place."); document.getElementById("film-refs")?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
     setBusy(true); setErr("");
     try {
       const r = await fetch("/api/film", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title, story: story || answers.idea, character, context: contextFromAnswers(answers), lines: dialogOn ? lines : [], lang: langOf(answers), style, aspect, model, resolution, sceneSec: sec, scenes, dirs, sound, voiceNotes,
-        voices: sound === "nereo" ? voices.filter((v) => v.url && v.name.trim()).map((v) => ({ name: v.name.trim(), url: v.url })) : [], images, confirm: true }),
+        voices: sound === "nereo" ? voices.filter((v) => v.url && v.name.trim()).map((v) => ({ name: v.name.trim(), url: v.url })) : [], images, places, confirm: true }),
       });
       const d = await r.json();
       if (d.id && !d.error) router.push(`/projects/${d.id}`);
@@ -285,9 +289,10 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
         <StepHead n={2} icon={<Users className="h-4 w-4" />} title="Characters" sub="Locked so they look the same in every scene" />
         <textarea className="input min-h-[90px]" maxLength={1500} value={character} onChange={(e) => setCharacter(e.target.value)}
           placeholder="E.g. Amir — Malay man, 28, thin, short black hair, thin moustache, faded grey T-shirt, denim jacket. Aina — woman, 26, cream headscarf, light blue baju kurung." />
-        <div>
-          <p className="field-label">Character / location reference images (recommended)</p>
-          <RefImages value={images} onChange={setImages} compact hint="the same images are used for every scene" />
+        <div id="film-refs">
+          <p className="field-label">Character &amp; location photos</p>
+          <CastPlaceRefs chars={images} setChars={setImages} places={places} setPlaces={(v) => { setPlaces(v); if (v.length) setPlaceMiss(false); }}
+            placeRequired maxImages={chosen?.maxImages} compact missingPlace={placeMiss} charHint="one full-body photo per character · used in every scene" />
         </div>
       </section>
 
