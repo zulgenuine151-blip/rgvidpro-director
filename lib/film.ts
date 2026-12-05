@@ -452,18 +452,29 @@ async function speechCheck(file: string, line: string): Promise<{ speech: number
 }
 // Bila suara tamat & di mana jeda semula jadi dalam rakaman (untuk tempoh shot dan titik potong klip sambungan)
 async function speechSpan(file: string): Promise<{ end: number; pauses: [number, number][] } | null> {
+  // Berasaskan tenaga suara sebenar (bingkai 20 ms): lebih tepat daripada silencedetect, yang gagal apabila
+  // rakaman Seed tamat sedikit sebelum tempoh fail (senyap terakhir tidak "sampai ke hujung").
   try {
-    // Ambang senyap relatif kepada kekuatan suara (rakaman Seed ada bunyi latar rendah, jeda antara ayat jarang senyap mutlak)
-    const vol = await run("ffmpeg", ["-i", file, "-af", "volumedetect", "-f", "null", "-"], { timeout: 60000 }).then((r) => Number(/mean_volume: (-?[\d.]+)/.exec(r.stderr)?.[1])).catch(() => NaN);
-    const th = Number.isFinite(vol) ? Math.max(-50, Math.min(-28, vol - 14)) : -38;
-    const { stderr } = await run("ffmpeg", ["-i", file, "-af", `silencedetect=noise=${th.toFixed(0)}dB:d=0.15`, "-f", "null", "-"], { timeout: 60000 });
-    const total = await mediaDur(file);
-    const st = [...stderr.matchAll(/silence_start: ([\d.]+)/g)].map((m) => Number(m[1]));
-    const en = [...stderr.matchAll(/silence_end: ([\d.]+)/g)].map((m) => Number(m[1]));
-    const sil: [number, number][] = st.map((a, k) => [a, en[k] ?? total]);
-    const tail = sil.find(([a, b]) => b >= total - 0.05 && a > 0.3);
-    const end = tail ? tail[0] : total;
-    const pauses = sil.filter(([a, b]) => a > 0.3 && b < end - 0.1);
+    const raw = await execBuf(["-v", "error", "-i", file, "-ac", "1", "-ar", "8000", "-f", "s16le", "-"]);
+    const n = Math.floor(raw.length / 2), hop = 160, db: number[] = [];
+    for (let k = 0; k + hop <= n; k += hop) {
+      let e = 0;
+      for (let q = k; q < k + hop; q++) { const v = raw.readInt16LE(q * 2) / 32768; e += v * v; }
+      db.push(10 * Math.log10(e / hop + 1e-12));
+    }
+    if (!db.length) return null;
+    const peak = Math.max(...db), th = Math.max(peak - 32, -52);
+    const segs: [number, number][] = [];
+    let st = -1;
+    db.forEach((v, k) => { if (v > th && st < 0) st = k; if (v <= th && st >= 0) { segs.push([st, k]); st = -1; } });
+    if (st >= 0) segs.push([st, db.length]);
+    const sec = (f: number) => f * 0.02;
+    const merged: [number, number][] = [];
+    for (const g of segs.filter(([a, b]) => b - a >= 4)) { const l = merged[merged.length - 1]; if (l && sec(g[0] - l[1]) < 0.3) l[1] = g[1]; else merged.push([...g] as [number, number]); }
+    if (!merged.length) return null;
+    const end = sec(merged[merged.length - 1][1]);
+    const pauses: [number, number][] = [];
+    for (let k = 1; k < merged.length; k++) if (sec(merged[k][0] - merged[k - 1][1]) >= 0.25) pauses.push([sec(merged[k - 1][1]), sec(merged[k][0])]);
     return { end: Math.max(0.5, end), pauses };
   } catch { return null; }
 }
