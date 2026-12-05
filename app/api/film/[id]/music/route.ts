@@ -13,5 +13,5 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (!job || job.template !== "long-film" || !owns(job, currentOwner())) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const b = await req.json().catch(() => ({}));
   const ok = await setFilmMusic(id, b.on !== false);
-  return ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "Wait until the film is finished (and connect a SWD Voice key), then try again" }, { status: 400 });
+  return ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "Wait until the film is finished (and connect a SWD Music or SWD Voice key), then try again" }, { status: 400 });
 }

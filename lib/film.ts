@@ -15,6 +15,7 @@ import { estimateCredits } from "./cost";
 import { allocate, shotNote, beatPlan, screenSides, dramaticStage, presencePlan, sceneMusicPrompt, type Measured, type ShotKind } from "./dynPlan";
 import { analyzeClip, decideEdits, type ClipFacts, type EditDecision } from "./editor";
 import { uploadImage } from "./swdbot";
+import { elKey, composeMusic } from "./elevenlabs";
 import { cinKey, submitFix, fixStatus, downloadFix, NO_CIN, fixCredits, FIX_MIN, FIX_MAX, type FixMode, type FixRes } from "./cinapi";
 import { nereoKey, submitAudio, audioStatus, downloadAudio, NO_NEREO, submitLipsync, videoStatus, estimateLipsync, submitStems } from "./nereo";
 
@@ -48,7 +49,7 @@ export interface Film {
   // Muzik latar ikut babak (satu cue SWD Voice bagi setiap babak, disambung dengan crossfade)
   // Asingkan muzik yang dijana model video daripada dialog & kesan bunyi (supaya hanya muzik latar SWD Voice digunakan)
   iso?: { status: "submitted" | "done" | "failed"; statusUrl?: string; error?: string; since?: number };
-  cues?: { scene: number; status: "pending" | "submitted" | "done" | "failed"; tries: number; sec: number; prompt: string; statusUrl?: string; error?: string; stem?: "submitted" | "done" | "skipped"; stemUrl?: string }[];
+  cues?: { scene: number; status: "pending" | "submitted" | "done" | "failed"; tries: number; sec: number; prompt: string; statusUrl?: string; error?: string; stem?: "submitted" | "done" | "skipped"; stemUrl?: string; via?: "el" | "seed"; since?: number }[];
 }
 
 const file = (id: number) => path.join(DATA_DIR, "films", `${id}.json`);
@@ -328,7 +329,7 @@ async function finishClassic(f: Film, _ok: boolean) {
     const noAud = f.sound === "nereo" ? f.scenes.filter((s) => s.status === "done" && s.aud?.status === "failed").map((s) => s.i + 1) : [];
     const lipBad = f.scenes.filter((s) => s.lip?.status === "failed").map((s) => s.i + 1);
     const off = f.scenes.filter((s) => s.drift).map((s) => s.i + 1);
-    const notes = [music ? `Background music (SWD Voice) added${f.iso?.status === "done" ? "; the video model's own music was removed (dialogue & sound effects kept)" : f.iso?.status === "failed" ? "; the video model's own music could not be separated, so it is still underneath" : ""} — music is lowered when characters speak.` : f.cues?.length ? "Background music could not be generated." : "", bad.length ? `Scene ${bad.join(", ")} failed and was skipped.` : "", lipBad.length ? `Lip-sync failed for scene ${lipBad.join(", ")} (${f.scenes.find((s) => s.lip?.error)?.lip?.error || "error"}); the original clip was kept.` : "", off.length ? `Lips may not match the voice in scene ${off.join(", ")} — regenerate that scene from the storyboard below, or mute it.` : "", noAud.length ? `SWD Voice sound failed for scene ${noAud.join(", ")} (${f.scenes.find((s) => s.aud?.error)?.aud?.error || "error"}).` : ""].filter(Boolean).join(" ");
+    const notes = [music ? `Background music (${f.cues?.some((c) => c.via === "el" && c.status === "done") ? "SWD Music" : "SWD Voice"}) added${f.iso?.status === "done" ? "; the video model's own music was removed (dialogue & sound effects kept)" : f.iso?.status === "failed" ? "; the video model's own music could not be separated, so it is still underneath" : ""} — music is lowered when characters speak.` : f.cues?.length ? `Background music could not be generated${f.cues.find((c) => c.error)?.error ? ` (${f.cues.find((c) => c.error)!.error!.slice(0, 160)})` : ""}.` : "", bad.length ? `Scene ${bad.join(", ")} failed and was skipped.` : "", lipBad.length ? `Lip-sync failed for scene ${lipBad.join(", ")} (${f.scenes.find((s) => s.lip?.error)?.lip?.error || "error"}); the original clip was kept.` : "", off.length ? `Lips may not match the voice in scene ${off.join(", ")} — regenerate that scene from the storyboard below, or mute it.` : "", noAud.length ? `SWD Voice sound failed for scene ${noAud.join(", ")} (${f.scenes.find((s) => s.aud?.error)?.aud?.error || "error"}).` : ""].filter(Boolean).join(" ");
     await updateJob(id, { status: "completed", progress: 100, result_url: `/api/media/${id}`, error: notes || null });
   }
 }
@@ -459,7 +460,7 @@ export async function setFilmMusic(id: number, on: boolean): Promise<boolean> {
     if (!f || f.stage !== "done" || f.dyn) return false;
     const done = f.scenes.filter((x) => x.status === "done");
     if (on) {
-      if (!nereoKey()) return false;
+      if (!nereoKey() && !elKey()) return false;
       const groups = [...new Set(done.map((x) => x.from ?? x.i))];
       f.cues = musicCues({ texts: groups.map((g) => done.filter((x) => (x.from ?? x.i) === g).map((x) => x.text).join(" ")), secs: groups.map((g) => done.filter((x) => (x.from ?? x.i) === g).reduce((t, x) => t + secOf(f, x), 0)) });
       f.cues.forEach((c, k) => { if (c.scene >= 0) c.scene = groups[k]; });
@@ -911,11 +912,50 @@ function sceneCues(f: Film, scenes: Scene[]): NonNullable<Film["cues"]> {
   }).filter((c) => c.sec > 4);
 }
 
+// SWD Music: gubahan berjalan di latar belakang dalam proses ini (API segerak), keputusan dibaca pada tick seterusnya
+const elJobs: Map<string, { done?: boolean; error?: string }> = g.__rgElJobs || (g.__rgElJobs = new Map());
+const elTag = (f: Film, c: { scene: number; tries: number }) => `${f.id}:${c.scene}:${c.tries}`;
+const elPrompt = (p: string) => p.replace(/\[\d+s:\d+s\]\s*/g, "");
+function startEl(f: Film, c: NonNullable<Film["cues"]>[number], key: string) {
+  c.tries++; c.via = "el"; c.status = "submitted"; c.since = Date.now(); c.error = undefined; c.stem = undefined;
+  const tag = elTag(f, c), file = path.join(clipDir(f.id), `cue-${c.scene}.mp3`);
+  elJobs.set(tag, {});
+  (async () => {
+    try {
+      const buf = await composeMusic(key, elPrompt(c.prompt), c.sec);
+      await mkdir(clipDir(f.id), { recursive: true });
+      await writeFile(file + ".tmp", buf); await rename(file + ".tmp", file);
+      elJobs.set(tag, { done: true });
+    } catch (e: any) { elJobs.set(tag, { error: String(e.message || e) }); }
+  })();
+}
+
 async function cuesTick(f: Film) {
-  const key = nereoKey();
+  const key = nereoKey(), el = elKey();
+  // 1) SWD Music (keutamaan): instrumental sahaja, tiada pemisahan trek diperlukan
   for (const c of f.cues || []) {
-    if (c.status === "done" || c.status === "failed") continue;
-    if (!key) { c.status = "failed"; c.error = NO_NEREO; continue; }
+    if (c.via !== "el" || c.status !== "submitted") continue;
+    const j = elJobs.get(elTag(f, c));
+    if (j?.done) { c.status = "done"; c.error = undefined; elJobs.delete(elTag(f, c)); }
+    else if (j?.error) {
+      c.error = j.error; elJobs.delete(elTag(f, c));
+      if (c.tries < 2 && !/rejected|permission|credits/i.test(j.error)) c.status = "pending";
+      else if (key) { c.via = "seed"; c.tries = 0; c.status = "pending"; } // sandaran: SWD Voice
+      else c.status = "failed";
+    } else if (!j && Date.now() - (c.since || 0) > 60000) c.status = "pending"; // pelayan dimulakan semula
+    else if (Date.now() - (c.since || 0) > 8 * 60000) { c.status = c.tries >= 2 ? "failed" : "pending"; c.error = "SWD Music took too long"; }
+  }
+  if (el) {
+    let running = (f.cues || []).filter((c) => c.via === "el" && c.status === "submitted").length;
+    for (const c of (f.cues || []).filter((x) => x.status === "pending" && x.via !== "seed")) {
+      if (running >= 3) break;
+      startEl(f, c, el); running++;
+    }
+  }
+  // 2) SWD Voice (bila tiada kunci SWD Music, atau sebagai sandaran)
+  for (const c of f.cues || []) {
+    if (c.status === "done" || c.status === "failed" || c.via === "el") continue;
+    if (!key) { if (!el) { c.status = "failed"; c.error = NO_NEREO; } continue; }
     try {
       if (c.status === "submitted" && c.stem === "submitted") {
         // Langkah 2: pisah trek — simpan trek MUZIK LATAR sahaja (trek vokal dibuang)
@@ -940,8 +980,8 @@ async function cuesTick(f: Film) {
       }
     } catch (e: any) { c.error = e.message; }
   }
-  let active = (f.cues || []).filter((c) => c.status === "submitted").length;
-  for (const c of (f.cues || []).filter((x) => x.status === "pending")) {
+  let active = (f.cues || []).filter((c) => c.status === "submitted" && c.via !== "el").length;
+  for (const c of (f.cues || []).filter((x) => x.status === "pending" && (!el || x.via === "seed"))) {
     if (active >= 3 || !key) break;
     try {
       c.tries++;

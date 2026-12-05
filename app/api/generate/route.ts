@@ -1,3 +1,4 @@
+import { elKey } from "@/lib/elevenlabs";
 import { NextResponse } from "next/server";
 import { getTemplate, localizeInputs, MODEL_CHOICES } from "@/lib/templates";
 import { generate, uploadImage, videoModels, audioRefParam } from "@/lib/swdbot";
@@ -55,7 +56,7 @@ export async function POST(req: Request) {
     // Dua watak bercakap + lip-sync: sentiasa dipecah kepada shot (satu penutur satu shot) walaupun video pendek
     let { plan } = templateLayout(model, durs, want, !!(info && nereoOn && audioRefParam(info)), dialogIn);
     // Drama dengan muzik latar SWD Voice: guna enjin filem (walaupun satu shot) supaya muzik boleh dicampur
-    const music = NO_SWD_VOICE.has(t.slug) && body.music === true && !!nereoKey() && !!info;
+    const music = NO_SWD_VOICE.has(t.slug) && body.music === true && (!!nereoKey() || !!elKey()) && !!info;
     if (music && !plan.multi) plan = { ...plan, multi: true };
     if (!plan.multi || !info) duration = plan.sec;
     // Gambar tempat (lokasi tetap) dihantar berasingan; wajib untuk template cerita/drama

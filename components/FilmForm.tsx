@@ -35,6 +35,9 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
   // Sumber bunyi: model video, atau SWD Voice dengan suara watak yang konsisten
   const [sound, setSound] = useState<"video" | "nereo">("video");
   const [nereoOn, setNereoOn] = useState<boolean | null>(null);
+  const [elOn, setElOn] = useState<boolean | null>(null);
+  useEffect(() => { fetch("/api/key/music", { cache: "no-store" }).then((r) => r.json()).then((d) => setElOn(!!d.connected)).catch(() => setElOn(false)); }, []);
+  const musicOn = !!(nereoOn || elOn);
   const [music, setMusic] = useState(false);
   const [voices, setVoices] = useState<{ name: string; url?: string; seconds?: number; busy?: boolean; error?: string }[]>([{ name: "" }]);
   const [voiceNotes, setVoiceNotes] = useState("");
@@ -166,7 +169,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
       const r = await fetch("/api/film", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title, story: story || answers.idea, character, context: contextFromAnswers(answers), lines: dialogOn ? lines : [], lang: langOf(answers), style, aspect, model, resolution, sceneSec: sec, scenes, dirs, sound, voiceNotes,
-        voices: sound === "nereo" ? voices.filter((v) => v.url && v.name.trim()).map((v) => ({ name: v.name.trim(), url: v.url })) : [], images, places, music: music && !!nereoOn, confirm: true }),
+        voices: sound === "nereo" ? voices.filter((v) => v.url && v.name.trim()).map((v) => ({ name: v.name.trim(), url: v.url })) : [], images, places, music: music && musicOn, confirm: true }),
       });
       const d = await r.json();
       if (d.id && !d.error) router.push(`/projects/${d.id}`);
@@ -415,13 +418,13 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
               <p className="field-label">🔊 Sound source (dialogue, narration, SFX, music)</p>
               {/* Drama & Long Film: suara dijana terus oleh model video (lebih konsisten untuk cerita); SWD Voice hanya untuk template lain */}
               <p className="text-xs text-zinc-400">Long films use the <b className="text-zinc-200">video model&apos;s own voices</b>, sound effects and ambience — generated together with the picture for the most consistent result. Pick a model marked 🔊.</p>
-              {nereoOn ? (
+              {musicOn ? (
                 <label className="flex items-start gap-2 rounded-xl border border-brand/25 bg-brand/[.06] p-3 text-sm">
                   <input type="checkbox" className="mt-1" checked={music} onChange={(e) => { setMusic(e.target.checked); setAgree(false); }} />
-                  <span><b>🎵 Background music by SWD Voice</b> <span className="text-zinc-400">— a music track composed for each scene&apos;s mood, crossfaded between scenes and automatically lowered when characters speak. The dialogue and sound effects stay from the video model. ≈{fmtRM(voiceRM((scenes.length || n) * sec))} from your SWD Voice balance.</span></span>
+                  <span><b>🎵 Background music by {elOn ? "SWD Music" : "SWD Voice"}</b> <span className="text-zinc-400">— {elOn ? "an instrumental-only" : "a"} music track composed for each scene&apos;s mood, crossfaded between scenes and automatically lowered when characters speak. The dialogue and sound effects stay from the video model. {elOn ? "Billed from your SWD Music balance." : <>≈{fmtRM(voiceRM((scenes.length || n) * sec))} from your SWD Voice balance.</>}</span></span>
                 </label>
-              ) : nereoOn === false ? (
-                <a href="/kunci" className="block text-xs text-zinc-500 hover:text-zinc-300">🎵 Connect a SWD Voice key to add background music →</a>
+              ) : nereoOn === false && elOn === false ? (
+                <a href="/kunci" className="block text-xs text-zinc-500 hover:text-zinc-300">🎵 Connect a SWD Music key to add background music →</a>
               ) : null}
               {sound === "nereo" && (nereoOn === false ? (
                 <a href="/kunci" className="block rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-sm text-amber-200">Connect your SWD Voice API key first in the 🔑 API Key menu →</a>

@@ -97,7 +97,7 @@ export default function FilmScript({ id }: { id: number }) {
           {s.musicOk && (
             <button disabled={busy !== null} onClick={async () => { setBusy(-1); const r = await fetch(`/api/film/${id}/music`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on: !s.music }) }).then((x) => x.json()).catch(() => ({})); if (r.ok) window.location.reload(); else { setBusy(null); alert(r.error || "Could not change the music"); } }}
               className={cn("btn-ghost py-2 text-sm disabled:opacity-40", s.music && "border-brand/40 text-brand-2")}>
-              🎵 {s.music ? "Remove background music" : "Add background music (SWD Voice)"}
+              🎵 {s.music ? "Remove background music" : "Add background music"}
             </button>
           )}
           <button onClick={download} className="btn-ghost py-2 text-sm"><Download className="h-4 w-4" /> Script (.txt)</button>
