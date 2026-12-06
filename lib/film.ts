@@ -381,7 +381,8 @@ export async function filmTick(id: number) {
       } else f.iso = { status: "failed", via: "el", error: NO_EL };
     }
     // Muzik latar SWD Voice: asingkan dahulu muzik yang dijana model video (kekalkan dialog + kesan bunyi)
-    if (f.cues?.some((c) => c.status === "done") && f.sound !== "nereo" && !f.elSfx) {
+    // (dimatikan untuk filem suara model video: tiada SWD Voice dalam Long Film / drama)
+    if (f.cues?.some((c) => c.status === "done") && f.sound !== "nereo" && f.sound !== "video" && !f.elSfx) {
       const key = nereoKey();
       try {
         if (!key) throw new Error(NO_NEREO);
@@ -582,7 +583,7 @@ export async function setFilmMusic(id: number, on: boolean): Promise<boolean> {
     if (!f || f.stage !== "done" || f.dyn) return false;
     const done = f.scenes.filter((x) => x.status === "done");
     if (on) {
-      if (!nereoKey() && !elKey()) return false;
+      if (!elKey() && (f.sound === "video" || !nereoKey())) return false;
       const groups = [...new Set(done.map((x) => x.from ?? x.i))];
       f.cues = musicCues({ texts: groups.map((g) => done.filter((x) => (x.from ?? x.i) === g).map((x) => x.text).join(" ")), secs: groups.map((g) => done.filter((x) => (x.from ?? x.i) === g).reduce((t, x) => t + secOf(f, x), 0)), musics: groups.map((g) => done.find((x) => (x.from ?? x.i) === g)?.dir?.music), context: (f as any).context });
       f.cues.forEach((c, k) => { if (c.scene >= 0) c.scene = groups[k]; });
@@ -1325,7 +1326,8 @@ function startEl(f: Film, c: NonNullable<Film["cues"]>[number], key: string) {
 }
 
 async function cuesTick(f: Film) {
-  const key = nereoKey(), el = elKey();
+  // Long Film & template drama (suara model video): muzik HANYA daripada SWD Music — tiada audio SWD Voice
+  const key = f.sound === "video" ? null : nereoKey(), el = elKey();
   // 1) SWD Music (keutamaan): instrumental sahaja, tiada pemisahan trek diperlukan
   for (const c of f.cues || []) {
     if (c.via !== "el" || c.status !== "submitted") continue;

@@ -257,12 +257,12 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
           {noVoice ? (
             <div className="space-y-2">
               <p className="rounded-2xl border border-sky-400/25 bg-sky-400/[.06] p-3 text-[12px] text-sky-100">🔊 Drama videos use the <b>video model&apos;s own voices</b>, sound effects and ambience — generated together with the picture for the most consistent result. Write the dialogue in the story/prompt above.</p>
-              {nereoOn || elOn ? (
+              {elOn ? (
                 <label className="flex items-start gap-2 rounded-2xl border border-brand/25 bg-brand/[.06] p-3 text-sm">
                   <input type="checkbox" className="mt-1" checked={music} onChange={(e) => setMusic(e.target.checked)} />
-                  <span><b>🎵 Background music by {elOn ? "SWD Music" : "SWD Voice"}</b> <span className="text-zinc-400">— one {elOn ? "instrumental-only " : ""}track composed for the video&apos;s mood, lowered automatically when characters speak{elOn ? "; new sound effects & ambience for every shot are made by SWD Music too, keeping only the dialogue from the video model" : ""} ({elOn ? "billed from your SWD Music balance" : <>≈{fmtRM(voiceRM(layout.total))}</>}).</span></span>
+                  <span><b>🎵 Background music by SWD Music</b> <span className="text-zinc-400">— one instrumental-only track composed for the video&apos;s mood, lowered automatically when characters speak{elOn ? "; new sound effects & ambience for every shot are made by SWD Music too, keeping only the dialogue from the video model" : ""} (charged in Swdbot credits).</span></span>
                 </label>
-              ) : nereoOn === false && elOn === false ? (
+              ) : elOn === false ? (
                 <p className="text-xs text-zinc-500">🎵 Background music is not available right now.</p>
               ) : null}
             </div>

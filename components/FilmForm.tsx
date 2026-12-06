@@ -38,7 +38,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
   const [nereoOn, setNereoOn] = useState<boolean | null>(null);
   const [elOn, setElOn] = useState<boolean | null>(null);
   useEffect(() => { fetch("/api/key/music", { cache: "no-store" }).then((r) => r.json()).then((d) => { setElOn(!!d.connected); if (d.connected) setMusic(true); }).catch(() => setElOn(false)); }, []);
-  const musicOn = !!(nereoOn || elOn);
+  const musicOn = !!elOn; // Long Film: muzik SWD Music sahaja
   const [music, setMusic] = useState(false);
   const [voices, setVoices] = useState<{ name: string; url?: string; seconds?: number; busy?: boolean; error?: string }[]>([{ name: "" }]);
   const [voiceNotes, setVoiceNotes] = useState("");
@@ -435,9 +435,9 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
               {musicOn ? (
                 <label className="flex items-start gap-2 rounded-xl border border-brand/25 bg-brand/[.06] p-3 text-sm">
                   <input type="checkbox" className="mt-1" checked={music} onChange={(e) => { setMusic(e.target.checked); setAgree(false); }} />
-                  <span><b>🎵 Background music by {elOn ? "SWD Music" : "SWD Voice"}</b> <span className="text-zinc-400">— {elOn ? "an instrumental-only" : "a"} music track composed for each scene&apos;s mood, crossfaded between scenes and automatically lowered when characters speak. {elOn ? "The dialogue stays from the video model; new sound effects & ambience for every scene are also made by SWD Music (from each scene's 🔊 SFX notes)." : "The dialogue and sound effects stay from the video model."} {elOn ? "Billed from your SWD Music balance." : <>≈{fmtRM(voiceRM((scenes.length || n) * sec))} from your SWD Voice balance.</>}</span></span>
+                  <span><b>🎵 Background music by SWD Music</b> <span className="text-zinc-400">— an instrumental-only music track composed for each scene&apos;s mood, crossfaded between scenes and automatically lowered when characters speak. {elOn ? "The dialogue stays from the video model; new sound effects & ambience for every scene are also made by SWD Music (from each scene's 🔊 SFX notes)." : "The dialogue and sound effects stay from the video model."} Charged in Swdbot credits.</span></span>
                 </label>
-              ) : nereoOn === false && elOn === false ? (
+              ) : elOn === false ? (
                 <p className="text-xs text-zinc-500">🎵 Background music is not available right now.</p>
               ) : null}
               {sound === "nereo" && (nereoOn === false ? (
