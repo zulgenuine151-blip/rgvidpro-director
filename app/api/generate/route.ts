@@ -60,7 +60,8 @@ export async function POST(req: Request) {
     // Dua watak bercakap + lip-sync: sentiasa dipecah kepada shot (satu penutur satu shot) walaupun video pendek
     let { plan } = templateLayout(model, durs, want, !!(info && nereoOn && audioRefParam(info)), dialogIn);
     // Drama dengan muzik latar SWD Voice: guna enjin filem (walaupun satu shot) supaya muzik boleh dicampur
-    const music = NO_SWD_VOICE.has(t.slug) && body.music === true && (!!nereoKey() || !!elKey()) && !!info;
+    // Template drama: dialog daripada model video, muzik & SFX daripada SWD Music sahaja (tiada SWD Voice)
+    const music = NO_SWD_VOICE.has(t.slug) && body.music === true && !!elKey() && !!info;
     if ((music || cin) && !plan.multi) plan = { ...plan, multi: true };
     if (!plan.multi || !info) duration = plan.sec;
     // Gambar tempat (lokasi tetap) dihantar berasingan; wajib untuk template cerita/drama

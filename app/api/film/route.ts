@@ -124,7 +124,8 @@ export async function POST(req: Request) {
     }
     // Pilihan: muzik latar SWD Voice untuk setiap babak (suara & bunyi lain kekal daripada model video)
     // Muzik latar: hidup secara lalai jika kunci SWD Music (ElevenLabs) disambung, kecuali pengguna mematikannya
-    const musicOn = (b.music === true || (b.music !== false && !!elKey())) && !!(nereoKey() || elKey());
+    // Muzik latar Long Film: SWD Music sahaja (tiada SWD Voice)
+    const musicOn = b.music !== false && !!elKey();
     if (musicOn) {
       // Muzik latar datang daripada SWD Voice: arahkan model video supaya TIDAK menjana muzik sendiri
       for (const sc of film.scenes) sc.prompt = `${sc.prompt}\n${NO_MODEL_MUSIC}`;
