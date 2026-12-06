@@ -6,6 +6,8 @@ import { createJob, updateJob } from "@/lib/db";
 import { generate, uploadFile, uploadImage, videoModels } from "@/lib/swdbot";
 import { currentOwner, owns, NO_KEY } from "@/lib/userkey";
 import { getJob } from "@/lib/db";
+import { cinKey, submitFix, NO_CIN, fixCredits, type FixRes } from "@/lib/cinapi";
+import { publishVideo, publicOrigin } from "@/lib/publicAudio";
 import { editCandidates, FAMILIES, MAX_SLOT, MIN_SLOT, cutSegment, imageParam, pickAspect, pickDuration, pickResolution, probe, sourcePath, videoParam } from "@/lib/editing";
 
 export const runtime = "nodejs";
@@ -38,6 +40,7 @@ export async function POST(req: Request) {
 
   const info = await probe(src).catch(() => null);
   if (!info) return NextResponse.json({ error: "Source video not found" }, { status: 404 });
+  if (b.engine === "smart_edit") return smartEdit(b, src, info, target, instruction, owner);
   const start = Math.max(0, Math.round(Number(b.start) * 10) / 10);
   const end = Math.min(info.duration, Math.round(Number(b.end) * 10) / 10);
   const len = end - start;
@@ -84,6 +87,50 @@ export async function POST(req: Request) {
       aspect_ratio: pickAspect(m, info.width, info.height), resolution: pickResolution(m, info.height), extra,
     });
     await updateJob(job.id, { provider_job_id: jobId, status: "processing" });
+    return NextResponse.json({ id: job.id });
+  } catch (e: any) {
+    await updateJob(job.id, { status: "failed", error: String(e.message || e).slice(0, 500) });
+    return NextResponse.json({ id: job.id, error: e.message }, { status: 502 });
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+}
+
+// ✨ Smart Edit (Seedance 2.5 Smart Edit, kunci SWD Fix): sunting bahagian yang ditanda ikut arahan — gerakan,
+// panjang & framing kekal — kemudian bahagian itu dicantum semula ke video asal (audio asal dikekalkan).
+const SMART_MIN = 4, SMART_MAX = 30;
+async function smartEdit(b: any, src: string, info: { duration: number; width: number; height: number }, target: string, instruction: string, owner: string) {
+  const key = cinKey();
+  if (!key) return NextResponse.json({ error: NO_CIN }, { status: 400 });
+  const start = Math.max(0, Math.round(Number(b.start) * 10) / 10);
+  const end = Math.min(info.duration, Math.round(Number(b.end) * 10) / 10);
+  const len = end - start;
+  if (!(len >= SMART_MIN - 0.05 && len <= SMART_MAX + 0.05))
+    return NextResponse.json({ error: `Smart Edit works on parts of ${SMART_MIN}–${SMART_MAX} seconds` }, { status: 400 });
+  const res: FixRes = b.res === "720p" ? "720p" : "480p";
+  const prompt = [
+    target !== "lain" ? `Change only ${TARGETS[target]}.` : "",
+    instruction,
+    "Keep everything else exactly the same: the people, their faces, movements, timing, camera and framing.",
+    "No text, captions, logos or watermarks.",
+  ].filter(Boolean).join(" ").slice(0, 2000);
+  const aspect = info.width > info.height * 1.15 ? "16:9" : info.height > info.width * 1.15 ? "9:16" : "1:1";
+  const est = fixCredits(len, "smart_edit", res);
+  const job = await createJob({
+    template: "edit-slot", model: "cinai:dm-seedance-2-5-edit", prompt, aspect, owner,
+    inputs: { source: String(b.source), start: String(start), end: String(end), family: "smart", orig_model: String(b.orig_model || "").slice(0, 80), target, instruction, engine: "smart_edit", res, est: String(est) },
+  });
+  const work = path.join(MEDIA_DIR, "tmp", `edit-${job.id}`);
+  try {
+    await mkdir(work, { recursive: true });
+    const seg = path.join(work, "seg.mp4");
+    await cutSegment(src, start, end, seg);
+    const video = await publishVideo(seg, publicOrigin());
+    const refs: string[] = (Array.isArray(b.images) ? b.images : b.image ? [b.image] : [])
+      .filter((x: unknown): x is string => typeof x === "string" && x.startsWith("data:image/")).slice(0, 4);
+    const images = await Promise.all(refs.map((r, i) => uploadImage(r, `smart-ref-${job.id}-${i + 1}.jpg`)));
+    const r = await submitFix(key, { video, images, prompt, mode: "smart_edit", res });
+    await updateJob(job.id, { provider_job_id: `cin:${r.id}`, status: "processing", progress: 5, error: `Smart Edit is editing seconds ${start}–${end} (about ${Math.max(r.price || 0, est)} SWD Fix credits)… usually 3–10 min.` });
     return NextResponse.json({ id: job.id });
   } catch (e: any) {
     await updateJob(job.id, { status: "failed", error: String(e.message || e).slice(0, 500) });

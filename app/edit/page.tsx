@@ -34,7 +34,7 @@ export default async function EditPage({ searchParams }: { searchParams: { job?:
         <p className="mt-3 max-w-xl text-muted">
           {cut
             ? "Voice playing but no lips moving, or the voice sounds doubled? Remove that shot or mute its voice, then save a new video."
-            : "Part of your video isn't right? Fix just that part (max 15 seconds each time). You only pay credits for that part, not the whole video."}
+            : "Part of your video isn't right? Pick the part, then ✨ Smart Edit it by writing what to change (4–30 s each time), or regenerate it (max 15 s). You only pay for that part, not the whole video."}
         </p>
       </section>
       {!owner && (

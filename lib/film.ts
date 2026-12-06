@@ -579,6 +579,26 @@ export async function setMute(id: number, i: number, mute: boolean): Promise<boo
 // Jana semula SATU babak yang sudah siap (cth. bibir tak sepadan) — kunci idempotensi baharu, kemudian filem dicantum semula.
 // Suara SWD Voice babak itu dikekalkan, jadi hanya video babak itu yang dikenakan kredit.
 // ── SWD Fix: bina semula satu shot siap dengan watak/prop daripada gambar rujukan ──
+// Bahagian filem untuk Slot Editing: masa mula/tamat setiap babak dalam video akhir (diskalakan ke tempoh sebenar)
+export async function filmParts(id: number, total: number): Promise<{ label: string; start: number; end: number; text: string }[] | null> {
+  const f = await loadFilm(id).catch(() => null);
+  if (!f || !f.scenes?.length) return null;
+  const rows: { label: string; text: string; len: number }[] = [];
+  for (const s of f.scenes) {
+    const d = f.edit?.decisions?.find((x) => x.i === s.i);
+    if (s.status !== "done" || s.cut || d?.drop) continue;
+    const clip = path.join(clipDir(id), `${s.i}.mp4`);
+    let len = d && d.out > d.in ? d.out - d.in : 0;
+    if (!len) len = existsSync(clip) ? await mediaDur(clip).catch(() => secOf(f, s)) : secOf(f, s);
+    rows.push({ label: `Scene ${s.i + 1}`, text: (s.text || "").replace(/\s+/g, " ").slice(0, 140), len });
+  }
+  const sum = rows.reduce((a, r) => a + r.len, 0);
+  if (!sum) return null;
+  const k = total > 0 ? total / sum : 1;
+  let t = 0;
+  return rows.map((r) => { const start = Math.round(t * k * 10) / 10; t += r.len; return { label: r.label, text: r.text, start, end: Math.min(total, Math.round(t * k * 10) / 10) }; });
+}
+
 export async function fixInfo(id: number, i: number) {
   const f = await loadFilm(id);
   const s = f?.scenes.find((x) => x.i === i && x.status === "done");

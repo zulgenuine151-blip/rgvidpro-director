@@ -4,6 +4,14 @@ import { Readable } from "stream";
 import { sourcePath, probe, familyOf } from "@/lib/editing";
 import { getJob } from "@/lib/db";
 import { currentOwner, owns } from "@/lib/userkey";
+import { filmParts } from "@/lib/film";
+import { cinKey } from "@/lib/cinapi";
+
+// Bahagian video: babak filem panjang, atau potongan sama rata (≤15 s) untuk video lain
+function evenParts(total: number) {
+  const n = Math.max(1, Math.ceil(total / 15)), step = total / n;
+  return Array.from({ length: n }, (_, k) => ({ label: `Part ${k + 1}`, text: "", start: Math.round(k * step * 10) / 10, end: Math.round(Math.min(total, (k + 1) * step) * 10) / 10 }));
+}
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,12 +27,13 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
 
   if (new URL(req.url).searchParams.get("info")) {
     const p = await probe(file);
-    let model: string | null = null;
+    let model: string | null = null, parts: { label: string; text: string; start: number; end: number }[] | null = null;
     if (/^\d+$/.test(params.id)) {
       const job = await getJob(Number(params.id));
       model = job?.template === "edit-slot" ? job.inputs?.orig_model || null : job?.model || null;
+      if (job?.template === "long-film") parts = await filmParts(job.id, p.duration).catch(() => null);
     }
-    return NextResponse.json({ source: params.id, url: `/api/edit/source/${params.id}`, ...p, model, family: model ? familyOf(model) : null });
+    return NextResponse.json({ source: params.id, url: `/api/edit/source/${params.id}`, ...p, model, family: model ? familyOf(model) : null, parts: parts?.length ? parts : evenParts(p.duration), smart: !!cinKey() });
   }
 
   const base = { "Content-Type": "video/mp4", "Accept-Ranges": "bytes", "Cache-Control": "no-cache" };
