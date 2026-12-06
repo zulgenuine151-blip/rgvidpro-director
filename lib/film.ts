@@ -1129,9 +1129,12 @@ export function musicCues(o: { texts: string[]; secs: number[]; context?: string
 
 // Prompt kesan bunyi satu babak: nota pengarah "🔊 SFX & ambience" + ringkasan babak; tiada muzik / suara
 function sfxPrompt(s: Scene): string {
-  const base = (s.dir?.sfx || "").trim();
-  const scene = s.text.replace(/"[^"]*"|“[^”]*”/g, "").replace(/\s+/g, " ").trim().slice(0, 320);
-  return `${base ? `${base}. ` : ""}Realistic sound effects, foley and room ambience for this film scene: ${scene}. No music, no speech, no voices, no singing.`;
+  // ElevenLabs Sound Effects: prompt maksimum 450 aksara — nota SFX diutamakan, ringkasan babak mengisi baki ruang
+  const tail = " No music, no speech, no voices.";
+  const base = (s.dir?.sfx || "").replace(/\s+/g, " ").trim().slice(0, 300);
+  const scene = s.text.replace(/"[^"]*"|“[^”]*”/g, "").replace(/\s+/g, " ").trim();
+  const head = base ? `${base}. Scene: ` : "Realistic foley and ambience for this film scene: ";
+  return `${head}${scene.slice(0, Math.max(0, 440 - head.length - tail.length))}${tail}`.slice(0, 445);
 }
 
 // SWD Music (ElevenLabs): dialog sahaja (Voice Isolator) + kesan bunyi baharu setiap babak (Sound Effects), ganti audio filem
