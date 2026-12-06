@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 // Enjin filem panjang: jana babak satu demi satu (maks 3 serentak), simpan, kemudian cantum jadi satu filem.
 import { execFile } from "child_process";
 import { promisify } from "util";
@@ -15,6 +16,7 @@ import { estimateCredits } from "./cost";
 import { allocate, shotNote, beatPlan, screenSides, dramaticStage, presencePlan, sceneMusicPrompt, type Measured, type ShotKind } from "./dynPlan";
 import { analyzeClip, decideEdits, type ClipFacts, type EditDecision } from "./editor";
 import { uploadImage } from "./swdbot";
+import { planSfx, type SfxPlan } from "./sfxPlan";
 import { elKey, composeMusic, transcribe, cloneVoice, deleteVoice, speak, NO_EL, dubKey, dubCredits, isolateVoice, soundEffect } from "./elevenlabs";
 import { userKey } from "./userkey";
 import { credits as swdCredits, chargeCredits } from "./swdbot";
@@ -1127,17 +1129,9 @@ export function musicCues(o: { texts: string[]; secs: number[]; context?: string
   return o.texts.map((text, k) => ({ scene: k, status: "pending" as const, tries: 0, sec: Math.min(120, Math.ceil(o.secs[k] + 4)), prompt: sceneMusicPrompt({ scene: k, n: o.texts.length, text, context: o.context, music: o.musics?.[k], sec: Math.round(o.secs[k]) }) }));
 }
 
-// Prompt kesan bunyi satu babak: nota pengarah "🔊 SFX & ambience" + ringkasan babak; tiada muzik / suara
-function sfxPrompt(s: Scene): string {
-  // ElevenLabs Sound Effects: prompt maksimum 450 aksara — nota SFX diutamakan, ringkasan babak mengisi baki ruang
-  const tail = " No music, no speech, no voices.";
-  const base = (s.dir?.sfx || "").replace(/\s+/g, " ").trim().slice(0, 300);
-  const scene = s.text.replace(/"[^"]*"|“[^”]*”/g, "").replace(/\s+/g, " ").trim();
-  const head = base ? `${base}. Scene: ` : "Realistic foley and ambience for this film scene: ";
-  return `${head}${scene.slice(0, Math.max(0, 440 - head.length - tail.length))}${tail}`.slice(0, 445);
-}
-
-// SWD Music (ElevenLabs): dialog sahaja (Voice Isolator) + kesan bunyi baharu setiap babak (Sound Effects), ganti audio filem
+// SWD Music (ElevenLabs): dialog sahaja (Voice Isolator) + bunyi suasana setiap babak + kesan bunyi khusus pada
+// detik aksi / impak emosi (lib/sfxPlan.ts), ganti audio filem. SFX dikuatkan; muzik latar dicampur kemudian dengan perlahan.
+const sfxHash = (prompt: string, dur: number) => createHash("sha1").update(`${prompt}|${dur}`).digest("hex").slice(0, 12);
 async function elSoundBed(f: Film, key: string, file: string) {
   const dir = clipDir(f.id), work = path.join(dir, "elsfx");
   await mkdir(work, { recursive: true });
@@ -1145,30 +1139,47 @@ async function elSoundBed(f: Film, key: string, file: string) {
   await run("ffmpeg", ["-y", "-i", file, "-vn", "-ac", "2", "-ar", "44100", "-c:a", "libmp3lame", "-b:a", "192k", raw], { timeout: 180000 });
   await writeFile(voc, await isolateVoice(key, await readFile(raw)));
   // Masa mula setiap babak dalam filem = jumlah tempoh klip sebelumnya (sama seperti cantuman)
-  const spans: { s: Scene; a: number; d: number }[] = [];
+  const spans: { s: Scene; a: number; d: number; plan: SfxPlan }[] = [];
   let t = 0;
   for (const s of f.scenes.filter((x) => x.status === "done" && existsSync(path.join(dir, `${x.i}.mp4`)))) {
     const d = (await probe(path.join(dir, `${s.i}.mp4`))).duration || secOf(f, s);
-    spans.push({ s, a: t, d }); t += d;
+    spans.push({ s, a: t, d, plan: planSfx({ text: s.text, sfxNote: s.dir?.sfx, shotsNote: s.dir?.shots, dur: d }) });
+    t += d;
   }
   const total = t;
-  // Kesan bunyi setiap babak (disimpan; dijana semula hanya jika belum ada), 3 serentak
-  const todo = spans.filter((x) => !x.s.mute && !existsSync(path.join(dir, `sfx-${x.s.i}.mp3`)));
-  for (let k = 0; k < todo.length; k += 3) {
-    await Promise.all(todo.slice(k, k + 3).map(async (x) => writeFile(path.join(dir, `sfx-${x.s.i}.mp3`), await soundEffect(key, sfxPrompt(x.s), Math.min(30, x.d)))));
-  }
-  const inputs = ["-i", file, "-i", voc], cl: string[] = [];
+  // Senarai fail bunyi untuk dijana (disimpan ikut prompt+tempoh, jadi bunyi yang sama dikongsi antara babak), 3 serentak
+  const want = new Map<string, { prompt: string; dur: number }>();
   for (const x of spans) {
-    const fp = path.join(dir, `sfx-${x.s.i}.mp3`);
-    if (x.s.mute || !existsSync(fp)) continue;
-    inputs.push("-i", fp);
-    const n = inputs.filter((v) => v === "-i").length - 1;
-    cl.push(`[${n}:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:${x.d.toFixed(2)},afade=t=in:d=0.4,afade=t=out:st=${Math.max(0, x.d - 0.6).toFixed(2)}:d=0.6,adelay=${Math.round(x.a * 1000)}:all=1,apad=whole_dur=${total.toFixed(2)}[s${cl.length}]`);
+    if (x.s.mute) continue;
+    want.set(path.join(work, `amb-${x.s.i}.mp3`), { prompt: x.plan.ambience, dur: Math.min(30, x.d) });
+    for (const e of x.plan.events) want.set(path.join(work, `ev-${sfxHash(e.prompt, e.dur)}.mp3`), { prompt: e.prompt, dur: e.dur });
+  }
+  const todo = [...want].filter(([fp]) => !existsSync(fp));
+  for (let k = 0; k < todo.length; k += 3) {
+    await Promise.allSettled(todo.slice(k, k + 3).map(async ([fp, w]) => writeFile(fp, await soundEffect(key, w.prompt, w.dur))));
+  }
+  const inputs = ["-i", file, "-i", voc], amb: string[] = [], ev: string[] = [];
+  const add = (fp: string) => { inputs.push("-i", fp); return inputs.filter((v) => v === "-i").length - 1; };
+  for (const x of spans) {
+    if (x.s.mute) continue;
+    const ap = path.join(work, `amb-${x.s.i}.mp3`);
+    if (existsSync(ap)) {
+      const n = add(ap);
+      amb.push(`[${n}:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:${x.d.toFixed(2)},afade=t=in:d=0.5,afade=t=out:st=${Math.max(0, x.d - 0.7).toFixed(2)}:d=0.7,adelay=${Math.round(x.a * 1000)}:all=1,apad=whole_dur=${total.toFixed(2)}[a${amb.length}]`);
+    }
+    for (const e of x.plan.events) {
+      const fp = path.join(work, `ev-${sfxHash(e.prompt, e.dur)}.mp3`);
+      if (!existsSync(fp)) continue;
+      const n = add(fp), at = Math.max(0, x.a + e.t), len = Math.max(0.3, Math.min(e.dur, total - at));
+      ev.push(`[${n}:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:${len.toFixed(2)},afade=t=out:st=${Math.max(0, len - 0.25).toFixed(2)}:d=0.25,volume=${(e.gain * 1.3).toFixed(2)},adelay=${Math.round(at * 1000)}:all=1,apad=whole_dur=${total.toFixed(2)}[e${ev.length}]`);
+    }
   }
   const voice = `[1:a]aresample=44100,aformat=channel_layouts=stereo,apad=whole_dur=${total.toFixed(2)},atrim=0:${total.toFixed(2)}[v]`;
-  const graph = cl.length
-    ? `${cl.join(";")};${cl.map((_, q) => `[s${q}]`).join("")}amix=inputs=${cl.length}:normalize=0:duration=longest,atrim=0:${total.toFixed(2)},volume=0.55[sfx];${voice};[v][sfx]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.95[out]`
-    : `${voice};[v]alimiter=limit=0.95[out]`;
+  const parts = [voice];
+  const mixIn = ["[v]"];
+  if (amb.length) { parts.push(...amb, `${amb.map((_, q) => `[a${q}]`).join("")}amix=inputs=${amb.length}:normalize=0:duration=longest,atrim=0:${total.toFixed(2)},volume=0.5[amb]`); mixIn.push("[amb]"); }
+  if (ev.length) { parts.push(...ev, `${ev.map((_, q) => `[e${q}]`).join("")}amix=inputs=${ev.length}:normalize=0:duration=longest,atrim=0:${total.toFixed(2)}[hits]`); mixIn.push("[hits]"); }
+  const graph = `${parts.join(";")};${mixIn.join("")}amix=inputs=${mixIn.length}:normalize=0:duration=first,alimiter=limit=0.95[out]`;
   const g = path.join(work, "graph.txt"), tmp = path.join(work, "out.mp4");
   await writeFile(g, graph);
   await run("ffmpeg", ["-y", ...inputs, "-filter_complex_script", g, "-map", "0:v", "-map", "[out]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", tmp], { timeout: 300000 });
@@ -1201,7 +1212,7 @@ async function mixMusic(f: Film, file: string) {
     cl.push(`[${n}:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:${len.toFixed(2)},afade=t=in:d=1.2,afade=t=out:st=${Math.max(0, len - 1.8).toFixed(2)}:d=1.8,adelay=${Math.round(at * 1000)}:all=1,apad=whole_dur=${total.toFixed(2)}[c${cl.length}]`);
   });
   if (!cl.length) return false;
-  const graph = `${cl.join(";")};${cl.map((_, q) => `[c${q}]`).join("")}amix=inputs=${cl.length}:normalize=0:duration=longest,atrim=0:${total.toFixed(2)},volume=0.6[bed];` +
+  const graph = `${cl.join(";")};${cl.map((_, q) => `[c${q}]`).join("")}amix=inputs=${cl.length}:normalize=0:duration=longest,atrim=0:${total.toFixed(2)},volume=0.32[bed];` +
     `[0:a]aresample=44100,aformat=channel_layouts=stereo,asplit=2[film][key];[bed][key]sidechaincompress=threshold=0.05:ratio=6:attack=20:release=450[duck];` +
     `[film][duck]amix=inputs=2:normalize=0:duration=first,afade=t=out:st=${Math.max(0, total - 2).toFixed(2)}:d=2,alimiter=limit=0.95[out]`;
   const g = path.join(work, "graph.txt");
