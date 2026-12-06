@@ -1,4 +1,5 @@
 "use client";
+import { modelLabel } from "@/lib/brand";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Download, Scissors, Trash2, Mic, RotateCcw, Plus, CreditCard, Sparkles, AlertTriangle, ChevronDown } from "lucide-react";
@@ -94,7 +95,7 @@ export default function JobPage({ params }: { params: { id: string } }) {
         <h1 className="font-display text-2xl font-semibold capitalize tracking-tight sm:text-3xl">{TITLE(job)}</h1>
         {statusBadge}
       </div>
-      <p className="mt-1 font-mono text-[11px] text-zinc-500">#{job.id} · {job.aspect} · {job.model} · {new Date(job.created_at).toLocaleString("ms-MY")}</p>
+      <p className="mt-1 font-mono text-[11px] text-zinc-500">#{job.id} · {job.aspect} · {modelLabel(job.model)} · {new Date(job.created_at).toLocaleString("ms-MY")}</p>
 
       {job.status === "completed" && job.result_url ? (
         <div className="mt-6 grid items-start gap-6 lg:grid-cols-[1fr_300px]">

@@ -2,19 +2,16 @@
 // Docs: https://api.nereo.io/models/byteplus/seed-audio-1.5/text-to-audio
 // Kunci API SWD Voice milik pengguna disimpan dalam cookie httpOnly di pelayar mereka sahaja.
 import { cookies } from "next/headers";
-import { cleanKey } from "./userkey";
+import { cleanKey, houseKey } from "./userkey";
 
 export const NEREO_COOKIE = "nereo_key";
 export const NEREO_ORIGIN = "https://api.nereo.io";
 const BASE = `${NEREO_ORIGIN}/api/v1`;
 export const AUDIO_PER_SEC_USD = 0.003125; // Teks ke Audio, dibilkan ikut saat
-export const NO_NEREO = "Please connect your SWD Voice API key first (🔑 API Key menu) for SWD Voice sound.";
+export const NO_NEREO = "SWD Voice is not available right now — please contact the admin.";
 
 export function nereoKey(): string | null {
-  try {
-    const v = cookies().get(NEREO_COOKIE)?.value;
-    return v ? cleanKey(decodeURIComponent(v)) || null : null;
-  } catch { return null; }
+  return houseKey(["NEREO_API_KEY", "SWD_VOICE_API_KEY"], NEREO_COOKIE);
 }
 
 const ERR: Record<string, string> = {

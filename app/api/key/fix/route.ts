@@ -9,11 +9,13 @@ const hint = (k: string) => `${k.slice(0, 5)}…${k.slice(-4)}`;
 
 export async function GET() {
   const k = cinKey();
-  return NextResponse.json(k ? { connected: true, hint: hint(k) } : { connected: false });
+  return NextResponse.json({ connected: !!k }); // kunci pentadbir: tiada butiran didedahkan
 }
 
 // Sahkan tanpa caj, kemudian simpan dalam cookie httpOnly pelayar pengguna
 export async function POST(req: Request) {
+  // Kunci ini hanya ditetapkan oleh pentadbir dalam tetapan pelayan (Coolify), bukan oleh pengguna
+  if (process.env.ALLOW_USER_PROVIDER_KEYS !== "1") return NextResponse.json({ error: "This key is managed by the admin" }, { status: 403 });
   const { key } = await req.json().catch(() => ({}));
   const k = cleanKey(String(key || ""));
   if (k.length < 12 || k.length > 300) return NextResponse.json({ error: "Invalid SWD Fix API key" }, { status: 400 });

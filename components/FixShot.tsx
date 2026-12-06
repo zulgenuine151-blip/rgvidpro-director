@@ -2,13 +2,14 @@
 import { useEffect, useState } from "react";
 import { Wrench, Upload, X } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { swdFromProvider } from "@/lib/swdPrice";
 
 type Mode = "object_swap" | "creative_remix" | "smart_edit";
 type Res = "480p" | "720p";
 const RATE: Record<Res, number> = { "480p": 11.6, "720p": 25.4 };
 const EDIT: Record<Res, number> = { "480p": 21, "720p": 35 }; // Smart Edit kredit/s (1 kredit ≈ $0.005)
 const cost = (sec: number, m: Mode, r: Res) => m === "smart_edit" ? Math.ceil(Math.round(sec) * EDIT[r]) : Math.ceil(Math.round(sec) * RATE[r] * (m === "object_swap" ? 2 : 1));
-const usd = (c: number, m: Mode) => (c * (m === "smart_edit" ? 0.005 : 0.01)).toFixed(2);
+const swd = (c: number, m: Mode) => swdFromProvider(c, m === "smart_edit" ? 0.005 : 0.01);
 
 // Panel "Fix shot": bina semula satu shot siap dengan watak / pakaian / prop daripada gambar (SWD Fix)
 export default function FixShot({ id, scene, refs, refChars, names = [], hasKey, dialogue, onClose, initialMode = "object_swap" }: { id: number; scene: number; refs: string[]; refChars: number | null; names?: string[]; hasKey: boolean; dialogue: boolean; onClose: () => void; initialMode?: Mode }) {
@@ -46,11 +47,11 @@ export default function FixShot({ id, scene, refs, refChars, names = [], hasKey,
   return (
     <div className="relative mt-3 space-y-3 rounded-xl border border-brand/30 bg-brand/[.06] p-3 text-xs">
       <div className="flex items-center justify-between">
-        <b className="flex items-center gap-1.5 text-zinc-100"><Wrench className="h-3.5 w-3.5" /> Fix shot {scene + 1} with SWD Fix</b>
+        <b className="flex items-center gap-1.5 text-zinc-100"><Wrench className="h-3.5 w-3.5" /> {mode === "smart_edit" ? "SWD Smart Edit" : "Fix"} shot {scene + 1}</b>
         <button onClick={onClose} className="text-zinc-400 hover:text-white"><X className="h-4 w-4" /></button>
       </div>
       {!hasKey ? (
-        <p className="text-zinc-300">Connect your <b>SWD Fix API key</b> first in the <a href="/kunci" className="text-brand-2 underline">🔑 API Key</a> page, then come back here.</p>
+        <p className="text-zinc-300">Shot editing is not available right now — please contact the admin.</p>
       ) : !ok ? (
         <p className="text-amber-200">This shot is {sec?.toFixed(1)} s long. Shot fixing works on shots of 4–30 seconds — use “Regenerate scene” instead.</p>
       ) : (
@@ -92,12 +93,12 @@ export default function FixShot({ id, scene, refs, refChars, names = [], hasKey,
             {(["480p", "720p"] as const).map((r) => (
               <button key={r} onClick={() => setRes(r)} className={cn("rounded-lg border px-2.5 py-1", res === r ? "border-brand bg-brand/15 text-white" : "border-white/10 text-zinc-300")}>{r}</button>
             ))}
-            <span className="text-zinc-300">{sec ? <>≈ <b>{cost(sec, mode, res)}</b> SWD Fix credits (≈ ${usd(cost(sec, mode, res), mode)}) for {Math.round(sec)} s</> : "Checking shot length…"}</span>
+            <span className="text-zinc-300">{sec ? <>≈ <b>{swd(cost(sec, mode, res), mode)}</b> Swdbot credits for {Math.round(sec)} s</> : "Checking shot length…"}</span>
           </div>
           {dialogue && <p className="text-amber-200">This shot has dialogue: the original voice is kept, but the picture is redrawn, so lips may match less well. Undo is free.</p>}
           {err && <p className="text-red-300">{err}</p>}
           <button onClick={go} disabled={busy || !sec || (mode === "smart_edit" ? !note.trim() : !chosen.length)} className="w-full rounded-lg bg-brand px-3 py-2 font-semibold text-white disabled:opacity-40">
-            {busy ? "Sending to SWD Fix…" : mode === "smart_edit" ? "✨ Smart edit this shot" : "Fix this shot"}
+            {busy ? "Sending…" : mode === "smart_edit" ? "✨ Smart edit this shot" : "Fix this shot"}
           </button>
           <p className="text-zinc-500">Takes about 3–10 minutes. The film is rebuilt automatically, and you can undo it for free. Failed fixes are refunded.</p>
         </>

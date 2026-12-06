@@ -44,7 +44,7 @@ export default function FixVoice({ id, scene, hasKey, initial, initialSec, price
         <button onClick={onClose} className="text-zinc-400 hover:text-white"><X className="h-4 w-4" /></button>
       </div>
       {!hasKey ? (
-        <p className="text-zinc-300">Fix voice is not switched on yet. Connect a <b>SWD Music</b> key in the <a href="/kunci" className="text-brand-2 underline">🔑 API Key</a> page — the same key fixes voices.</p>
+        <p className="text-zinc-300">Fix voice is not available right now — please contact the admin.</p>
       ) : busy === "check" ? (
         <p className="animate-pulse text-zinc-300">Listening to the shot and comparing it with the script…</p>
       ) : !turns ? (

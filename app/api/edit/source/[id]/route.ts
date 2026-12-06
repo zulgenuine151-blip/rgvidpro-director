@@ -1,3 +1,4 @@
+import { modelLabel } from "@/lib/brand";
 import { NextResponse } from "next/server";
 import { createReadStream, statSync } from "fs";
 import { Readable } from "stream";
@@ -33,7 +34,7 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
       model = job?.template === "edit-slot" ? job.inputs?.orig_model || null : job?.model || null;
       if (job?.template === "long-film") parts = await filmParts(job.id, p.duration).catch(() => null);
     }
-    return NextResponse.json({ source: params.id, url: `/api/edit/source/${params.id}`, ...p, model, family: model ? familyOf(model) : null, parts: parts?.length ? parts : evenParts(p.duration), smart: !!cinKey() });
+    return NextResponse.json({ source: params.id, url: `/api/edit/source/${params.id}`, ...p, model: modelLabel(model) || null, family: model ? familyOf(model) : null, parts: parts?.length ? parts : evenParts(p.duration), smart: !!cinKey() });
   }
 
   const base = { "Content-Type": "video/mp4", "Accept-Ranges": "bytes", "Cache-Control": "no-cache" };
