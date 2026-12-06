@@ -87,3 +87,71 @@ export async function downloadFix(key: string, url: string): Promise<Buffer> {
   }
   throw new Error("Could not download the fixed shot");
 }
+
+// ── Seedance 2.5 Draft (cinAPI "dm-seedance-2-5-draft") — enjin babak untuk Drama & Long Film ──
+// Docs: https://cinai.app/en/m/dm-seedance-2-5-draft?tab=api · 480p sahaja · 4–30 s · rujukan sehingga 30 imej + 10 audio.
+// Harga (GET /api/v1/models/dm-seedance-2-5-draft): 8.18 kredit sesaat @480p (5 s = 41, 30 s ≈ 246; 1 kredit ≈ $0.005).
+// Dibayar daripada baki kunci SWD Fix pengguna (kunci yang sama dengan Fix shot), BUKAN kredit Swdbot.
+export const CIN_DRAFT = "cinai:dm-seedance-2-5-draft";
+const DRAFT_SLUG = "dm-seedance-2-5-draft";
+export const isCin = (id?: string | null) => !!id && id.startsWith("cinai:");
+export const DRAFT_RATE = 8.18;
+export const draftCredits = (sec: number) => Math.ceil(Math.max(4, Math.min(30, Math.round(sec))) * DRAFT_RATE);
+export const CIN_WALLET = "SWD Fix";
+
+// Bentuk sama seperti VideoModel Swdbot supaya enjin filem boleh memilihnya seperti model lain
+export function cinDraftModel() {
+  const durations = Array.from({ length: 27 }, (_, k) => k + 4);
+  return {
+    id: CIN_DRAFT, name: "Seedance 2.5 Draft · 480p (SWD Fix key)",
+    params: ["prompt", "image_urls", "audio_urls", "duration", "aspect_ratio", "resolution"],
+    credits: draftCredits(30), imageMax: { image_urls: 9 }, maxImages: 9,
+    durations, resolutions: ["480p"], aspects: ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"], required: [] as string[],
+    pricing: Object.fromEntries(durations.flatMap((s) => [[String(s), draftCredits(s)], [`480p:${s}`, draftCredits(s)]])) as Record<string, number>,
+    promptMax: 15000,
+  };
+}
+
+// Mesej ralat babak: sertakan kod status supaya enjin filem boleh bezakan 429 (cuba kemudian) / 402 & 401 (henti)
+function draftError(status: number, d: any) {
+  if (status === 401) return "SWD Fix API key rejected (401) — check it in the 🔑 API Key menu";
+  if (status === 402) return "Insufficient SWD Fix credits (402) — top up your SWD Fix account (nothing was charged)";
+  if (status === 403) return "Your SWD Fix plan does not include Seedance 2.5 Draft (403)";
+  if (status === 429) return "Seedance 2.5 Draft is busy (429) — will retry shortly";
+  if (status === 503) return "Seedance 2.5 Draft is temporarily unavailable (503)";
+  return `Seedance 2.5 Draft error (${status}${d?.msg ? ": " + scrub(d.msg) : ""})`;
+}
+
+export async function submitDraft(key: string, r: { prompt: string; images: string[]; audio?: string[]; duration: number; aspect: string; idem: string }): Promise<{ id: string; price?: number }> {
+  const images = r.images.filter(Boolean).slice(0, 30), audio = (r.audio || []).filter(Boolean).slice(0, 10);
+  const aspect = ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"].includes(r.aspect) ? r.aspect : "16:9";
+  const input: Record<string, unknown> = {
+    prompt: r.prompt.slice(0, 15000),
+    // Gambar watak/lokasi ialah RUJUKAN (bukan bingkai pertama) → mod berbilang rujukan; tanpa fail → teks sahaja
+    mode: images.length || audio.length ? "m2v" : "t2v",
+    aspect_ratio: aspect, resolution: "480p", duration: Math.max(4, Math.min(30, Math.round(r.duration))), n: "1",
+  };
+  if (images.length) input.image_urls = images;
+  if (audio.length) input.audio_urls = audio;
+  const { status, d } = await call("/calls", key, { model: DRAFT_SLUG, input });
+  if (status !== 200 && status !== 201 && status !== 202) throw new Error(draftError(status, d));
+  const id = d?.data?.call?.id;
+  if (!id) throw new Error("Seedance 2.5 Draft did not return a job id");
+  return { id: String(id), price: Number(d?.data?.call?.price_credits) || undefined };
+}
+
+export async function draftStatus(key: string, id: string): Promise<{ state: "running" | "done" | "failed"; url?: string; error?: string; charged?: number }> {
+  const { status, d } = await call(`/calls/${encodeURIComponent(id)}`, key);
+  if (status !== 200) {
+    if (status === 404) return { state: "failed", error: "Seedance 2.5 Draft job not found" };
+    throw new Error(draftError(status, d));
+  }
+  const c = d?.data?.call || {};
+  const st = String(c.status || "");
+  if (st === "succeeded") {
+    const url = c.output?.resultUrls?.[0] || c.output?.url;
+    return url ? { state: "done", url: String(url), charged: Number(c.credits_charged) || undefined } : { state: "failed", error: "Seedance 2.5 Draft finished without a video" };
+  }
+  if (st === "failed" || st === "canceled") return { state: "failed", error: `Seedance 2.5 Draft: ${scrub(c.error || st).replace(/SWD Fix/g, "provider")} (credits refunded)` };
+  return { state: "running" };
+}
