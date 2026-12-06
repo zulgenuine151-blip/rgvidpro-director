@@ -8,11 +8,17 @@ export const CIN_COOKIE = "cin_key";
 const BASE = "https://cinai.app/api/v1";
 export const NO_CIN = "Please connect your SWD Fix API key first (🔑 API Key menu).";
 
-export type FixMode = "object_swap" | "creative_remix";
+// smart_edit = Seedance 2.5 Smart Edit (cinAPI "dm-seedance-2-5-edit"): sunting video sedia ada ikut arahan teks
+// (tukar latar / cahaya / pakaian, tambah / buang objek) — gerakan, panjang & nisbah aspek kekal. 0–4 gambar rujukan pilihan.
+export type FixMode = "object_swap" | "creative_remix" | "smart_edit";
 export type FixRes = "480p" | "720p";
 // Kredit per saat video rujukan (1 kredit ≈ $0.01); Object swap dikira dua kali ganda
 const RATE: Record<FixRes, number> = { "480p": 11.6, "720p": 25.4 };
-export const fixCredits = (sec: number, mode: FixMode, res: FixRes) => Math.ceil(Math.round(sec) * RATE[res] * (mode === "object_swap" ? 2 : 1));
+// Smart Edit (GET /api/v1/models/dm-seedance-2-5-edit): 21 kredit/s @480p, 35 kredit/s @720p
+export const EDIT_RATE: Record<FixRes, number> = { "480p": 21, "720p": 35 };
+export const EDIT_SLUG = "dm-seedance-2-5-edit";
+export const fixCredits = (sec: number, mode: FixMode, res: FixRes) =>
+  mode === "smart_edit" ? Math.ceil(Math.round(sec) * EDIT_RATE[res]) : Math.ceil(Math.round(sec) * RATE[res] * (mode === "object_swap" ? 2 : 1));
 export const FIX_MIN = 4, FIX_MAX = 30;
 
 export function cinKey(): string | null {
@@ -62,9 +68,17 @@ export async function checkCinKey(key: string) {
 }
 
 export async function submitFix(key: string, r: { video: string; images: string[]; prompt?: string; mode: FixMode; res: FixRes }): Promise<{ id: string; price?: number }> {
-  const input: Record<string, unknown> = { video_urls: r.video, image_urls: r.images.slice(0, 4), mode: r.mode, resolution: r.res };
-  if (r.prompt?.trim()) input.prompt = r.prompt.trim().slice(0, 1500);
-  const { status, d } = await call("/calls", key, { model: "recreate", input });
+  let model = "recreate", input: Record<string, unknown>;
+  if (r.mode === "smart_edit") {
+    // Port input: video_urls (1 MP4, 4–30 s), prompt (wajib, ≤2000), image_urls (0–4, pilihan), resolution
+    model = EDIT_SLUG;
+    input = { video_urls: [r.video], prompt: (r.prompt || "").trim().slice(0, 2000), resolution: r.res };
+    if (r.images.length) input.image_urls = r.images.slice(0, 4);
+  } else {
+    input = { video_urls: r.video, image_urls: r.images.slice(0, 4), mode: r.mode, resolution: r.res };
+    if (r.prompt?.trim()) input.prompt = r.prompt.trim().slice(0, 1500);
+  }
+  const { status, d } = await call("/calls", key, { model, input });
   if (status !== 200 && status !== 201 && status !== 202) throw new Error(cinError(status, d));
   const id = d?.data?.call?.id;
   if (!id) throw new Error("SWD Fix did not return a job id");

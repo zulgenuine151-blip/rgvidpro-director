@@ -591,7 +591,8 @@ export async function startFix(id: number, i: number, o: { images: string[]; pro
     if (!s || !existsSync(clip)) return { ok: false, error: "This shot has no finished clip" };
     const sec = await mediaDur(clip);
     if (sec < FIX_MIN - 0.05 || sec > FIX_MAX + 0.05) return { ok: false, error: `Shot fixing needs a shot of ${FIX_MIN}–${FIX_MAX} seconds (this one is ${sec.toFixed(1)} s)` };
-    if (!o.images.length) return { ok: false, error: "Choose at least one character or prop image" };
+    if (o.mode === "smart_edit") { if (!o.prompt?.trim()) return { ok: false, error: "Describe what Smart Edit should change" }; }
+    else if (!o.images.length) return { ok: false, error: "Choose at least one character or prop image" };
     const video = await publishVideo(clip, f.origin || "https://director.rgvidpro.com");
     const est = fixCredits(sec, o.mode, o.res);
     let r: { id: string; price?: number };
@@ -601,7 +602,7 @@ export async function startFix(id: number, i: number, o: { images: string[]; pro
     f.stage = "fixing";
     await saveFilm(f);
     last.set(id, 0);
-    await updateJob(id, { status: "processing", progress: 93, error: `Fixing shot ${i + 1} with SWD Fix (about ${s.fix.est} SWD Fix credits)… this takes a few minutes.` });
+    await updateJob(id, { status: "processing", progress: 93, error: `${o.mode === "smart_edit" ? "Smart-editing" : "Fixing"} shot ${i + 1} with SWD Fix (about ${s.fix.est} SWD Fix credits)… this takes a few minutes.` });
     return { ok: true, est: s.fix.est };
   } finally { busy.delete(id); }
 }

@@ -45,6 +45,7 @@ export default function FilmScript({ id }: { id: number }) {
   }
   const [ask, setAsk] = useState<number | null>(null);
   const [fixing, setFixing] = useState<number | null>(null);
+  const [fixMode, setFixMode] = useState<"object_swap" | "smart_edit">("object_swap");
   const [voicing, setVoicing] = useState<number | null>(null);
   async function undoDub(i: number) {
     setBusy(i);
@@ -201,9 +202,14 @@ export default function FilmScript({ id }: { id: number }) {
                       </button>
                     )}
                     {x.status === "done" && s.done && (
-                      <button onClick={() => setFixing(fixing === x.i ? null : x.i)} disabled={busy !== null} title="Rebuild this shot with the right character, outfit or prop from a photo (SWD Fix)" className={cn("inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 disabled:opacity-40", fixing === x.i ? "border-brand/40 bg-brand/15 text-brand-2" : "border-white/10 text-zinc-300 hover:bg-white/5")}>
+                      <>
+                      <button onClick={() => { const open = fixing === x.i && fixMode === "smart_edit"; setFixMode("smart_edit"); setFixing(open ? null : x.i); }} disabled={busy !== null} title="Edit this shot by describing the change: background, lighting, outfit, add or remove objects (Seedance 2.5 Smart Edit)" className={cn("inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 disabled:opacity-40", fixing === x.i && fixMode === "smart_edit" ? "border-brand/40 bg-brand/15 text-brand-2" : "border-white/10 text-zinc-300 hover:bg-white/5")}>
+                        ✨ Smart Edit
+                      </button>
+                      <button onClick={() => { const open = fixing === x.i && fixMode === "object_swap"; setFixMode("object_swap"); setFixing(open ? null : x.i); }} disabled={busy !== null} title="Rebuild this shot with the right character, outfit or prop from a photo (SWD Fix)" className={cn("inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 disabled:opacity-40", fixing === x.i && fixMode === "object_swap" ? "border-brand/40 bg-brand/15 text-brand-2" : "border-white/10 text-zinc-300 hover:bg-white/5")}>
                         🛠️ Fix shot
                       </button>
+                      </>
                     )}
                     <button onClick={() => setAsk(x.i)} disabled={busy !== null} className={cn("inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 disabled:opacity-40", x.drift ? "border-amber-400/40 bg-amber-400/10 font-semibold text-amber-200 hover:bg-amber-400/20" : "border-white/10 text-zinc-300 hover:bg-white/5")}>
                       <RotateCcw className="h-3.5 w-3.5" /> Regenerate scene
@@ -214,7 +220,7 @@ export default function FilmScript({ id }: { id: number }) {
               )}
               {x.fix && (
                 <p className={cn("relative mt-3 flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-xs", x.fix.status === "failed" ? "border-red-400/30 bg-red-500/10 text-red-200" : x.fix.status === "done" ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-200" : "border-brand/30 bg-brand/10 text-brand-2")}>
-                  🛠️ {x.fix.status === "submitted" ? `Fixing this shot with SWD Fix (${x.fix.mode === "object_swap" ? "swap" : "remix"}, ${x.fix.res}, ≈${x.fix.est} credits)… usually 3–10 min.` : x.fix.status === "done" ? `Fixed with SWD Fix${x.fix.charged ? ` · ${x.fix.charged} credits` : ""}.` : `Fix failed: ${x.fix.error || "error"}`}
+                  🛠️ {x.fix.status === "submitted" ? `${x.fix.mode === "smart_edit" ? "Smart-editing" : "Fixing"} this shot with SWD Fix (${x.fix.mode === "object_swap" ? "swap" : x.fix.mode === "smart_edit" ? "Smart Edit" : "remix"}, ${x.fix.res}, ≈${x.fix.est} credits)… usually 3–10 min.` : x.fix.status === "done" ? `${x.fix.mode === "smart_edit" ? "Edited with Smart Edit" : "Fixed with SWD Fix"}${x.fix.charged ? ` · ${x.fix.charged} credits` : ""}.` : `Fix failed: ${x.fix.error || "error"}`}
                   {x.canUndo && s.done && <button onClick={() => undo(x.i)} disabled={busy !== null} className="rounded-lg border border-white/15 px-2 py-1 text-zinc-200 hover:bg-white/5 disabled:opacity-40">{busy === x.i ? "…" : "↩ Undo fix (free)"}</button>}
                 </p>
               )}
@@ -233,7 +239,7 @@ export default function FilmScript({ id }: { id: number }) {
                 <FixVoice id={id} scene={x.i} hasKey={!!s.dubKey} initial={x.dub?.turns} initialSec={x.dub?.heardSec} price={s.dubPrice} onClose={() => setVoicing(null)} />
               )}
               {fixing === x.i && x.status === "done" && (
-                <FixShot id={id} scene={x.i} refs={s.refs || []} refChars={s.refChars ?? null} names={s.refNames || []} hasKey={!!s.fixKey} dialogue={!!x.line && !x.mute} onClose={() => setFixing(null)} />
+                <FixShot id={id} scene={x.i} refs={s.refs || []} refChars={s.refChars ?? null} names={s.refNames || []} hasKey={!!s.fixKey} dialogue={!!x.line && !x.mute} initialMode={fixMode} key={`${x.i}-${fixMode}`} onClose={() => setFixing(null)} />
               )}
               {x.dir && DIR_FIELDS.some((f) => x.dir![f.key]) && (
                 <details className="relative mt-3 rounded-xl bg-white/[.03] px-3 py-2 text-xs text-zinc-400">
