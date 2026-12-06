@@ -89,6 +89,8 @@ export async function fixStatus(key: string, id: string): Promise<{ state: "runn
 
 export async function downloadFix(key: string, url: string): Promise<Buffer> {
   // Fail hasil dihoskan oleh pembekal; cuba dengan kunci dahulu, kemudian tanpa kunci (URL awam)
+  // cinAPI memulangkan resultUrls relatif (cth "/api/v1/media/…") → jadikan URL penuh
+  url = new URL(url, "https://cinai.app").toString();
   for (const auth of [true, false]) {
     const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(180000), headers: auth ? { Authorization: `Bearer ${key}` } : {} });
     if (res.ok) return Buffer.from(await res.arrayBuffer());
