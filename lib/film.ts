@@ -211,7 +211,7 @@ export async function filmTick(id: number) {
               if (SENSITIVE_ERROR.test(st.error || "") && !s.safe) { s.safe = true; s.tries = Math.max(0, s.tries - 1); s.status = "pending"; s.error = undefined; continue; }
               if (f.lipsync && !s.noLip && AUDIO_REF_ERROR.test(st.error || "")) { s.noLip = true; s.tries = Math.max(0, s.tries - 1); s.status = "pending"; s.error = undefined; continue; }
               s.error = st.error; s.status = s.tries >= triesFor(f) ? "failed" : "pending";
-            }
+            } else s.error = st.error;
           } catch (e: any) { s.error = e.message; }
           continue;
         }
