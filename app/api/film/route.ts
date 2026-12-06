@@ -1,7 +1,8 @@
 import { elKey } from "@/lib/elevenlabs";
 import { NextResponse } from "next/server";
 import { createJob, updateJob } from "@/lib/db";
-import { uploadImage, audioRefParam } from "@/lib/swdbot";
+import { uploadImage, audioRefParam, credits as swdCredits } from "@/lib/swdbot";
+import { isCin, cinToSwd, draftCredits } from "@/lib/cinapi";
 import { publicOrigin } from "@/lib/publicAudio";
 import { audioCapable, filmModels, sceneDuration, saveFilm, filmTick, type Film } from "@/lib/film";
 import { FILM_STYLES, MAX_SCENES, SCENE_TEXT_MAX, STORY_MAX_CHARS, scenePrompt, extractDialog } from "@/lib/filmPlan";
@@ -78,6 +79,12 @@ export async function POST(req: Request) {
     }
   }
   if (S.length > MAX_SCENES * 2) return NextResponse.json({ error: `Too many shots after splitting the dialogue (${S.length}). Shorten the film or the dialogue.` }, { status: 400 });
+
+  // SWD Cinema dibayar dengan kredit Swdbot: pastikan baki cukup sebelum mula
+  if (isCin(m.id)) {
+    const need = Math.ceil(S.reduce((a, _, k) => a + cinToSwd(draftCredits(secs[k] || sec)), 0));
+    try { const bal = await swdCredits(); if (bal != null && bal < need) return NextResponse.json({ error: `Not enough Swdbot credits — this film needs about ${need} credits (balance ${bal}). Nothing was charged.` }, { status: 402 }); } catch {}
+  }
 
   const job = await createJob({
     template: "long-film", model: m.id, aspect, owner,

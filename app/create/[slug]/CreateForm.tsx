@@ -234,7 +234,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
                   : <>🎞️ {plan.shots} shots × {plan.sec} sec{plan.total !== duration ? ` (= ${plan.total} sec)` : ""}, rendered separately and stitched into one video{plan.dialog ? " · one dialogue line per shot for lip-sync" : ""}.</>
                 : plan.sec !== duration ? <>This engine makes {plan.sec} sec in one shot.</> : <>One shot of {plan.sec} sec.</>}
               {estCredits != null && (cur?.wallet
-                ? <> ≈<b className="text-zinc-200">{Math.ceil(estCredits)} {cur.wallet} credits @ 480p</b> (Seedance 2.5 Draft, billed from your {cur.wallet} balance — not Swdbot credits; failed shots are retried automatically and refunded).</>
+                ? <> ≈<b className="text-zinc-200">{Math.ceil(estCredits)} credits @ 480p</b> (SWD Cinema; failed shots are retried automatically at no cost).</>
                 : <> ≈<b className="text-zinc-200">{Number(estCredits.toFixed(2))} credits{genRes ? ` @ ${genRes}` : ""}</b> (Swdbot price list; a larger amount is held briefly while generating and the difference is refunded).</>)}
             </p>
           </div>
@@ -263,7 +263,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
                   <span><b>🎵 Background music by {elOn ? "SWD Music" : "SWD Voice"}</b> <span className="text-zinc-400">— one {elOn ? "instrumental-only " : ""}track composed for the video&apos;s mood, lowered automatically when characters speak{elOn ? "; new sound effects & ambience for every shot are made by SWD Music too, keeping only the dialogue from the video model" : ""} ({elOn ? "billed from your SWD Music balance" : <>≈{fmtRM(voiceRM(layout.total))}</>}).</span></span>
                 </label>
               ) : nereoOn === false && elOn === false ? (
-                <a href="/kunci" className="block text-xs text-zinc-500 hover:text-zinc-300">🎵 Connect a SWD Music key to add background music →</a>
+                <p className="text-xs text-zinc-500">🎵 Background music is not available right now.</p>
               ) : null}
             </div>
           ) : nereoOn ? (
@@ -284,7 +284,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
                 : <p className="text-[11px] text-amber-200">⚠️ This engine can't follow audio, so lips won't match. Pick an engine marked 👄 (e.g. Seedance) for lip-sync.</p>}
             </div>
           ) : nereoOn === false ? (
-            <a href="/kunci" className="block text-xs text-zinc-500 hover:text-zinc-300">🔊 Connect a SWD Voice key for automatic SWD Voice sound →</a>
+            <p className="text-xs text-zinc-500">🔊 SWD Voice sound is not available right now.</p>
           ) : null}
           {err && <p className="rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-300">{err}</p>}
           <ShimmerButton disabled={busy}>{busy ? "Sending…" : "🎬 Generate Video"}</ShimmerButton>

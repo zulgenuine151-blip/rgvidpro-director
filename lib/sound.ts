@@ -9,7 +9,16 @@ import { MEDIA_DIR } from "./media";
 import { probe } from "./editing";
 import { voicePitch } from "./film";
 import { updateJob } from "./db";
-import { nereoKey, submitAudio, audioStatus, downloadAudio, NO_NEREO } from "./nereo";
+import { nereoKey, submitAudio, audioStatus, downloadAudio, NO_NEREO, AUDIO_PER_SEC_USD } from "./nereo";
+import { userKey, usdToCredits } from "./userkey";
+import { chargeCredits } from "./swdbot";
+
+// SWD Voice guna kunci pentadbir → caj kredit Swdbot pengguna (kos + markup), idempoten
+async function chargeVoice(id: number, seconds: number, tag: string) {
+  const k = userKey();
+  if (!k) return;
+  try { await chargeCredits(k, usdToCredits(seconds * AUDIO_PER_SEC_USD), `SWD Voice · video #${id}`, `rgvid-sound-${id}-${tag}`); } catch {}
+}
 import { generate, type GenerateInput, audioRefOk } from "./swdbot";
 import { publishAudio, publicOrigin, lipsyncPrompt } from "./publicAudio";
 
@@ -124,6 +133,7 @@ export async function soundTick(id: number) {
           await rename(tmp, video);
           await rm(mp3, { force: true });
           s.status = "done";
+          await chargeVoice(id, seconds, `m${s.tries}`);
         } else if (st.state === "failed") {
           s.error = st.error; s.status = s.tries >= MAX_TRIES ? "failed" : "pending";
         }
@@ -209,6 +219,7 @@ async function firstTick(id: number, s: SoundState) {
     if (keepOwn) {
       await rm(mp3, { force: true });
       s.status = "done"; await saveSound(id, s);
+      await chargeVoice(id, seconds, "first");
       await finish(id, null);
       return;
     }
@@ -216,6 +227,7 @@ async function firstTick(id: number, s: SoundState) {
     await rename(tmp, video);
     await rm(mp3, { force: true });
     s.status = "done"; await saveSound(id, s);
+    await chargeVoice(id, seconds, "first");
     await finish(id, s.noLip ? "This model could not take the audio as a lip-sync reference, so the SWD Voice sound was added afterwards." : null);
   } catch (e: any) {
     s.error = e.message; await saveSound(id, s);

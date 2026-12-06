@@ -3,11 +3,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/cn";
 import RefImages from "@/components/RefImages";
+import { swdFromProvider } from "@/lib/swdPrice";
 
 type Part = { label: string; text: string; start: number; end: number };
 type Src = { source: string; url: string; duration: number; width: number; height: number; model?: string | null; family?: string | null; parts?: Part[]; smart?: boolean };
 type Engine = "smart" | "regen";
-const SMART_RATE: Record<"480p" | "720p", number> = { "480p": 21, "720p": 35 }; // Smart Edit kredit SWD Fix sesaat
+const SMART_RATE: Record<"480p" | "720p", number> = { "480p": swdFromProvider(21), "720p": swdFromProvider(35) }; // SWD Smart Edit: kredit Swdbot sesaat
 type Plan = { family: string; sameFamily: boolean; balance: number | null; models: { id: string; name: string; credits: number | null; duration: number; resolution?: string | null }[] };
 
 const FAMILIES: [string, string][] = [
@@ -107,7 +108,7 @@ export default function EditSlot({ projects, initial }: { projects: { id: number
     });
     return () => { stop = true; };
   }, [familyOk, rangeOk, !!detailOk, family, len, src?.height, smart]);
-  const smartCost = Math.ceil(Math.round(len) * SMART_RATE[res]);
+  const smartCost = Math.ceil(Math.round(len) * SMART_RATE[res] * 100) / 100;
   function pickPart(pt: Part) {
     let a = pt.start, b = pt.end;
     if (b - a < MIN) b = Math.min(src?.duration || b, a + MIN);
@@ -192,20 +193,20 @@ export default function EditSlot({ projects, initial }: { projects: { id: number
       {/* 2. Model asal */}
       <Step n={2} title="How do you want to fix it?" active={!!src && !familyOk} done={familyOk}>
         {familyOk ? (
-          <div className="flex justify-between text-sm"><span className="text-zinc-300">{smart ? "✨ Smart Edit — edit the part by describing the change" : `Regenerate the part · ${famLabel}${src?.model ? ` (${src.model})` : ""}`}</span><button className="text-brand" onClick={() => { setFamilyOk(false); setRangeOk(false); setPlan(null); setAgree(false); }}>Change</button></div>
+          <div className="flex justify-between text-sm"><span className="text-zinc-300">{smart ? "✨ SWD Smart Edit — edit the part by describing the change" : `Regenerate the part · ${famLabel}${src?.model ? ` (${src.model})` : ""}`}</span><button className="text-brand" onClick={() => { setFamilyOk(false); setRangeOk(false); setPlan(null); setAgree(false); }}>Change</button></div>
         ) : (
           <>
             <div className="mb-4 grid gap-2 sm:grid-cols-2">
               <button onClick={() => setEngine("smart")} className={cn("rounded-2xl border p-3 text-left text-sm", smart ? "border-brand bg-brand/15" : "border-white/10 hover:bg-white/5")}>
-                <b className="text-white">✨ Smart Edit (recommended)</b>
-                <span className="mt-1 block text-zinc-400">Write what to change in that part: background, lighting, outfit, add or remove an object. Motion, timing and framing stay the same. 4–30 s per part · SWD Fix credits.</span>
+                <b className="text-white">✨ SWD Smart Edit (recommended)</b>
+                <span className="mt-1 block text-zinc-400">Write what to change in that part: background, lighting, outfit, add or remove an object. Motion, timing and framing stay the same. 4–30 s per part · Swdbot credits.</span>
               </button>
               <button onClick={() => setEngine("regen")} className={cn("rounded-2xl border p-3 text-left text-sm", !smart ? "border-brand bg-brand/15" : "border-white/10 hover:bg-white/5")}>
                 <b className="text-white">🔁 Regenerate the part</b>
                 <span className="mt-1 block text-zinc-400">Make that part again with a model from the same family. 2–15 s per part · Swdbot credits.</span>
               </button>
             </div>
-            {smart && src && !src.smart && <p className="mb-3 rounded-xl border border-amber-400/30 bg-amber-400/5 p-3 text-sm text-amber-200">Smart Edit needs your SWD Fix API key — connect it in the <a href="/kunci" className="underline">🔑 API Key</a> page.</p>}
+            {smart && src && !src.smart && <p className="mb-3 rounded-xl border border-amber-400/30 bg-amber-400/5 p-3 text-sm text-amber-200">SWD Smart Edit is not available right now — please contact the admin.</p>}
             {smart ? (
               <button disabled={!src?.smart} onClick={() => setFamilyOk(true)} className="rounded-xl bg-white/10 px-4 py-2 text-sm font-semibold disabled:opacity-40">Use Smart Edit →</button>
             ) : <>
@@ -326,7 +327,7 @@ export default function EditSlot({ projects, initial }: { projects: { id: number
               <dt className="text-zinc-500">Change</dt><dd>{TARGETS.find(([k]) => k === target)?.[1]} — {instruction}</dd>
               <dt className="text-zinc-500">Reference images</dt><dd>{images.length ? `${images.length} image(s)` : "None"}</dd>
               {smart ? <>
-              <dt className="text-zinc-500">Edit with</dt><dd>✨ Smart Edit (Seedance 2.5) · motion, timing and framing kept · original sound kept</dd>
+              <dt className="text-zinc-500">Edit with</dt><dd>✨ SWD Smart Edit · motion, timing and framing kept · original sound kept</dd>
               <dt className="text-zinc-500">Quality</dt>
               <dd className="flex gap-2">{(["480p", "720p"] as const).map((r) => <button key={r} onClick={() => { setRes(r); setAgree(false); }} className={cn("chip", res === r && "chip-on")}>{r} · {SMART_RATE[r]} cr/s</button>)}</dd>
               </> : <>
@@ -341,8 +342,8 @@ export default function EditSlot({ projects, initial }: { projects: { id: number
             </dl>
             {smart && (
               <div className="rounded-2xl bg-gradient-to-r from-brand/15 to-brand-3/15 p-4">
-                <p className="text-base font-bold">Estimated cost: ≈{smartCost} SWD Fix credits <span className="ml-1 rounded-md bg-white/10 px-1.5 py-0.5 text-xs font-semibold text-zinc-200">@ {res}</span></p>
-                <p className="mt-1 text-zinc-400">{len} s × {SMART_RATE[res]} credits per second, billed from your SWD Fix balance (not Swdbot credits). Only this part is edited and spliced back; failed edits are refunded. Usually 3–10 minutes.</p>
+                <p className="text-base font-bold">Estimated cost: ≈{smartCost} Swdbot credits <span className="ml-1 rounded-md bg-white/10 px-1.5 py-0.5 text-xs font-semibold text-zinc-200">@ {res}</span></p>
+                <p className="mt-1 text-zinc-400">{len} s × {SMART_RATE[res]} Swdbot credits per second. Only this part is edited and spliced back; failed edits are refunded. Usually 3–10 minutes.</p>
               </div>
             )}
             {!plan.sameFamily && (
@@ -369,7 +370,7 @@ export default function EditSlot({ projects, initial }: { projects: { id: number
             <div className="flex flex-wrap gap-2">
               <button disabled={!agree || busy || (smart ? false : !chosen || short)} onClick={submit}
                 className="rounded-xl bg-gradient-to-r from-brand to-brand-2 px-5 py-3 font-bold text-white disabled:opacity-40">
-                {busy ? "Starting…" : smart ? `✨ Smart edit this part (≈${smartCost} SWD Fix credits @ ${res})` : `✂️ Generate edit${chosen?.credits != null ? ` (≈${cr(chosen.credits)} credits${chosen.resolution ? ` @ ${chosen.resolution}` : ""})` : ""}`}
+                {busy ? "Starting…" : smart ? `✨ Smart edit this part (≈${smartCost} credits @ ${res})` : `✂️ Generate edit${chosen?.credits != null ? ` (≈${cr(chosen.credits)} credits${chosen.resolution ? ` @ ${chosen.resolution}` : ""})` : ""}`}
               </button>
               <button className="btn-ghost" onClick={() => window.open(`https://claude.ai/new?q=${encodeURIComponent(brief)}`, "_blank")}>Discuss with Claude first</button>
               <button className="btn-ghost" onClick={() => window.open(`https://chatgpt.com/?q=${encodeURIComponent(brief)}`, "_blank")}>ChatGPT</button>

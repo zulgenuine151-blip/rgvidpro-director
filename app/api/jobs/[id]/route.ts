@@ -3,7 +3,9 @@ import { getJob, updateJob } from "@/lib/db";
 import { jobStatus } from "@/lib/swdbot";
 import { saveVideo } from "@/lib/media";
 import { finishEdit } from "@/lib/editing";
-import { cinKey, fixStatus, downloadFix } from "@/lib/cinapi";
+import { cinKey, fixStatus, downloadFix, cinToSwd } from "@/lib/cinapi";
+import { chargeCredits } from "@/lib/swdbot";
+import { userKey } from "@/lib/userkey";
 import { MEDIA_DIR } from "@/lib/media";
 import { writeFile, mkdir } from "fs/promises";
 import path from "path";
@@ -27,22 +29,22 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
 
   const pending = job.status === "queued" || job.status === "processing";
   // Potong & bersih: diproses terus di server (ffmpeg)
-  if (job.template === "edit-cut") return NextResponse.json(job);
+  if (job.template === "edit-cut") return NextResponse.json(publicJob(job));
   // Filem panjang: enjin babak sendiri
   if (job.template === "long-film") {
     if (pending) { await filmTick(id); job = (await getJob(id))!; }
     else if (job.status === "completed" && job.credits == null) { await filmCredits(id).catch(() => null); job = (await getJob(id))!; }
-    return NextResponse.json(job);
+    return NextResponse.json(publicJob(job));
   }
   // Lip-sync: audio SWD Voice dijana dahulu, video belum dihantar
   if (pending && !job.provider_job_id && job.template !== "edit-slot" && soundFirstWaiting(await loadSound(id))) {
     await soundTick(id);
-    return NextResponse.json(await getJob(id));
+    return NextResponse.json(publicJob(await getJob(id)));
   }
   // Video siap, sedang menunggu bunyi SWD Voice
   if (pending && job.result_url && job.template !== "edit-slot" && soundActive(await loadSound(id))) {
     await soundTick(id);
-    return NextResponse.json(await getJob(id));
+    return NextResponse.json(publicJob(await getJob(id)));
   }
   const recently = Date.now() - (lastCheck.get(id) || 0) < 12000; // Swdbot syorkan poll 15–30s
   // ✨ Smart Edit (SWD Fix / cinAPI): muat turun bahagian yang disunting, kemudian cantum ke video asal
@@ -51,25 +53,27 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
       busy.add(id); lastCheck.set(id, Date.now());
       try {
         const key = cinKey();
-        if (!key) return NextResponse.json({ ...job, warning: "Connect your SWD Fix API key to finish this edit" });
+        if (!key) return NextResponse.json(publicJob({ ...job, warning: "SWD Smart Edit is not available right now — please contact the admin" }));
         const st = await fixStatus(key, job.provider_job_id.slice(4));
         if (st.state === "done") {
           await mkdir(MEDIA_DIR, { recursive: true });
           await writeFile(path.join(MEDIA_DIR, `${id}.mp4`), await downloadFix(key, st.url!));
-          let note = `Smart Edit done${st.charged ? ` · ${st.charged} SWD Fix credits` : ""}. Seconds ${job.inputs?.start}–${job.inputs?.end} were edited; the rest of the video and the original sound are unchanged.`;
+          let charged: number | null = null;
+          try { const uk = userKey(); if (uk) charged = (await chargeCredits(uk, cinToSwd(st.charged || Number(job.inputs?.est) || 0), `SWD Smart Edit · edit #${id}`, `rgvid-smart-${id}`)).charged; } catch {}
+          let note = `SWD Smart Edit done${charged ? ` · ${charged} Swdbot credits` : ""}. Seconds ${job.inputs?.start}–${job.inputs?.end} were edited; the rest of the video and the original sound are unchanged.`;
           try { await finishEdit(id, job.inputs); } catch (e: any) { note = `Edited part is ready but failed to splice: ${e.message}`.slice(0, 500); }
-          await updateJob(id, { status: "completed", progress: 100, result_url: `/api/media/${id}`, error: note });
+          await updateJob(id, { status: "completed", progress: 100, result_url: `/api/media/${id}`, error: note, ...(charged != null ? { credits: charged } : {}) });
         } else if (st.state === "failed") {
-          await updateJob(id, { status: "failed", error: `Smart Edit failed: ${st.error}` });
+          await updateJob(id, { status: "failed", error: `SWD Smart Edit failed: ${st.error}` });
         } else {
           const min = Math.round((Date.now() - new Date(job.created_at || Date.now()).getTime()) / 60000);
           await updateJob(id, { progress: Math.min(90, 10 + min * 8) });
         }
         job = (await getJob(id))!;
-      } catch (e: any) { return NextResponse.json({ ...job, warning: e.message }); }
+      } catch (e: any) { return NextResponse.json(publicJob({ ...job, warning: e.message })); }
       finally { busy.delete(id); }
     }
-    return NextResponse.json(job);
+    return NextResponse.json(publicJob(job));
   }
   if (job.provider_job_id && pending && !recently && !busy.has(id)) {
     busy.add(id);
@@ -96,7 +100,7 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
       await updateJob(id, patch);
       job = (await getJob(id))!;
     } catch (e: any) {
-      return NextResponse.json({ ...job, warning: e.message });
+      return NextResponse.json(publicJob({ ...job, warning: e.message }));
     } finally {
       busy.delete(id);
     }
@@ -106,5 +110,13 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
     lastCheck.set(id, Date.now());
     try { const s = await jobStatus(job.provider_job_id); if (s.settled && s.charged != null) { await updateJob(id, { credits: s.charged }); job = (await getJob(id))!; } } catch {}
   }
-  return NextResponse.json(job);
+  return NextResponse.json(publicJob(job));
+}
+
+// Jangan dedahkan pembekal: buang id kerja pembekal & nama model dalaman
+function publicJob(j: any) {
+  if (!j) return j;
+  const { provider_job_id, ...rest } = j;
+  const model = typeof rest.model === "string" && /^(cinai|swd):/.test(rest.model) ? (/edit/.test(rest.model) ? "SWD Smart Edit" : "SWD Cinema") : rest.model;
+  return { ...rest, model };
 }

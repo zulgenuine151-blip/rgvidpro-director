@@ -20,8 +20,9 @@ import { planSfx, type SfxPlan } from "./sfxPlan";
 import { elKey, composeMusic, transcribe, cloneVoice, deleteVoice, speak, NO_EL, dubKey, dubCredits, isolateVoice, soundEffect } from "./elevenlabs";
 import { userKey } from "./userkey";
 import { credits as swdCredits, chargeCredits } from "./swdbot";
-import { cinKey, submitFix, fixStatus, downloadFix, NO_CIN, fixCredits, FIX_MIN, FIX_MAX, type FixMode, type FixRes, isCin, cinDraftModel, submitDraft, draftStatus } from "./cinapi";
-import { nereoKey, submitAudio, audioStatus, downloadAudio, NO_NEREO, submitLipsync, videoStatus, estimateLipsync, submitStems } from "./nereo";
+import { cinKey, submitFix, fixStatus, downloadFix, NO_CIN, fixCredits, FIX_MIN, FIX_MAX, type FixMode, type FixRes, isCin, cinDraftModel, submitDraft, draftStatus, draftCredits, CIN_USD } from "./cinapi";
+import { usdToCredits } from "./userkey";
+import { AUDIO_PER_SEC_USD, nereoKey, submitAudio, audioStatus, downloadAudio, NO_NEREO, submitLipsync, videoStatus, estimateLipsync, submitStems } from "./nereo";
 
 const run = promisify(execFile);
 const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), "storage");
@@ -37,7 +38,7 @@ const triesFor = (f: { model: string }) => (isCin(f.model) ? MAX_TRIES_CIN : MAX
 export interface SceneAudio { status: "pending" | "submitted" | "done" | "failed"; prompt: string; statusUrl?: string; tries: number; error?: string; url?: string; fit?: boolean; checked?: boolean }
 export interface Scene { i: number; text: string; via?: "cin"; cin?: number; at?: number; line?: string; dir?: Direction; aud?: SceneAudio; prompt: string; status: "pending" | "submitted" | "done" | "failed"; job?: string; charged?: number; tries: number; error?: string; noLip?: boolean; lipUsed?: boolean; retry?: number; mute?: boolean; drift?: boolean; sec?: number; from?: number; part?: number; parts?: number; kind?: ShotKind; frame?: string; safe?: boolean; cut?: boolean; flip?: boolean;
   // SWD Fix: shot siap dibina semula dengan watak/prop daripada gambar (klip asal disimpan untuk Undo)
-  fix?: { status: "submitted" | "done" | "failed"; call?: string; mode: FixMode; res: FixRes; images: string[]; prompt?: string; est: number; charged?: number; error?: string; since?: number; backup?: boolean };
+  fix?: { status: "submitted" | "done" | "failed"; call?: string; mode: FixMode; res: FixRes; images: string[]; prompt?: string; est: number; cinEst?: number; charged?: number; error?: string; since?: number; backup?: boolean };
   // SWD Dub: betulkan sebutan suara model video, satu giliran bercakap pada satu masa (klip asal disimpan untuk Undo)
   dub?: { status?: "working" | "done" | "failed"; error?: string; since?: number; turns?: DubTurn[]; heardSec?: number; charged?: number; est?: number };
   lip?: { status: "pending" | "submitted" | "done" | "failed"; statusUrl?: string; tries: number; error?: string } }
@@ -59,6 +60,8 @@ export interface Film {
   // Editor sinematik: muzik latar filem & laporan suntingan (rough cut → trim → audio master → QC)
   score?: { status: "pending" | "submitted" | "done" | "failed"; tries: number; sec: number; prompt: string; statusUrl?: string; error?: string };
   edit?: { decisions: EditDecision[]; notes: string[]; length: number };
+  // Caj kredit Swdbot untuk ciri yang guna kunci pentadbir (SWD Cinema, Smart Edit, Music, Voice): idem → kredit
+  house?: Record<string, number>; houseErr?: string;
   // Muzik latar ikut babak (satu cue SWD Voice bagi setiap babak, disambung dengan crossfade)
   // Asingkan muzik yang dijana model video daripada dialog & kesan bunyi (supaya hanya muzik latar SWD Voice digunakan)
   iso?: { status: "submitted" | "done" | "failed"; statusUrl?: string; error?: string; since?: number; via?: "el" };
@@ -214,6 +217,7 @@ export async function filmTick(id: number) {
               await mkdir(clipDir(id), { recursive: true });
               await writeFile(path.join(clipDir(id), `${s.i}.mp4`), await downloadFix(key, st.url!));
               s.status = "done"; s.error = undefined; s.cin = st.charged;
+              await chargeHouse(f, (st.charged || draftCredits(secOf(f, s))) * CIN_USD, `SWD Cinema · film #${id} scene ${s.i + 1}`, `rgvid-cin-${id}-${s.i}-${s.retry || 0}`);
             } else if (st.state === "failed") {
               if (SENSITIVE_ERROR.test(st.error || "") && !s.safe) { s.safe = true; s.tries = Math.max(0, s.tries - 1); s.status = "pending"; s.error = undefined; continue; }
               if (f.lipsync && !s.noLip && AUDIO_REF_ERROR.test(st.error || "")) { s.noLip = true; s.tries = Math.max(0, s.tries - 1); s.status = "pending"; s.error = undefined; continue; }
@@ -368,7 +372,11 @@ export async function filmTick(id: number) {
       const key = elKey();
       if (key) {
         await updateJob(id, { status: "processing", progress: 93, error: "SWD Music: keeping the dialogue and adding new sound effects & ambience for every scene…" });
-        try { await elSoundBed(f, key, path.join(MEDIA_DIR, `${id}.mp4`)); f.iso = { status: "done", via: "el" }; }
+        try {
+          await elSoundBed(f, key, path.join(MEDIA_DIR, `${id}.mp4`)); f.iso = { status: "done", via: "el" };
+          const mins = f.scenes.filter((s) => s.status === "done" && !s.cut).reduce((a, s) => a + secOf(f, s), 0) / 60;
+          await chargeHouse(f, mins * SFX_USD_MIN, `SWD Music sound effects · film #${id}`, `rgvid-sfx-${id}`);
+        }
         catch (e: any) { f.iso = { status: "failed", via: "el", error: String(e.message || e).slice(0, 300) }; }
       } else f.iso = { status: "failed", via: "el", error: NO_EL };
     }
@@ -395,12 +403,30 @@ export async function filmTick(id: number) {
   }
 }
 
-// Ringkasan kos Seedance 2.5 Draft (baki SWD Fix, bukan kredit Swdbot)
+// Caj kredit Swdbot pengguna untuk kos pembekal (kunci pentadbir) + markup. Idempoten ikut `idem`.
+export async function chargeHouse(f: Film, usd: number, note: string, idem: string): Promise<number> {
+  if (!(usd > 0)) return 0;
+  f.house = f.house || {};
+  if (f.house[idem] != null) return f.house[idem];
+  const key = userKey();
+  if (!key) return 0;
+  try {
+    const r = await chargeCredits(key, usdToCredits(usd), note, idem);
+    f.house[idem] = r.charged; f.houseErr = undefined;
+    return r.charged;
+  } catch (e: any) { f.houseErr = String(e.message || e).slice(0, 200); return 0; }
+}
+const houseTotal = (f: Film) => Math.round(Object.values(f.house || {}).reduce((a, b) => a + b, 0) * 100) / 100;
+// Anggaran kos audio (USD seminit) — boleh ubah melalui env
+const MUSIC_USD_MIN = Number(process.env.SWD_MUSIC_USD_PER_MIN) > 0 ? Number(process.env.SWD_MUSIC_USD_PER_MIN) : 0.8;
+const SFX_USD_MIN = Number(process.env.SWD_SFX_USD_PER_MIN) > 0 ? Number(process.env.SWD_SFX_USD_PER_MIN) : 0.3;
+
+// Ringkasan kos SWD Cinema (kredit Swdbot)
 function cinNote(f: Film): string {
   const c = f.scenes.filter((s) => s.status === "done" && s.via === "cin");
-  if (!c.length) return "";
-  const used = c.reduce((a, s) => a + (s.cin || 0), 0);
-  return `${c.length} scene(s) made with Seedance 2.5 Draft (480p)${used ? ` · ${used} SWD Fix credits used` : ""} — billed from your SWD Fix balance, not Swdbot credits.`;
+  if (!c.length && !houseTotal(f)) return "";
+  const t = houseTotal(f);
+  return `${c.length ? `${c.length} scene(s) made with SWD Cinema (480p). ` : ""}${t ? `${t} Swdbot credits used for SWD Cinema / Music / Voice.` : ""}${f.houseErr ? ` (billing note: ${f.houseErr})` : ""}`.trim();
 }
 
 // Peringkat akhir aliran biasa: (pilihan) buang muzik model, campur muzik latar SWD Voice, kemudian siap
@@ -408,6 +434,10 @@ async function finishClassic(f: Film, _ok: boolean) {
   const id = f.id;
   {
     const music = f.cues?.length ? await mixMusic(f, path.join(MEDIA_DIR, `${id}.mp4`)).catch((e) => { console.log(`[music] ${e.message}`); return false; }) : false;
+    for (const c of f.cues || []) if (c.status === "done")
+      await chargeHouse(f, (c.sec / 60) * (c.via === "el" ? MUSIC_USD_MIN : 60 * AUDIO_PER_SEC_USD), `SWD Music · film #${id}`, `rgvid-music-${id}-${c.scene}-${c.tries}-${c.via || "seed"}`);
+    if (f.sound === "nereo") for (const s of f.scenes) if (s.status === "done" && s.aud?.status === "done")
+      await chargeHouse(f, secOf(f, s) * AUDIO_PER_SEC_USD, `SWD Voice · film #${id} scene ${s.i + 1}`, `rgvid-voice-${id}-${s.i}-${s.retry || 0}-${s.aud.tries}`);
     f.stage = "done"; await saveFilm(f);
     const bad = f.scenes.filter((s) => s.status === "failed").map((s) => s.i + 1);
     const noAud = f.sound === "nereo" ? f.scenes.filter((s) => s.status === "done" && s.aud?.status === "failed").map((s) => s.i + 1) : [];
@@ -472,8 +502,15 @@ export async function startLipsync(id: number): Promise<number> {
     const f = await loadFilm(id);
     if (!f || (f.stage !== "done" && f.stage !== "failed")) return 0;
     const list = lipClips(f);
-    for (const s of list) s.lip = { status: "pending", tries: 0 };
     if (!list.length) return 0;
+    // Caj kredit Swdbot (anggaran pembekal × bilangan babak + markup) sebelum mula
+    const key = nereoKey();
+    const one = key ? await estimateLipsync(key, await lipInputs(f, list[0])).catch(() => null) : null;
+    if (one) {
+      const n = Object.keys(f.house || {}).filter((k) => k.startsWith(`rgvid-lip-${id}-`)).length;
+      await chargeHouse(f, one * list.length, `SWD Voice lip-sync · film #${id}`, `rgvid-lip-${id}-${n}`);
+    }
+    for (const s of list) s.lip = { status: "pending", tries: 0 };
     f.stage = "lipsync";
     await saveFilm(f);
     last.set(id, 0);
@@ -623,17 +660,19 @@ export async function startFix(id: number, i: number, o: { images: string[]; pro
     if (sec < FIX_MIN - 0.05 || sec > FIX_MAX + 0.05) return { ok: false, error: `Shot fixing needs a shot of ${FIX_MIN}–${FIX_MAX} seconds (this one is ${sec.toFixed(1)} s)` };
     if (o.mode === "smart_edit") { if (!o.prompt?.trim()) return { ok: false, error: "Describe what Smart Edit should change" }; }
     else if (!o.images.length) return { ok: false, error: "Choose at least one character or prop image" };
-    const video = await publishVideo(clip, f.origin || "https://director.rgvidpro.com");
     const est = fixCredits(sec, o.mode, o.res);
+    const need = usdToCredits(est * (o.mode === "smart_edit" ? CIN_USD : CIN_USD * 2));
+    try { const bal = await swdCredits(); if (bal != null && bal < need) return { ok: false, error: `Not enough Swdbot credits — this needs about ${need} credits (balance ${bal}). Nothing was charged.` }; } catch {}
+    const video = await publishVideo(clip, f.origin || "https://director.rgvidpro.com");
     let r: { id: string; price?: number };
     try { r = await submitFix(key, { video, images: o.images, prompt: o.prompt, mode: o.mode, res: o.res }); }
     catch (e: any) { return { ok: false, error: e.message }; }
-    s.fix = { status: "submitted", call: r.id, mode: o.mode, res: o.res, images: o.images.slice(0, 4), prompt: o.prompt, est: Math.max(r.price || 0, est), since: Date.now(), backup: s.fix?.backup };
+    s.fix = { status: "submitted", call: r.id, mode: o.mode, res: o.res, images: o.images.slice(0, 4), prompt: o.prompt, est: need, cinEst: Math.max(r.price || 0, est), since: Date.now(), backup: s.fix?.backup };
     f.stage = "fixing";
     await saveFilm(f);
     last.set(id, 0);
-    await updateJob(id, { status: "processing", progress: 93, error: `${o.mode === "smart_edit" ? "Smart-editing" : "Fixing"} shot ${i + 1} with SWD Fix (about ${s.fix.est} SWD Fix credits)… this takes a few minutes.` });
-    return { ok: true, est: s.fix.est };
+    await updateJob(id, { status: "processing", progress: 93, error: `${o.mode === "smart_edit" ? "Smart-editing" : "Fixing"} shot ${i + 1} (about ${need} Swdbot credits)… this takes a few minutes.` });
+    return { ok: true, est: need };
   } finally { busy.delete(id); }
 }
 
@@ -652,11 +691,11 @@ async function fixTick(f: Film) {
   catch (e: any) { st = Date.now() - (fx.since || 0) > 25 * 60000 ? { state: "failed", error: e.message } : { state: "running" }; }
   if (st.state === "running" && Date.now() - (fx.since || 0) < 25 * 60000) {
     const min = Math.round((Date.now() - (fx.since || Date.now())) / 60000);
-    await updateJob(id, { status: "processing", progress: 94, error: `Fixing shot ${s.i + 1} with SWD Fix… ${min} min so far (usually 3–10 min).` });
+    await updateJob(id, { status: "processing", progress: 94, error: `${fx.mode === "smart_edit" ? "Smart-editing" : "Fixing"} shot ${s.i + 1}… ${min} min so far (usually 3–10 min).` });
     return;
   }
   if (st.state !== "done") {
-    fx.status = "failed"; fx.error = st.state === "running" ? "SWD Fix took too long" : st.error;
+    fx.status = "failed"; fx.error = st.state === "running" ? "the edit took too long" : st.error;
     return back(`Shot ${s.i + 1} could not be fixed: ${fx.error}. The film was not changed.`);
   }
   try {
@@ -670,7 +709,8 @@ async function fixTick(f: Film) {
     if (!existsSync(keep)) await rename(clip, keep); // simpan klip asal sekali sahaja (untuk Undo)
     await rename(tmp, clip);
     await rm(raw, { force: true });
-    fx.status = "done"; fx.charged = st.charged; fx.backup = true; fx.error = undefined;
+    fx.status = "done"; fx.backup = true; fx.error = undefined;
+    fx.charged = await chargeHouse(f, (st.charged || fx.cinEst || 0) * (fx.mode === "smart_edit" ? CIN_USD : CIN_USD * 2), `${fx.mode === "smart_edit" ? "SWD Smart Edit" : "Fix shot"} · film #${id} shot ${s.i + 1}`, `rgvid-fix-${id}-${s.i}-${fx.call}`) || undefined;
   } catch (e: any) {
     fx.status = "failed"; fx.error = String(e.message || e).slice(0, 200);
     return back(`Shot ${s.i + 1} could not be fixed: ${fx.error}. The film was not changed.`);
@@ -1668,7 +1708,7 @@ export async function filmCredits(id: number): Promise<number | null> {
   if (!f) return null;
   // Babak Seedance 2.5 Draft dibayar daripada baki SWD Fix (bukan Swdbot) → tidak dikira dalam kredit Swdbot
   const done = f.scenes.filter((s) => s.status === "done" && s.job && s.via !== "cin");
-  if (!done.length && f.scenes.some((s) => s.status === "done" && s.via === "cin")) { await updateJob(id, { credits: 0 }); return 0; }
+  if (!done.length && f.scenes.some((s) => s.status === "done" && s.via === "cin")) { const t = houseTotal(f); await updateJob(id, { credits: t }); return t; }
   const open = done.filter((s) => s.charged == null);
   if (open.length && Date.now() - (lastBill.get(id) || 0) > 20000) {
     lastBill.set(id, Date.now());
@@ -1679,7 +1719,7 @@ export async function filmCredits(id: number): Promise<number | null> {
     if (changed) await saveFilm(f);
   }
   if (!done.length || done.some((s) => s.charged == null)) return null;
-  const total = Math.round(done.reduce((a, s) => a + (s.charged || 0), 0) * 100) / 100;
+  const total = Math.round((done.reduce((a, s) => a + (s.charged || 0), 0) + houseTotal(f)) * 100) / 100;
   await updateJob(id, { credits: total });
   return total;
 }

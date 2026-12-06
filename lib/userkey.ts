@@ -25,3 +25,22 @@ export function owns(job: { owner?: string | null } | null | undefined, owner: s
 }
 
 export const NO_KEY = "Please connect your Swdbot API key first (🔑 API Key menu). Videos use your own Swdbot account credits.";
+
+// ── Kunci pembekal (bukan Swdbot): HANYA pentadbir yang tetapkan, melalui pemboleh ubah persekitaran (Coolify).
+// Pengguna biasa tidak boleh memasukkan kunci ini. Semasa peralihan, kunci lama dalam cookie pelayar
+// pentadbir masih diterima supaya sistem tidak terhenti sebelum env ditetapkan.
+const ADMIN_OWNERS = new Set((process.env.ADMIN_OWNERS || "e0f29bea07f4b5e29ac8e45b").split(/[,\s]+/).filter(Boolean).concat(LEGACY ? [LEGACY] : []));
+export const isAdmin = () => { const o = currentOwner(); return !!o && ADMIN_OWNERS.has(o); };
+export function houseKey(envNames: string[], cookieName: string): string | null {
+  for (const n of envNames) { const v = cleanKey(process.env[n] || ""); if (v.length >= 12) return v; }
+  try {
+    if (!isAdmin()) return null;
+    const v = cookies().get(cookieName)?.value;
+    return v ? cleanKey(decodeURIComponent(v)) || null : null;
+  } catch { return null; }
+}
+// Kredit Swdbot untuk kos pembekal (USD): kos + markup (lalai 20%), RM0.25 sekredit, USD→MYR 4.4
+const MARKUP = 1 + (process.env.HOUSE_MARKUP_PERCENT && Number.isFinite(Number(process.env.HOUSE_MARKUP_PERCENT)) ? Number(process.env.HOUSE_MARKUP_PERCENT) : 20) / 100;
+const USD_MYR = Number(process.env.USD_MYR) > 0 ? Number(process.env.USD_MYR) : 4.4;
+const CREDIT_MYR = Number(process.env.SWD_CREDIT_MYR) > 0 ? Number(process.env.SWD_CREDIT_MYR) : 0.25;
+export const usdToCredits = (usd: number) => Math.max(0.01, Math.ceil(((usd * MARKUP * USD_MYR) / CREDIT_MYR) * 100) / 100);

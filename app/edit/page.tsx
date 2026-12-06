@@ -1,4 +1,5 @@
 import { listJobs } from "@/lib/db";
+import { modelLabel } from "@/lib/brand";
 import { currentOwner, owns } from "@/lib/userkey";
 import { TEMPLATES } from "@/lib/templates";
 import EditSlot from "@/components/EditSlot";
@@ -12,7 +13,7 @@ export default async function EditPage({ searchParams }: { searchParams: { job?:
   const owner = currentOwner();
   const jobs = (await listJobs(5000)).filter((j) => owns(j, owner) && j.status === "completed" && j.result_url).slice(0, 100);
   const projects = jobs.map((j) => ({
-    id: j.id, model: j.model,
+    id: j.id, model: modelLabel(j.model),
     label: j.template === "edit-slot" ? `✂️ Edited video (from ${j.inputs?.source})`
       : j.template === "edit-cut" ? `🗑️ Cut video (from ${j.inputs?.source})`
       : j.template === "long-film" ? `🎞️ ${j.inputs?.title || "Long film"}`

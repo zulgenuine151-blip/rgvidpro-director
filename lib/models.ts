@@ -9,7 +9,7 @@ const SKIP = /motion|avatar|swap|omnihuman|lipsync|lip-sync/;
 const norm = (id: string) => id.toLowerCase().replace(/\./g, "-");
 
 // Kumpulan paparan: Seedance 2.5 dahulu, kemudian Seedance lain, kemudian keluarga lain
-export const DRAFT_GROUP = "Seedance 2.5 Draft (SWD Fix key)";
+export const DRAFT_GROUP = "SWD Cinema";
 export function groupOf(id: string): string {
   if (isCin(id)) return DRAFT_GROUP;
   const n = norm(id);
@@ -39,7 +39,7 @@ export async function allowedChoices(): Promise<Choice[]> {
   try { list = await videoModels(); } catch {}
   // Seedance 2.5 Draft (cinAPI) — hanya jika kunci SWD Fix disambung; harga dalam kredit SWD Fix
   const d = cinKey() ? cinDraftModel() : null;
-  const draft: Choice[] = d ? [{ id: d.id, label: d.name, group: DRAFT_GROUP, credits: d.pricing["5"], wallet: CIN_WALLET, maxImages: d.maxImages, lipsync: true, durations: d.durations, resolutions: d.resolutions, pricing: d.pricing }] : [];
+  const draft: Choice[] = d ? [{ id: d.id, label: d.name, group: DRAFT_GROUP, credits: d.pricing["5"], maxImages: d.maxImages, lipsync: true, durations: d.durations, resolutions: d.resolutions, pricing: d.pricing }] : [];
   if (!list.length) return [...draft, ...MODEL_CHOICES.map((m) => ({ ...m, group: groupOf(m.id), credits: null }))];
   return [...draft, ...sortModels(list.filter(usable)).map((m) => ({ id: m.id, label: m.name, group: groupOf(m.id), credits: m.credits, maxImages: m.maxImages, lipsync: !!audioRefParam(m), durations: m.durations, resolutions: m.resolutions, pricing: m.pricing }))];
 }

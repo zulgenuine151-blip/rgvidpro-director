@@ -117,6 +117,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
     const total = perScene != null ? perScene * scenes.length : null;
   // Baki Swdbot tidak berkaitan dengan model yang dibayar daripada dompet lain (cth SWD Fix)
   const wallet = chosen?.wallet;
+  const cinema = !!chosen && /^(swd|cinai):/.test(chosen.id);
   const short = !wallet && total != null && plan?.balance != null && plan.balance < total;
   const crLabel = wallet ? `${wallet} credits` : "credits";
   const filled = scenes.length >= 2 && scenes.every((s) => s.trim().length >= 10);
@@ -276,7 +277,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
                 return <button key={v} type="button" disabled={!ok} className={cn(chip(sec === v), !ok && "opacity-40")} onClick={() => { setSec(v); setScenes([]); setAgree(false); }}>{v} sec{v === 30 ? " (recommended)" : ""}</button>;
               })}
             </div>
-            <p className="mt-1 text-xs text-zinc-500">{sec === 30 ? "30-second scenes: fewer cuts, a smoother story. Only models that support 30 seconds (e.g. Seedance 2.5) are shown." : "15-second scenes: more models to choose from."}</p>
+            <p className="mt-1 text-xs text-zinc-500">{sec === 30 ? "30-second scenes: fewer cuts, a smoother story. Only engines that support 30 seconds (e.g. SWD Cinema) are shown." : "15-second scenes: more models to choose from."}</p>
           </div>
           <div>
             <p className="field-label">Format</p>
@@ -418,8 +419,9 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
                   🎬 <b>AI Director timing:</b> SWD Voice records every line first. Each dialogue shot then gets the real length of its line (in 5-second units), long lines continue across connected clips cut at natural pauses, and the rest of each scene is filled with opening and reaction shots. Scenes get more or less time depending on the story, not an even split. The total stays close to {Math.round((scenes.length || n) * sec / 60 * 10) / 10} min unless the dialogue needs longer — lines are never cut or sped up.
                 </p>
               )}
-              {wallet ? (
-              <p className="mt-1 text-zinc-400">Seedance 2.5 Draft makes fast <b className="text-zinc-200">480p</b> scenes (4–30 sec each) with the video model&apos;s own voices and sound. Price: <b className="text-zinc-200">≈8.18 {wallet} credits per second</b> (≈246 for a 30-sec scene), billed from your <b className="text-zinc-200">{wallet}</b> balance — not your Swdbot credits. A failed scene is refunded and retried automatically (up to 5 times).</p>
+              {cinema ? (
+              <p className="mt-1 text-zinc-400">SWD Cinema makes fast <b className="text-zinc-200">480p</b> scenes (4–30 sec each) with the characters&apos; own voices and sound. Price: <b className="text-zinc-200">≈{chosen?.credits != null ? cr(chosen.credits) : "26"} Swdbot credits per 30-sec scene</b>, charged when each scene is finished. A failed scene is retried automatically at no cost.
+                {plan.balance != null && <> Your balance: <b className="text-white">{cr(plan.balance)}</b>.</>}</p>
               ) : (
               <p className="mt-1 text-zinc-400">Based on the Swdbot price list for {chosen?.name || "this model"}{resolution ? ` at ${resolution}` : ""} — change the resolution and this price updates. While a scene is generating, Swdbot temporarily holds {chosen?.credits != null ? <b className="text-zinc-200">≈{cr(chosen.credits)}</b> : "a larger amount"} per scene (its highest setting) and automatically returns the difference when the scene finishes, so you only pay the price above. Failed scenes are retried up to 3 times and refunded.
                 {plan.balance != null && <> Your balance: <b className="text-white">{cr(plan.balance)}</b>.</>}</p>
@@ -436,10 +438,10 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
                   <span><b>🎵 Background music by {elOn ? "SWD Music" : "SWD Voice"}</b> <span className="text-zinc-400">— {elOn ? "an instrumental-only" : "a"} music track composed for each scene&apos;s mood, crossfaded between scenes and automatically lowered when characters speak. {elOn ? "The dialogue stays from the video model; new sound effects & ambience for every scene are also made by SWD Music (from each scene's 🔊 SFX notes)." : "The dialogue and sound effects stay from the video model."} {elOn ? "Billed from your SWD Music balance." : <>≈{fmtRM(voiceRM((scenes.length || n) * sec))} from your SWD Voice balance.</>}</span></span>
                 </label>
               ) : nereoOn === false && elOn === false ? (
-                <a href="/kunci" className="block text-xs text-zinc-500 hover:text-zinc-300">🎵 Connect a SWD Music key to add background music →</a>
+                <p className="text-xs text-zinc-500">🎵 Background music is not available right now.</p>
               ) : null}
               {sound === "nereo" && (nereoOn === false ? (
-                <a href="/kunci" className="block rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-sm text-amber-200">Connect your SWD Voice API key first in the 🔑 API Key menu →</a>
+                <p className="rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-sm text-amber-200">SWD Voice is not available right now — please contact the admin.</p>
               ) : (
                 <>
                   <p className="text-xs text-zinc-400">Each scene: SWD Voice generates the dialogue, SFX and music <b>first</b>, then the video is generated <b>from that audio</b> (@Audio1) so lips, actions and cuts match it, and the same audio becomes the clip's soundtrack. Sound estimate: <b className="text-zinc-200">≈{fmtRM(voiceRM((scenes.length || n) * sec))}</b> from your SWD Voice balance.</p>

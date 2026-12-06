@@ -6,7 +6,8 @@ import { createJob, updateJob } from "@/lib/db";
 import { generate, uploadFile, uploadImage, videoModels } from "@/lib/swdbot";
 import { currentOwner, owns, NO_KEY } from "@/lib/userkey";
 import { getJob } from "@/lib/db";
-import { cinKey, submitFix, NO_CIN, fixCredits, type FixRes } from "@/lib/cinapi";
+import { cinKey, submitFix, NO_CIN, fixCredits, cinToSwd, type FixRes } from "@/lib/cinapi";
+import { credits as swdCredits } from "@/lib/swdbot";
 import { publishVideo, publicOrigin } from "@/lib/publicAudio";
 import { editCandidates, FAMILIES, MAX_SLOT, MIN_SLOT, cutSegment, imageParam, pickAspect, pickDuration, pickResolution, probe, sourcePath, videoParam } from "@/lib/editing";
 
@@ -116,9 +117,11 @@ async function smartEdit(b: any, src: string, info: { duration: number; width: n
   ].filter(Boolean).join(" ").slice(0, 2000);
   const aspect = info.width > info.height * 1.15 ? "16:9" : info.height > info.width * 1.15 ? "9:16" : "1:1";
   const est = fixCredits(len, "smart_edit", res);
+  const need = cinToSwd(est);
+  try { const bal = await swdCredits(); if (bal != null && bal < need) return NextResponse.json({ error: `Not enough Swdbot credits — this edit needs about ${need} credits (balance ${bal}). Nothing was charged.` }, { status: 402 }); } catch {}
   const job = await createJob({
-    template: "edit-slot", model: "cinai:dm-seedance-2-5-edit", prompt, aspect, owner,
-    inputs: { source: String(b.source), start: String(start), end: String(end), family: "smart", orig_model: String(b.orig_model || "").slice(0, 80), target, instruction, engine: "smart_edit", res, est: String(est) },
+    template: "edit-slot", model: "swd:smart-edit", prompt, aspect, owner,
+    inputs: { source: String(b.source), start: String(start), end: String(end), family: "smart", orig_model: String(b.orig_model || "").slice(0, 80), target, instruction, engine: "smart_edit", res, est: String(est), need: String(need) },
   });
   const work = path.join(MEDIA_DIR, "tmp", `edit-${job.id}`);
   try {
@@ -130,7 +133,7 @@ async function smartEdit(b: any, src: string, info: { duration: number; width: n
       .filter((x: unknown): x is string => typeof x === "string" && x.startsWith("data:image/")).slice(0, 4);
     const images = await Promise.all(refs.map((r, i) => uploadImage(r, `smart-ref-${job.id}-${i + 1}.jpg`)));
     const r = await submitFix(key, { video, images, prompt, mode: "smart_edit", res });
-    await updateJob(job.id, { provider_job_id: `cin:${r.id}`, status: "processing", progress: 5, error: `Smart Edit is editing seconds ${start}–${end} (about ${Math.max(r.price || 0, est)} SWD Fix credits)… usually 3–10 min.` });
+    await updateJob(job.id, { provider_job_id: `cin:${r.id}`, status: "processing", progress: 5, error: `SWD Smart Edit is editing seconds ${start}–${end} (about ${need} Swdbot credits)… usually 3–10 min.` });
     return NextResponse.json({ id: job.id });
   } catch (e: any) {
     await updateJob(job.id, { status: "failed", error: String(e.message || e).slice(0, 500) });

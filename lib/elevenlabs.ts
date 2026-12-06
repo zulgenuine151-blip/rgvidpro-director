@@ -2,17 +2,14 @@
 // Docs: https://elevenlabs.io/docs/api-reference/music/compose — POST /v1/music (segerak, pulangkan fail audio)
 // Kunci API milik pengguna disimpan dalam cookie httpOnly di pelayar mereka sahaja.
 import { cookies } from "next/headers";
-import { cleanKey } from "./userkey";
+import { cleanKey, houseKey } from "./userkey";
 
 export const EL_COOKIE = "el_key";
 const BASE = "https://api.elevenlabs.io/v1";
-export const NO_EL = "Please connect your SWD Music API key first (🔑 API Key menu).";
+export const NO_EL = "SWD Music is not available right now — please contact the admin.";
 
 export function elKey(): string | null {
-  try {
-    const v = cookies().get(EL_COOKIE)?.value;
-    return v ? cleanKey(decodeURIComponent(v)) || null : null;
-  } catch { return null; }
+  return houseKey(["ELEVENLABS_MUSIC_API_KEY", "ELEVENLABS_API_KEY"], EL_COOKIE);
 }
 
 // Jangan dedahkan nama pembekal sebenar dalam mesej yang dilihat pengguna
@@ -96,10 +93,8 @@ export async function soundEffect(key: string, text: string, sec: number): Promi
 // Kunci untuk SWD Dub: kunci pemilik laman (env ELEVENLABS_API_KEY, pengguna dicaj kredit Swdbot = kos + 20%)
 // atau kunci pengguna sendiri (dibayar terus kepada pembekal, tiada caj tambahan)
 export function dubKey(): { key: string; house: boolean } | null {
-  const h = cleanKey(process.env.ELEVENLABS_API_KEY || "");
-  if (h.length >= 12) return { key: h, house: true };
-  const u = elKey();
-  return u ? { key: u, house: false } : null;
+  const k = houseKey(["ELEVENLABS_API_KEY", "ELEVENLABS_MUSIC_API_KEY"], EL_COOKIE);
+  return k ? { key: k, house: true } : null;
 }
 // Harga pembekal (API, USD): suara v4/multilingual $0.08 / 1K aksara; transkripsi $0.20 / jam audio
 const USD_PER_CHAR = 0.08 / 1000, USD_PER_SEC = 0.2 / 3600;

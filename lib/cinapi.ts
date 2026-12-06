@@ -2,11 +2,11 @@
 // Docs: https://cinai.app/en/m/recreate?tab=api — POST /api/v1/calls → poll GET /api/v1/calls/{id}
 // Kunci API milik pengguna disimpan dalam cookie httpOnly di pelayar mereka sahaja.
 import { cookies } from "next/headers";
-import { cleanKey } from "./userkey";
+import { houseKey, usdToCredits } from "./userkey";
 
 export const CIN_COOKIE = "cin_key";
 const BASE = "https://cinai.app/api/v1";
-export const NO_CIN = "Please connect your SWD Fix API key first (🔑 API Key menu).";
+export const NO_CIN = "SWD Cinema is not available right now — please contact the admin.";
 
 // smart_edit = Seedance 2.5 Smart Edit (cinAPI "dm-seedance-2-5-edit"): sunting video sedia ada ikut arahan teks
 // (tukar latar / cahaya / pakaian, tambah / buang objek) — gerakan, panjang & nisbah aspek kekal. 0–4 gambar rujukan pilihan.
@@ -22,21 +22,21 @@ export const fixCredits = (sec: number, mode: FixMode, res: FixRes) =>
 export const FIX_MIN = 4, FIX_MAX = 30;
 
 export function cinKey(): string | null {
-  try {
-    const v = cookies().get(CIN_COOKIE)?.value;
-    return v ? cleanKey(decodeURIComponent(v)) || null : null;
-  } catch { return null; }
+  return houseKey(["CINAI_API_KEY", "SWD_FIX_API_KEY"], CIN_COOKIE);
 }
+// Kos pembekal 1 kredit ≈ $0.005 → kredit Swdbot (termasuk markup)
+export const CIN_USD = 0.005;
+export const cinToSwd = (cinCredits: number) => usdToCredits(cinCredits * CIN_USD);
 
 // Jangan dedahkan nama pembekal sebenar dalam mesej yang dilihat pengguna
-const scrub = (m: string) => String(m || "").replace(/cin\s*api|cinai(\.app)?|https?:\/\/\S+/gi, "SWD Fix").slice(0, 200);
+const scrub = (m: string) => String(m || "").replace(/cin\s*api|cinai(\.app)?|seedance|bytedance|dreamina|https?:\/\/\S+/gi, "SWD").slice(0, 200);
 function cinError(status: number, d: any) {
-  if (status === 401) return "SWD Fix API key rejected — check it in the 🔑 API Key menu";
-  if (status === 402) return "Not enough SWD Fix credits — top up your SWD Fix account (nothing was charged)";
-  if (status === 403) return "Your SWD Fix plan does not include shot fixing";
-  if (status === 429) return "SWD Fix is busy (rate limit) — try again in a minute";
-  if (status === 503) return "SWD Fix is temporarily unavailable — try again later";
-  return `SWD Fix error (${status}${d?.msg ? ": " + scrub(d.msg) : ""})`;
+  if (status === 401) return "SWD service is not available right now — please contact the admin";
+  if (status === 402) return "SWD service is temporarily unavailable — please contact the admin (nothing was charged)";
+  if (status === 403) return "This SWD feature is not available right now — please contact the admin";
+  if (status === 429) return "SWD is busy — try again in a minute";
+  if (status === 503) return "SWD is temporarily unavailable — try again later";
+  return `SWD error (${status}${d?.msg ? ": " + scrub(d.msg) : ""})`;
 }
 
 // Jawapan cinAPI: POST /calls → data.call; GET /calls/{id} boleh jadi data.call ATAU objek Call terus dalam data
@@ -81,21 +81,21 @@ export async function submitFix(key: string, r: { video: string; images: string[
   const { status, d } = await call("/calls", key, { model, input });
   if (status !== 200 && status !== 201 && status !== 202) throw new Error(cinError(status, d));
   const id = d?.data?.call?.id;
-  if (!id) throw new Error("SWD Fix did not return a job id");
+  if (!id) throw new Error("SWD did not return a job id");
   return { id: String(id), price: Number(d?.data?.call?.price_credits) || undefined };
 }
 
 export async function fixStatus(key: string, id: string): Promise<{ state: "running" | "done" | "failed"; url?: string; error?: string; charged?: number }> {
   const { status, d } = await call(`/calls/${encodeURIComponent(id)}`, key);
   if (status !== 200) {
-    if (status === 404) return { state: "failed", error: "SWD Fix job not found" };
+    if (status === 404) return { state: "failed", error: "SWD job not found" };
     throw new Error(cinError(status, d));
   }
   const c = callOf(d);
   const st = String(c.status || "").toLowerCase();
   if (st === "succeeded") {
     const url = c.output?.resultUrls?.[0] || c.output?.url;
-    return url ? { state: "done", url: String(url), charged: Number(c.credits_charged) || undefined } : { state: "failed", error: "SWD Fix finished without a video" };
+    return url ? { state: "done", url: String(url), charged: Number(c.credits_charged) || undefined } : { state: "failed", error: "SWD finished without a video" };
   }
   if (st === "failed" || st === "canceled") return { state: "failed", error: scrub(c.error || st) + " (credits refunded)" };
   return { state: "running" };
@@ -112,38 +112,38 @@ export async function downloadFix(key: string, url: string): Promise<Buffer> {
   throw new Error("Could not download the fixed shot");
 }
 
-// ── Seedance 2.5 Draft (cinAPI "dm-seedance-2-5-draft") — enjin babak untuk Drama & Long Film ──
+// ── SWD Cinema (cinAPI "dm-seedance-2-5-draft") — enjin babak untuk Drama & Long Film ──
 // Docs: https://cinai.app/en/m/dm-seedance-2-5-draft?tab=api · 480p sahaja · 4–30 s · rujukan sehingga 30 imej + 10 audio.
 // Harga (GET /api/v1/models/dm-seedance-2-5-draft): 8.18 kredit sesaat @480p (5 s = 41, 30 s ≈ 246; 1 kredit ≈ $0.005).
 // Dibayar daripada baki kunci SWD Fix pengguna (kunci yang sama dengan Fix shot), BUKAN kredit Swdbot.
-export const CIN_DRAFT = "cinai:dm-seedance-2-5-draft";
+export const CIN_DRAFT = "swd:cinema";
 const DRAFT_SLUG = "dm-seedance-2-5-draft";
-export const isCin = (id?: string | null) => !!id && id.startsWith("cinai:");
+export const isCin = (id?: string | null) => !!id && (id.startsWith("cinai:") || id.startsWith("swd:"));
 export const DRAFT_RATE = 8.18;
 export const draftCredits = (sec: number) => Math.ceil(Math.max(4, Math.min(30, Math.round(sec))) * DRAFT_RATE);
-export const CIN_WALLET = "SWD Fix";
+export const CIN_WALLET = undefined as string | undefined; // dibayar dengan kredit Swdbot
 
 // Bentuk sama seperti VideoModel Swdbot supaya enjin filem boleh memilihnya seperti model lain
 export function cinDraftModel() {
   const durations = Array.from({ length: 27 }, (_, k) => k + 4);
   return {
-    id: CIN_DRAFT, name: "Seedance 2.5 Draft · 480p (SWD Fix key)",
+    id: CIN_DRAFT, name: "SWD Cinema · 480p · up to 30 s scenes",
     params: ["prompt", "image_urls", "audio_urls", "duration", "aspect_ratio", "resolution"],
-    credits: draftCredits(30), imageMax: { image_urls: 9 }, maxImages: 9,
+    credits: cinToSwd(draftCredits(30)), imageMax: { image_urls: 9 }, maxImages: 9,
     durations, resolutions: ["480p"], aspects: ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"], required: [] as string[],
-    pricing: Object.fromEntries(durations.flatMap((s) => [[String(s), draftCredits(s)], [`480p:${s}`, draftCredits(s)]])) as Record<string, number>,
+    pricing: Object.fromEntries(durations.flatMap((s) => [[String(s), cinToSwd(draftCredits(s))], [`480p:${s}`, cinToSwd(draftCredits(s))]])) as Record<string, number>,
     promptMax: 15000,
   };
 }
 
 // Mesej ralat babak: sertakan kod status supaya enjin filem boleh bezakan 429 (cuba kemudian) / 402 & 401 (henti)
 function draftError(status: number, d: any) {
-  if (status === 401) return "SWD Fix API key rejected (401) — check it in the 🔑 API Key menu";
-  if (status === 402) return "Insufficient SWD Fix credits (402) — top up your SWD Fix account (nothing was charged)";
-  if (status === 403) return "Your SWD Fix plan does not include Seedance 2.5 Draft (403)";
-  if (status === 429) return "Seedance 2.5 Draft is busy (429) — will retry shortly";
-  if (status === 503) return "Seedance 2.5 Draft is temporarily unavailable (503)";
-  return `Seedance 2.5 Draft error (${status}${d?.msg ? ": " + scrub(d.msg) : ""})`;
+  if (status === 401) return "SWD Cinema is not available right now (401) — please contact the admin";
+  if (status === 402) return "SWD Cinema is temporarily unavailable (402) — please contact the admin (nothing was charged)";
+  if (status === 403) return "SWD Cinema is not available right now (403) — please contact the admin";
+  if (status === 429) return "SWD Cinema is busy (429) — will retry shortly";
+  if (status === 503) return "SWD Cinema is temporarily unavailable (503)";
+  return `SWD Cinema error (${status}${d?.msg ? ": " + scrub(d.msg) : ""})`;
 }
 
 export async function submitDraft(key: string, r: { prompt: string; images: string[]; audio?: string[]; duration: number; aspect: string; idem: string }): Promise<{ id: string; price?: number }> {
@@ -160,24 +160,24 @@ export async function submitDraft(key: string, r: { prompt: string; images: stri
   const { status, d } = await call("/calls", key, { model: DRAFT_SLUG, input });
   if (status !== 200 && status !== 201 && status !== 202) throw new Error(draftError(status, d));
   const id = d?.data?.call?.id;
-  if (!id) throw new Error("Seedance 2.5 Draft did not return a job id");
+  if (!id) throw new Error("SWD Cinema did not return a job id");
   return { id: String(id), price: Number(d?.data?.call?.price_credits) || undefined };
 }
 
 export async function draftStatus(key: string, id: string): Promise<{ state: "running" | "done" | "failed"; url?: string; error?: string; charged?: number }> {
   const { status, d } = await call(`/calls/${encodeURIComponent(id)}`, key);
   if (status !== 200) {
-    if (status === 404) return { state: "failed", error: "Seedance 2.5 Draft job not found" };
+    if (status === 404) return { state: "failed", error: "SWD Cinema job not found" };
     throw new Error(draftError(status, d));
   }
   const c = callOf(d);
   const st = String(c.status || "").toLowerCase();
   if (st === "succeeded") {
     const url = c.output?.resultUrls?.[0] || c.output?.url;
-    return url ? { state: "done", url: String(url), charged: Number(c.credits_charged) || undefined } : { state: "failed", error: "Seedance 2.5 Draft finished without a video" };
+    return url ? { state: "done", url: String(url), charged: Number(c.credits_charged) || undefined } : { state: "failed", error: "SWD Cinema finished without a video" };
   }
-  if (st === "failed" || st === "canceled") return { state: "failed", error: `Seedance 2.5 Draft: ${scrub(c.error || st).replace(/SWD Fix/g, "provider")} (credits refunded)` };
+  if (st === "failed" || st === "canceled") return { state: "failed", error: `SWD Cinema: ${scrub(c.error || st)} (credits refunded)` };
   // Status tidak dikenali / jawapan tanpa status → paparkan supaya mudah dikesan (babak tidak digagalkan)
-  if (st !== "queued" && st !== "running") return { state: "running", error: `Waiting for Seedance 2.5 Draft (status: ${st || "unknown"}; keys: ${Object.keys(d?.data || d || {}).slice(0, 6).join(",")})` };
+  if (st !== "queued" && st !== "running") return { state: "running", error: `Waiting for SWD Cinema (status: ${scrub(st || "unknown")})` };
   return { state: "running" };
 }
