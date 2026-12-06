@@ -6,6 +6,7 @@ import { finishEdit } from "@/lib/editing";
 import { cinKey, fixStatus, downloadFix, cinToSwd } from "@/lib/cinapi";
 import { chargeCredits } from "@/lib/swdbot";
 import { userKey } from "@/lib/userkey";
+import { notify } from "@/lib/notices";
 import { MEDIA_DIR } from "@/lib/media";
 import { writeFile, mkdir } from "fs/promises";
 import path from "path";
@@ -96,7 +97,7 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
         }
       }
       if (s.error) patch.error = String(s.error).slice(0, 500);
-      if (s.settled && s.charged != null) patch.credits = s.charged;
+      if (s.settled && s.charged != null) { patch.credits = s.charged; notify(job.owner, s.charged, `${job.template === "edit-slot" ? "Edit" : "Video"} #${id}`, `job:${id}`); }
       await updateJob(id, patch);
       job = (await getJob(id))!;
     } catch (e: any) {
@@ -108,7 +109,7 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
   // Video siap tetapi caj Swdbot belum muktamad: semak charged_credits sekali-sekala
   if (job.provider_job_id && job.status === "completed" && job.credits == null && !recently && !busy.has(id)) {
     lastCheck.set(id, Date.now());
-    try { const s = await jobStatus(job.provider_job_id); if (s.settled && s.charged != null) { await updateJob(id, { credits: s.charged }); job = (await getJob(id))!; } } catch {}
+    try { const s = await jobStatus(job.provider_job_id); if (s.settled && s.charged != null) { await updateJob(id, { credits: s.charged }); notify(job.owner, s.charged, `${job.template === "edit-slot" ? "Edit" : "Video"} #${id}`, `job:${id}`); job = (await getJob(id))!; } } catch {}
   }
   return NextResponse.json(publicJob(job));
 }

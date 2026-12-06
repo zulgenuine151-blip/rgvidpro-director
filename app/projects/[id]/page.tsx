@@ -1,4 +1,5 @@
 "use client";
+import { SWD_PER_USD } from "@/lib/swdPrice";
 import { modelLabel } from "@/lib/brand";
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -129,7 +130,7 @@ export default function JobPage({ params }: { params: { id: string } }) {
               <Link className="btn-ghost w-full justify-start" href={`/edit?mode=cut&job=${job.id}`}><Trash2 className="h-4 w-4 text-brand-2" /> Remove / mute shots</Link>
               {job.template === "long-film" && (lipEst?.scenes ? (
                 <div className="space-y-2 rounded-xl border border-brand/20 bg-brand/[.06] p-3 text-xs text-zinc-300">
-                  <p>Re-sync the lips of {lipEst.scenes} scene(s) to the SWD Voice dialogue with SWD Voice video lip sync. Estimated cost: <b>{lipEst.usd != null ? `≈${fmtRM(usdToRM(lipEst.usd))}` : "shown in your SWD Voice account"}</b> from your SWD Voice balance (refunded if it fails).</p>
+                  <p>Re-sync the lips of {lipEst.scenes} scene(s) to the SWD Voice dialogue with SWD Voice video lip sync. Estimated cost: <b>{lipEst.usd != null ? `≈${Math.ceil(lipEst.usd * SWD_PER_USD * 100) / 100} Swdbot credits` : "a few Swdbot credits"}</b>, charged when you start.</p>
                   <button onClick={lipStart} disabled={retrying} className="w-full rounded-lg bg-brand px-3 py-2 font-semibold text-white">{retrying ? "Starting…" : "Confirm lip-sync"}</button>
                 </div>
               ) : (

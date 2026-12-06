@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { fmtRM, voiceRM, usdToRM } from "@/lib/voicePrice";
+import { musicCredits, sfxCredits, voiceCredits } from "@/lib/swdPrice";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/cn";
 import NamedRefs, { slotsReady, type Slot } from "@/components/NamedRefs";
@@ -435,7 +436,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
               {musicOn ? (
                 <label className="flex items-start gap-2 rounded-xl border border-brand/25 bg-brand/[.06] p-3 text-sm">
                   <input type="checkbox" className="mt-1" checked={music} onChange={(e) => { setMusic(e.target.checked); setAgree(false); }} />
-                  <span><b>🎵 Background music by SWD Music</b> <span className="text-zinc-400">— an instrumental-only music track composed for each scene&apos;s mood, crossfaded between scenes and automatically lowered when characters speak. {elOn ? "The dialogue stays from the video model; new sound effects & ambience for every scene are also made by SWD Music (from each scene's 🔊 SFX notes)." : "The dialogue and sound effects stay from the video model."} Charged in Swdbot credits.</span></span>
+                  <span><b>🎵 Background music by SWD Music</b> <span className="text-zinc-400">— an instrumental-only music track composed for each scene&apos;s mood, crossfaded between scenes and automatically lowered when characters speak. {elOn ? "The dialogue stays from the video model; new sound effects & ambience for every scene are also made by SWD Music (from each scene's 🔊 SFX notes)." : "The dialogue and sound effects stay from the video model."} ≈{Math.round((musicCredits((scenes.length || n) * sec) + sfxCredits((scenes.length || n) * sec)) * 100) / 100} Swdbot credits for music + sound effects.</span></span>
                 </label>
               ) : elOn === false ? (
                 <p className="text-xs text-zinc-500">🎵 Background music is not available right now.</p>
@@ -444,7 +445,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
                 <p className="rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-sm text-amber-200">SWD Voice is not available right now — please contact the admin.</p>
               ) : (
                 <>
-                  <p className="text-xs text-zinc-400">Each scene: SWD Voice generates the dialogue, SFX and music <b>first</b>, then the video is generated <b>from that audio</b> (@Audio1) so lips, actions and cuts match it, and the same audio becomes the clip's soundtrack. Sound estimate: <b className="text-zinc-200">≈{fmtRM(voiceRM((scenes.length || n) * sec))}</b> from your SWD Voice balance.</p>
+                  <p className="text-xs text-zinc-400">Each scene: SWD Voice generates the dialogue, SFX and music <b>first</b>, then the video is generated <b>from that audio</b> (@Audio1) so lips, actions and cuts match it, and the same audio becomes the clip's soundtrack. Sound estimate: <b className="text-zinc-200">≈{voiceCredits((scenes.length || n) * sec)} Swdbot credits</b>.</p>
                   {chosen && !chosen.lipsync
                     ? <p className="rounded-lg border border-amber-400/40 bg-amber-400/10 p-2 text-xs text-amber-200">⚠️ {chosen.name} can't take audio as a reference, so lips will NOT match the dialogue. Pick a model marked 👄 (e.g. Seedance 2.x / 2.5, Wan 3.0) for real lip-sync.</p>
                     : chosen && <p className="text-xs text-emerald-300">👄 Lip-sync on: {chosen.name} animates the characters' mouths to the SWD Voice audio.</p>}

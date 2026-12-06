@@ -21,7 +21,8 @@ import { elKey, composeMusic, transcribe, cloneVoice, deleteVoice, speak, NO_EL,
 import { userKey } from "./userkey";
 import { credits as swdCredits, chargeCredits } from "./swdbot";
 import { cinKey, submitFix, fixStatus, downloadFix, NO_CIN, fixCredits, FIX_MIN, FIX_MAX, type FixMode, type FixRes, isCin, cinDraftModel, submitDraft, draftStatus, draftCredits, CIN_USD } from "./cinapi";
-import { usdToCredits } from "./userkey";
+import { usdToCredits, currentOwner } from "./userkey";
+import { notify } from "./notices";
 import { AUDIO_PER_SEC_USD, nereoKey, submitAudio, audioStatus, downloadAudio, NO_NEREO, submitLipsync, videoStatus, estimateLipsync, submitStems } from "./nereo";
 
 const run = promisify(execFile);
@@ -241,7 +242,7 @@ export async function filmTick(id: number) {
             await mkdir(clipDir(id), { recursive: true });
             await writeFile(path.join(clipDir(id), `${s.i}.mp4`), Buffer.from(await res.arrayBuffer()));
             s.status = "done"; s.error = undefined;
-            if (st.charged != null && st.settled) s.charged = st.charged;
+            if (st.charged != null && st.settled) { s.charged = st.charged; notify(currentOwner(), st.charged, `Film #${id} · scene ${s.i + 1}`, `scene:${s.job}`); }
           } else if (st.state === "failed") {
             // Model tolak rujukan audio selepas dihantar: jana semula tanpa lip-sync (suara digabung selepas itu), tanpa kira percubaan
             // Penapis teks model ("sensitive information"): hantar semula sekali dengan prompt ringkas & selamat
@@ -420,6 +421,7 @@ export async function chargeHouse(f: Film, usd: number, note: string, idem: stri
 const houseTotal = (f: Film) => Math.round(Object.values(f.house || {}).reduce((a, b) => a + b, 0) * 100) / 100;
 // Anggaran kos audio (USD seminit) — boleh ubah melalui env
 const MUSIC_USD_MIN = Number(process.env.SWD_MUSIC_USD_PER_MIN) > 0 ? Number(process.env.SWD_MUSIC_USD_PER_MIN) : 0.8;
+const STT_USD_HOUR = Number(process.env.SWD_STT_USD_PER_HOUR) > 0 ? Number(process.env.SWD_STT_USD_PER_HOUR) : 0.4;
 const SFX_USD_MIN = Number(process.env.SWD_SFX_USD_PER_MIN) > 0 ? Number(process.env.SWD_SFX_USD_PER_MIN) : 0.3;
 
 // Ringkasan kos SWD Cinema (kredit Swdbot)
@@ -784,6 +786,11 @@ export async function dubCheck(id: number, i: number): Promise<{ ok: true; turns
   let heard: Awaited<ReturnType<typeof transcribe>>;
   try { heard = await transcribe(key!, await readFile(mp3), isMalay(f.lang, s.line) ? "msa" : undefined); }
   catch (e: any) { return { ok: false, error: e.message }; }
+  // "Listen" (transkripsi SWD Music) guna kunci pentadbir → caj kredit Swdbot pengguna
+  try {
+    const uk = userKey(), secs = await mediaDur(mp3);
+    if (uk) await chargeCredits(uk, usdToCredits((secs / 3600) * STT_USD_HOUR), `Listen · film #${id} shot ${i + 1}`, `rgvid-listen-${id}-${i}-${Math.floor(Date.now() / 60000)}`);
+  } catch {}
   if (!heard.words.length) return { ok: false, error: "No speech was heard in this shot" };
   // Giliran = perkataan berturutan oleh penutur yang sama (atau jeda > 1.5 s)
   const raw: { speaker: string; words: typeof heard.words }[] = [];
@@ -1716,7 +1723,7 @@ export async function filmCredits(id: number): Promise<number | null> {
     lastBill.set(id, Date.now());
     let changed = false;
     for (const s of open.slice(0, 4)) {
-      try { const st = await jobStatus(s.job!); if (st.settled && st.charged != null) { s.charged = st.charged; changed = true; } } catch {}
+      try { const st = await jobStatus(s.job!); if (st.settled && st.charged != null) { s.charged = st.charged; changed = true; notify(currentOwner(), st.charged, `Film #${id} · scene ${s.i + 1}`, `scene:${s.job}`); } } catch {}
     }
     if (changed) await saveFilm(f);
   }

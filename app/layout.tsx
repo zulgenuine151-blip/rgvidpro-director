@@ -2,6 +2,7 @@ import "./globals.css";
 import { Inter, Sora, JetBrains_Mono } from "next/font/google";
 import { userKey } from "@/lib/userkey";
 import AppSidebar from "@/components/shell/AppSidebar";
+import CreditToasts from "@/components/CreditToasts";
 
 const sans = Inter({ subsets: ["latin"], variable: "--font-sans" });
 const display = Sora({ subsets: ["latin"], weight: ["600", "700", "800"], variable: "--font-display" });
@@ -21,6 +22,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <div className="lg:pl-64">
           <main className="mx-auto max-w-6xl px-5 pb-20 sm:px-8">{children}</main>
         </div>
+        {hasKey && <CreditToasts />}
       </body>
     </html>
   );
