@@ -253,8 +253,23 @@ const MOODS: [RegExp, string, string][] = [
   [/sesal|maaf|berlutut|insaf|regret|sorry|apolog/i, "regretful and tender", "slow piano and warm sustained strings"],
   [/curiga|rahsia|terjumpa|terkejut|pucat|kaku|berdebar|mesej|telefon|mengeras|genggam|notis|surat|suspic|secret|shock/i, "suspenseful and uneasy", "sparse plucked strings over a low drone"],
   [/gembira|senyum|peluk|bahagia|lega|tenang|syukur|happy|smile|hug|relief|warm/i, "warm and hopeful", "gentle acoustic guitar and soft strings"],
-  [/pagi|bersiap|biasa|rumah|morning|calm/i, "calm and gentle", "light piano and soft pads"],
+  [/pagi|bersiap|biasa|morning|calm/i, "calm and gentle", "light piano and soft pads"],
 ];
+
+// Genre babak (diutamakan berbanding mood biasa): aksi/pertarungan, seram, suspen — dengan instrumen & tempo sendiri
+type Genre = { mood: string; instruments: string; tempo: string; intensity?: string };
+const GENRES: [RegExp, Genre][] = [
+  [/silat|bertarung|pertarungan|berlawan|bertumbuk|tumbuk|sepak|serang|pukul|tikam|parang|pedang|keris|kejar|rompak|pencuri|penjahat|samseng|tembak|letup|perang|bergaduh|pergelutan|bergelut|fight|punch|kick|attack|chase|battle|combat|martial|sword|gunfight|shootout|explosion|action/i,
+    { mood: "intense, aggressive and thrilling action / fight", instruments: "pounding taiko and war drums, driving staccato strings, heavy brass hits, distorted low synth pulses, metallic percussion", tempo: "Fast tempo (140-160 BPM) with a relentless driving rhythm and hard-hitting accents", intensity: "high and relentless, with powerful hits" }],
+  [/hantu|seram|pontianak|toyol|pocong|syaitan|jembalang|puaka|ghost|horror|haunt|demon|possess|supernatural/i,
+    { mood: "eerie, dark and terrifying horror", instruments: "dissonant string clusters, deep sub-bass drones, creepy music-box tones, sudden orchestral stingers", tempo: "Slow, creeping tempo with unsettling silences" }],
+  [/mengendap|intip|bahaya|ancam|cemas|ketakutan|sembunyi|bersembunyi|mencurigakan|stalk|danger|threat|sneak|hiding|suspense|thriller/i,
+    { mood: "tense, suspenseful and ominous", instruments: "ticking pulse, low ostinato strings, deep drones, rising tension swells", tempo: "Medium tempo with a steady, building pulse" }],
+];
+export function sceneGenre(text: string): Genre | null {
+  const hit = GENRES.find(([re]) => re.test(text || ""));
+  return hit ? hit[1] : null;
+}
 export function musicMood(text: string): { mood: string; instruments: string } {
   // Ikut urutan kemunculan dalam babak (cth curiga → marah)
   const hit = MOODS.map((m) => ({ m, at: (text || "").search(m[0]) })).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at).map((x) => x.m);
@@ -264,13 +279,19 @@ export function musicMood(text: string): { mood: string; instruments: string } {
 }
 
 export function sceneMusicPrompt(o: { scene: number; n: number; text: string; context?: string; music?: string; sec: number }): string {
-  const { mood, instruments } = musicMood(o.text);
+  // Nota muzik pengarah + teks babak menentukan genre; konteks filem hanya sandaran jika babak tiada petunjuk
+  const brief = (o.music || "").replace(/\s+/g, " ").trim().slice(0, 400);
+  const genre = sceneGenre(`${brief} ${o.text}`) || sceneGenre(o.context || "");
+  const base = musicMood(o.text);
+  const mood = genre ? genre.mood : base.mood, instruments = genre ? genre.instruments : base.instruments;
   const stage = dramaticStage(o.scene, o.n);
-  const intensity = /^CLIMAX/.test(stage) ? "high, building to a strong dramatic peak" : /^RISING/.test(stage) ? "medium, slowly building" : /^RESOLUTION/.test(stage) ? "low, settling and resolving softly" : "low and subtle";
+  const intensity = genre?.intensity || (/^CLIMAX/.test(stage) ? "high, building to a strong dramatic peak" : /^RISING/.test(stage) ? "medium, slowly building" : /^RESOLUTION/.test(stage) ? "low, settling and resolving softly" : "low and subtle");
+  const tempo = genre ? genre.tempo : "Slow to medium tempo";
   const sec = Math.max(5, o.sec);
   return [
     `Instrumental background music only, a film underscore of ${sec} seconds.`,
-    `Mood: ${mood}. Intensity: ${intensity}. Instruments: ${instruments}. Slow to medium tempo, no lead melody singing.`,
+    ...(brief ? [`Director's music brief (follow this closely): ${brief}.`] : []),
+    `Mood: ${mood}. Intensity: ${intensity}. Instruments: ${instruments}. ${tempo}, no lead melody singing.`,
     `[0s:${sec}s] instrumental music only. Fade in softly at the start and fade out softly at the end.`,
     `Absolutely no human voice of any kind: no speaking, no narration, no dialogue, no words, no singing, no humming, no choir, no whispering, no breathing, no crowd. No sound effects.`,
   ].join(" ");
