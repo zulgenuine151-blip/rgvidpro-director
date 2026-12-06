@@ -4,8 +4,9 @@ import { createJob, updateJob } from "./db";
 import { uploadImage, audioRefParam, type VideoModel } from "./swdbot";
 import { publicOrigin } from "./publicAudio";
 import { saveFilm, filmTick, audioCapable, musicCues, NO_MODEL_MUSIC, type Film } from "./film";
+import { elKey } from "./elevenlabs";
 import { audioPrompt } from "./direction";
-import { refRules, arrangeRefs, type Roles } from "./refs";
+import { refRules, arrangeRefs, NO_SWD_VOICE, type Roles } from "./refs";
 import { dialogLines, placeLines, shotBeat, splitDialogShots, splitNote, type ShotPlan } from "./shots";
 
 const NO_TEXT = "No on-screen text, subtitles, logos or watermarks.";
@@ -58,6 +59,8 @@ export async function startTemplateFilm(o: {
       title, story: o.prompt.slice(0, 4000), character: "", style: "Cinematic", lang,
       audio: sound === "video" && audioCapable(m), sound, voices: [], voiceNotes: "",
       lipsync: sound === "nereo" ? audioRefParam(m) || undefined : undefined, origin: publicOrigin(), mode: shotsMode ? "shots" : undefined,
+      // Drama (suara model video): kesan bunyi & suasana baharu oleh SWD Music (ElevenLabs) jika kunci disambung
+      elSfx: sound === "video" && !!elKey() && NO_SWD_VOICE.has(o.slug),
       scenes: subs.map((x, i) => {
         const line = x.line || "", s2 = x.sec || sec;
         const solo = x.parts > 1 ? splitNote(x.who || "", x.part, x.parts) : "";

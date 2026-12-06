@@ -37,7 +37,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
   const [sound, setSound] = useState<"video" | "nereo">("video");
   const [nereoOn, setNereoOn] = useState<boolean | null>(null);
   const [elOn, setElOn] = useState<boolean | null>(null);
-  useEffect(() => { fetch("/api/key/music", { cache: "no-store" }).then((r) => r.json()).then((d) => setElOn(!!d.connected)).catch(() => setElOn(false)); }, []);
+  useEffect(() => { fetch("/api/key/music", { cache: "no-store" }).then((r) => r.json()).then((d) => { setElOn(!!d.connected); if (d.connected) setMusic(true); }).catch(() => setElOn(false)); }, []);
   const musicOn = !!(nereoOn || elOn);
   const [music, setMusic] = useState(false);
   const [voices, setVoices] = useState<{ name: string; url?: string; seconds?: number; busy?: boolean; error?: string }[]>([{ name: "" }]);
@@ -271,7 +271,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
             <p className="mt-1 text-xs text-zinc-500">{n} scenes × {sec} seconds</p>
             <p className="field-label mt-3">Length of each scene</p>
             <div className="flex flex-wrap gap-2">
-              {SCENE_CHOICES.map((v) => {
+              {SCENE_CHOICES.filter((v) => v === 30 || !plan?.models?.some((m) => m.maxSec >= 30)).map((v) => {
                 const ok = !plan?.models?.length || plan.models.some((m) => m.maxSec >= v);
                 return <button key={v} type="button" disabled={!ok} className={cn(chip(sec === v), !ok && "opacity-40")} onClick={() => { setSec(v); setScenes([]); setAgree(false); }}>{v} sec{v === 30 ? " (recommended)" : ""}</button>;
               })}
@@ -433,7 +433,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
               {musicOn ? (
                 <label className="flex items-start gap-2 rounded-xl border border-brand/25 bg-brand/[.06] p-3 text-sm">
                   <input type="checkbox" className="mt-1" checked={music} onChange={(e) => { setMusic(e.target.checked); setAgree(false); }} />
-                  <span><b>🎵 Background music by {elOn ? "SWD Music" : "SWD Voice"}</b> <span className="text-zinc-400">— {elOn ? "an instrumental-only" : "a"} music track composed for each scene&apos;s mood, crossfaded between scenes and automatically lowered when characters speak. The dialogue and sound effects stay from the video model. {elOn ? "Billed from your SWD Music balance." : <>≈{fmtRM(voiceRM((scenes.length || n) * sec))} from your SWD Voice balance.</>}</span></span>
+                  <span><b>🎵 Background music by {elOn ? "SWD Music" : "SWD Voice"}</b> <span className="text-zinc-400">— {elOn ? "an instrumental-only" : "a"} music track composed for each scene&apos;s mood, crossfaded between scenes and automatically lowered when characters speak. {elOn ? "The dialogue stays from the video model; new sound effects & ambience for every scene are also made by SWD Music (from each scene's 🔊 SFX notes)." : "The dialogue and sound effects stay from the video model."} {elOn ? "Billed from your SWD Music balance." : <>≈{fmtRM(voiceRM((scenes.length || n) * sec))} from your SWD Voice balance.</>}</span></span>
                 </label>
               ) : nereoOn === false && elOn === false ? (
                 <a href="/kunci" className="block text-xs text-zinc-500 hover:text-zinc-300">🎵 Connect a SWD Music key to add background music →</a>

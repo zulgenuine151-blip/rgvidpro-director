@@ -15,7 +15,7 @@ import { estimateCredits } from "./cost";
 import { allocate, shotNote, beatPlan, screenSides, dramaticStage, presencePlan, sceneMusicPrompt, type Measured, type ShotKind } from "./dynPlan";
 import { analyzeClip, decideEdits, type ClipFacts, type EditDecision } from "./editor";
 import { uploadImage } from "./swdbot";
-import { elKey, composeMusic, transcribe, cloneVoice, deleteVoice, speak, NO_EL, dubKey, dubCredits } from "./elevenlabs";
+import { elKey, composeMusic, transcribe, cloneVoice, deleteVoice, speak, NO_EL, dubKey, dubCredits, isolateVoice, soundEffect } from "./elevenlabs";
 import { userKey } from "./userkey";
 import { credits as swdCredits, chargeCredits } from "./swdbot";
 import { cinKey, submitFix, fixStatus, downloadFix, NO_CIN, fixCredits, FIX_MIN, FIX_MAX, type FixMode, type FixRes, isCin, cinDraftModel, submitDraft, draftStatus } from "./cinapi";
@@ -56,7 +56,9 @@ export interface Film {
   edit?: { decisions: EditDecision[]; notes: string[]; length: number };
   // Muzik latar ikut babak (satu cue SWD Voice bagi setiap babak, disambung dengan crossfade)
   // Asingkan muzik yang dijana model video daripada dialog & kesan bunyi (supaya hanya muzik latar SWD Voice digunakan)
-  iso?: { status: "submitted" | "done" | "failed"; statusUrl?: string; error?: string; since?: number };
+  iso?: { status: "submitted" | "done" | "failed"; statusUrl?: string; error?: string; since?: number; via?: "el" };
+  // Drama / Long Film: dialog kekal daripada model video; muzik & kesan bunyi baharu oleh SWD Music (ElevenLabs)
+  elSfx?: boolean;
   cues?: { scene: number; status: "pending" | "submitted" | "done" | "failed"; tries: number; sec: number; prompt: string; statusUrl?: string; error?: string; stem?: "submitted" | "done" | "skipped"; stemUrl?: string; via?: "el" | "seed"; since?: number }[];
 }
 
@@ -349,8 +351,17 @@ export async function filmTick(id: number) {
     const drift = await stitch(clips, path.join(MEDIA_DIR, `${id}.mp4`), path.join(clipDir(id), "norm"));
     // Babak yang bibirnya mungkin tak sepadan dengan suara → pengguna diberi pilihan jana semula babak itu sahaja
     for (const s of f.scenes) s.drift = s.status === "done" && !s.mute && !!s.line?.trim() && drift.has(s.i);
+    // SWD Music (ElevenLabs): asingkan dialog sahaja, kemudian tambah kesan bunyi & suasana baharu bagi setiap babak
+    if (f.elSfx && f.sound !== "nereo") {
+      const key = elKey();
+      if (key) {
+        await updateJob(id, { status: "processing", progress: 93, error: "SWD Music: keeping the dialogue and adding new sound effects & ambience for every scene…" });
+        try { await elSoundBed(f, key, path.join(MEDIA_DIR, `${id}.mp4`)); f.iso = { status: "done", via: "el" }; }
+        catch (e: any) { f.iso = { status: "failed", via: "el", error: String(e.message || e).slice(0, 300) }; }
+      } else f.iso = { status: "failed", via: "el", error: NO_EL };
+    }
     // Muzik latar SWD Voice: asingkan dahulu muzik yang dijana model video (kekalkan dialog + kesan bunyi)
-    if (f.cues?.some((c) => c.status === "done") && f.sound !== "nereo") {
+    if (f.cues?.some((c) => c.status === "done") && f.sound !== "nereo" && !f.elSfx) {
       const key = nereoKey();
       try {
         if (!key) throw new Error(NO_NEREO);
@@ -390,7 +401,8 @@ async function finishClassic(f: Film, _ok: boolean) {
     const noAud = f.sound === "nereo" ? f.scenes.filter((s) => s.status === "done" && s.aud?.status === "failed").map((s) => s.i + 1) : [];
     const lipBad = f.scenes.filter((s) => s.lip?.status === "failed").map((s) => s.i + 1);
     const off = f.scenes.filter((s) => s.drift).map((s) => s.i + 1);
-    const notes = [music ? `Background music (${f.cues?.some((c) => c.via === "el" && c.status === "done") ? "SWD Music" : "SWD Voice"}) added${f.iso?.status === "done" ? "; the video model's own music was removed (dialogue & sound effects kept)" : f.iso?.status === "failed" ? "; the video model's own music could not be separated, so it is still underneath" : ""} — music is lowered when characters speak.` : f.cues?.length ? `Background music could not be generated${f.cues.find((c) => c.error)?.error ? ` (${f.cues.find((c) => c.error)!.error!.slice(0, 160)})` : ""}.` : "", bad.length ? `Scene ${bad.join(", ")} failed and was skipped.` : "", lipBad.length ? `Lip-sync failed for scene ${lipBad.join(", ")} (${f.scenes.find((s) => s.lip?.error)?.lip?.error || "error"}); the original clip was kept.` : "", off.length ? `Lips may not match the voice in scene ${off.join(", ")} — regenerate that scene from the storyboard below, or mute it.` : "", noAud.length ? `SWD Voice sound failed for scene ${noAud.join(", ")} (${f.scenes.find((s) => s.aud?.error)?.aud?.error || "error"}).` : "", cinNote(f)].filter(Boolean).join(" ");
+    const elBed = f.iso?.via === "el" ? (f.iso.status === "done" ? "Dialogue kept from the video model; sound effects & ambience for every scene made by SWD Music." : `New sound effects could not be added (${(f.iso.error || "error").slice(0, 160)}), so the video model's own sound was kept.`) : "";
+    const notes = [elBed, music ? `Background music (${f.cues?.some((c) => c.via === "el" && c.status === "done") ? "SWD Music" : "SWD Voice"}) added${f.iso?.via === "el" ? "" : f.iso?.status === "done" ? "; the video model's own music was removed (dialogue & sound effects kept)" : f.iso?.status === "failed" ? "; the video model's own music could not be separated, so it is still underneath" : ""} — music is lowered when characters speak.` : f.cues?.length ? `Background music could not be generated${f.cues.find((c) => c.error)?.error ? ` (${f.cues.find((c) => c.error)!.error!.slice(0, 160)})` : ""}.` : "", bad.length ? `Scene ${bad.join(", ")} failed and was skipped.` : "", lipBad.length ? `Lip-sync failed for scene ${lipBad.join(", ")} (${f.scenes.find((s) => s.lip?.error)?.lip?.error || "error"}); the original clip was kept.` : "", off.length ? `Lips may not match the voice in scene ${off.join(", ")} — regenerate that scene from the storyboard below, or mute it.` : "", noAud.length ? `SWD Voice sound failed for scene ${noAud.join(", ")} (${f.scenes.find((s) => s.aud?.error)?.aud?.error || "error"}).` : "", cinNote(f)].filter(Boolean).join(" ");
     await updateJob(id, { status: "completed", progress: 100, result_url: `/api/media/${id}`, error: notes || null });
   }
 }
@@ -1113,6 +1125,51 @@ export function musicCues(o: { texts: string[]; secs: number[]; context?: string
     return [{ scene: -1, status: "pending", tries: 0, sec: Math.min(240, Math.ceil(sec + 4)), prompt: sceneMusicPrompt({ scene: 0, n: 1, text: o.texts.join(" "), context: o.context, sec: Math.round(sec) }) }];
   }
   return o.texts.map((text, k) => ({ scene: k, status: "pending" as const, tries: 0, sec: Math.min(120, Math.ceil(o.secs[k] + 4)), prompt: sceneMusicPrompt({ scene: k, n: o.texts.length, text, context: o.context, sec: Math.round(o.secs[k]) }) }));
+}
+
+// Prompt kesan bunyi satu babak: nota pengarah "🔊 SFX & ambience" + ringkasan babak; tiada muzik / suara
+function sfxPrompt(s: Scene): string {
+  const base = (s.dir?.sfx || "").trim();
+  const scene = s.text.replace(/"[^"]*"|“[^”]*”/g, "").replace(/\s+/g, " ").trim().slice(0, 320);
+  return `${base ? `${base}. ` : ""}Realistic sound effects, foley and room ambience for this film scene: ${scene}. No music, no speech, no voices, no singing.`;
+}
+
+// SWD Music (ElevenLabs): dialog sahaja (Voice Isolator) + kesan bunyi baharu setiap babak (Sound Effects), ganti audio filem
+async function elSoundBed(f: Film, key: string, file: string) {
+  const dir = clipDir(f.id), work = path.join(dir, "elsfx");
+  await mkdir(work, { recursive: true });
+  const raw = path.join(work, "film.mp3"), voc = path.join(work, "voice.mp3");
+  await run("ffmpeg", ["-y", "-i", file, "-vn", "-ac", "2", "-ar", "44100", "-c:a", "libmp3lame", "-b:a", "192k", raw], { timeout: 180000 });
+  await writeFile(voc, await isolateVoice(key, await readFile(raw)));
+  // Masa mula setiap babak dalam filem = jumlah tempoh klip sebelumnya (sama seperti cantuman)
+  const spans: { s: Scene; a: number; d: number }[] = [];
+  let t = 0;
+  for (const s of f.scenes.filter((x) => x.status === "done" && existsSync(path.join(dir, `${x.i}.mp4`)))) {
+    const d = (await probe(path.join(dir, `${s.i}.mp4`))).duration || secOf(f, s);
+    spans.push({ s, a: t, d }); t += d;
+  }
+  const total = t;
+  // Kesan bunyi setiap babak (disimpan; dijana semula hanya jika belum ada), 3 serentak
+  const todo = spans.filter((x) => !x.s.mute && !existsSync(path.join(dir, `sfx-${x.s.i}.mp3`)));
+  for (let k = 0; k < todo.length; k += 3) {
+    await Promise.all(todo.slice(k, k + 3).map(async (x) => writeFile(path.join(dir, `sfx-${x.s.i}.mp3`), await soundEffect(key, sfxPrompt(x.s), Math.min(30, x.d)))));
+  }
+  const inputs = ["-i", file, "-i", voc], cl: string[] = [];
+  for (const x of spans) {
+    const fp = path.join(dir, `sfx-${x.s.i}.mp3`);
+    if (x.s.mute || !existsSync(fp)) continue;
+    inputs.push("-i", fp);
+    const n = inputs.filter((v) => v === "-i").length - 1;
+    cl.push(`[${n}:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:${x.d.toFixed(2)},afade=t=in:d=0.4,afade=t=out:st=${Math.max(0, x.d - 0.6).toFixed(2)}:d=0.6,adelay=${Math.round(x.a * 1000)}:all=1,apad=whole_dur=${total.toFixed(2)}[s${cl.length}]`);
+  }
+  const voice = `[1:a]aresample=44100,aformat=channel_layouts=stereo,apad=whole_dur=${total.toFixed(2)},atrim=0:${total.toFixed(2)}[v]`;
+  const graph = cl.length
+    ? `${cl.join(";")};${cl.map((_, q) => `[s${q}]`).join("")}amix=inputs=${cl.length}:normalize=0:duration=longest,atrim=0:${total.toFixed(2)},volume=0.55[sfx];${voice};[v][sfx]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.95[out]`
+    : `${voice};[v]alimiter=limit=0.95[out]`;
+  const g = path.join(work, "graph.txt"), tmp = path.join(work, "out.mp4");
+  await writeFile(g, graph);
+  await run("ffmpeg", ["-y", ...inputs, "-filter_complex_script", g, "-map", "0:v", "-map", "[out]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", tmp], { timeout: 300000 });
+  await rename(tmp, file);
 }
 
 // Campur muzik latar ke dalam filem yang sudah dicantum (audio model kekal; muzik di-"duck" bila ada suara)
