@@ -33,6 +33,14 @@ function cinError(status: number, d: any) {
   return `SWD Fix error (${status}${d?.msg ? ": " + scrub(d.msg) : ""})`;
 }
 
+// Jawapan cinAPI: POST /calls → data.call; GET /calls/{id} boleh jadi data.call ATAU objek Call terus dalam data
+function callOf(d: any): any {
+  if (d?.data?.call) return d.data.call;
+  if (d?.data && typeof d.data === "object" && ("status" in d.data || "output" in d.data)) return d.data;
+  if (d && typeof d === "object" && "status" in d && "id" in d) return d;
+  return {};
+}
+
 async function call(path: string, key: string, body?: unknown) {
   const res = await fetch(BASE + path, {
     method: body ? "POST" : "GET",
@@ -69,8 +77,8 @@ export async function fixStatus(key: string, id: string): Promise<{ state: "runn
     if (status === 404) return { state: "failed", error: "SWD Fix job not found" };
     throw new Error(cinError(status, d));
   }
-  const c = d?.data?.call || {};
-  const st = String(c.status || "");
+  const c = callOf(d);
+  const st = String(c.status || "").toLowerCase();
   if (st === "succeeded") {
     const url = c.output?.resultUrls?.[0] || c.output?.url;
     return url ? { state: "done", url: String(url), charged: Number(c.credits_charged) || undefined } : { state: "failed", error: "SWD Fix finished without a video" };
@@ -146,12 +154,14 @@ export async function draftStatus(key: string, id: string): Promise<{ state: "ru
     if (status === 404) return { state: "failed", error: "Seedance 2.5 Draft job not found" };
     throw new Error(draftError(status, d));
   }
-  const c = d?.data?.call || {};
-  const st = String(c.status || "");
+  const c = callOf(d);
+  const st = String(c.status || "").toLowerCase();
   if (st === "succeeded") {
     const url = c.output?.resultUrls?.[0] || c.output?.url;
     return url ? { state: "done", url: String(url), charged: Number(c.credits_charged) || undefined } : { state: "failed", error: "Seedance 2.5 Draft finished without a video" };
   }
   if (st === "failed" || st === "canceled") return { state: "failed", error: `Seedance 2.5 Draft: ${scrub(c.error || st).replace(/SWD Fix/g, "provider")} (credits refunded)` };
+  // Status tidak dikenali / jawapan tanpa status → paparkan supaya mudah dikesan (babak tidak digagalkan)
+  if (st !== "queued" && st !== "running") return { state: "running", error: `Waiting for Seedance 2.5 Draft (status: ${st || "unknown"}; keys: ${Object.keys(d?.data || d || {}).slice(0, 6).join(",")})` };
   return { state: "running" };
 }
