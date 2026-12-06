@@ -26,13 +26,16 @@ import { nereoKey, submitAudio, audioStatus, downloadAudio, NO_NEREO, submitLips
 const run = promisify(execFile);
 const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), "storage");
 const CONCURRENT = 3;
-const MAX_TRIES = 3;
+// "Regenerate sampai jadi": babak yang gagal dijana semula secara automatik sehingga berjaya (had keselamatan sahaja)
+const MAX_TRIES = 6;
 // Seedance 2.5 Draft (cinAPI): kadar berjaya lebih rendah, kegagalan dipulangkan kredit → lebih banyak percubaan automatik
-const MAX_TRIES_CIN = 5;
+const MAX_TRIES_CIN = 12;
+// Babak Seedance Draft yang tersangkut "submitted" terlalu lama → hantar semula secara automatik
+const CIN_STUCK_MS = 20 * 60000;
 const triesFor = (f: { model: string }) => (isCin(f.model) ? MAX_TRIES_CIN : MAX_TRIES);
 
 export interface SceneAudio { status: "pending" | "submitted" | "done" | "failed"; prompt: string; statusUrl?: string; tries: number; error?: string; url?: string; fit?: boolean; checked?: boolean }
-export interface Scene { i: number; text: string; via?: "cin"; cin?: number; line?: string; dir?: Direction; aud?: SceneAudio; prompt: string; status: "pending" | "submitted" | "done" | "failed"; job?: string; charged?: number; tries: number; error?: string; noLip?: boolean; lipUsed?: boolean; retry?: number; mute?: boolean; drift?: boolean; sec?: number; from?: number; part?: number; parts?: number; kind?: ShotKind; frame?: string; safe?: boolean; cut?: boolean; flip?: boolean;
+export interface Scene { i: number; text: string; via?: "cin"; cin?: number; at?: number; line?: string; dir?: Direction; aud?: SceneAudio; prompt: string; status: "pending" | "submitted" | "done" | "failed"; job?: string; charged?: number; tries: number; error?: string; noLip?: boolean; lipUsed?: boolean; retry?: number; mute?: boolean; drift?: boolean; sec?: number; from?: number; part?: number; parts?: number; kind?: ShotKind; frame?: string; safe?: boolean; cut?: boolean; flip?: boolean;
   // SWD Fix: shot siap dibina semula dengan watak/prop daripada gambar (klip asal disimpan untuk Undo)
   fix?: { status: "submitted" | "done" | "failed"; call?: string; mode: FixMode; res: FixRes; images: string[]; prompt?: string; est: number; charged?: number; error?: string; since?: number; backup?: boolean };
   // SWD Dub: betulkan sebutan suara model video, satu giliran bercakap pada satu masa (klip asal disimpan untuk Undo)
@@ -215,7 +218,14 @@ export async function filmTick(id: number) {
               if (SENSITIVE_ERROR.test(st.error || "") && !s.safe) { s.safe = true; s.tries = Math.max(0, s.tries - 1); s.status = "pending"; s.error = undefined; continue; }
               if (f.lipsync && !s.noLip && AUDIO_REF_ERROR.test(st.error || "")) { s.noLip = true; s.tries = Math.max(0, s.tries - 1); s.status = "pending"; s.error = undefined; continue; }
               s.error = st.error; s.status = s.tries >= triesFor(f) ? "failed" : "pending";
-            } else s.error = st.error;
+            } else {
+              s.error = st.error;
+              // Tersangkut (tiada siap / gagal selepas 20 min) → jana semula automatik
+              if (Date.now() - (s.at ?? Date.parse(f.created)) > CIN_STUCK_MS) {
+                s.status = s.tries >= triesFor(f) ? "failed" : "pending";
+                s.error = s.status === "failed" ? "Seedance took too long on every try" : undefined;
+              }
+            }
           } catch (e: any) { s.error = e.message; }
           continue;
         }
@@ -269,9 +279,9 @@ export async function filmTick(id: number) {
             const { id: call } = await submitDraft(key, {
               prompt: lip ? lipsyncPrompt(s.safe ? safePrompt(s.prompt) : s.prompt, !!s.line?.trim()) : s.safe ? safePrompt(s.prompt) : s.prompt,
               images: imgs, audio: lip ? [s.aud!.url!] : [], duration: secOf(f, s), aspect: f.aspect,
-              idem: `rgvid-film-${id}-${s.i}-${s.tries}`,
+              idem: `rgvid-film-${id}-${s.i}-${s.retry || 0}-${s.tries}`,
             });
-            s.job = call; s.via = "cin"; s.status = "submitted"; s.error = undefined; s.lipUsed = lip; active++;
+            s.job = call; s.via = "cin"; s.at = Date.now(); s.status = "submitted"; s.error = undefined; s.lipUsed = lip; active++;
             continue;
           }
           const { jobId } = await generate({
@@ -863,8 +873,10 @@ export async function regenScene(id: number, i: number): Promise<boolean> {
   busy.add(id);
   try {
     const f = await loadFilm(id);
-    if (!f || f.stage !== "done") return false;
-    const s = f.scenes.find((x) => x.i === i && (x.status === "done" || x.status === "failed"));
+    if (!f) return false;
+    const stuck = f.stage === "scenes" && f.scenes.find((x) => x.i === i && x.status === "submitted" && x.via === "cin");
+    if (f.stage !== "done" && !stuck) return false;
+    const s = f.scenes.find((x) => x.i === i && (x.status === "done" || x.status === "failed" || (!!stuck && x === stuck)));
     if (!s) return false;
     s.status = "pending"; s.tries = 0; s.retry = (s.retry || 0) + 1; s.error = undefined; s.charged = undefined; s.cin = undefined;
     s.noLip = false; s.lipUsed = undefined; s.job = undefined; s.lip = undefined; s.drift = false; s.mute = false;
