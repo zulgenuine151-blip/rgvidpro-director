@@ -32,7 +32,8 @@ export async function POST(req: Request) {
   const lang = String(b.lang || "").trim().slice(0, 60) || "the same language the lines are written in";
   // Mod "shots": satu ayat satu shot pendek (5/10 saat) supaya lip-sync tepat
   const shots = b.mode === "shots";
-  const want = shots ? (Number(b.sceneSec) === 10 ? 10 : 5) : Number(b.sceneSec) === 30 ? 30 : 15;
+  // Drama & Long Film: sentiasa babak 30 s (sceneDuration memendekkan untuk model yang tidak menyokong 30 s)
+  const want = shots ? (Number(b.sceneSec) === 10 ? 10 : 5) : 30;
   // Dialog kosong tetapi teks babak mengandungi NAMA: "ayat" → ambil dialog itu supaya SWD Voice menyuarakannya
   const lines: string[] = scenes.map((t, i) => (String((Array.isArray(b.lines) ? b.lines[i] : "") || "").trim() || (shots ? "" : extractDialog(t, want))).slice(0, 800));
   const hasDialog = lines.some(Boolean);
@@ -94,6 +95,8 @@ export async function POST(req: Request) {
       title, story: String(b.story || "").slice(0, STORY_MAX_CHARS), character, style, lang, audio: sound === "video" && hasDialog, sound, voices, voiceNotes,
       // Lip-sync: model terima rujukan audio → SWD Voice dijana dahulu dan video dijana mengikut audio itu
       lipsync: sound === "nereo" ? audioRefParam(m) || undefined : undefined, origin: publicOrigin(), mode: shots ? "shots" : undefined,
+      // Dialog kekal daripada model video; kesan bunyi & suasana baharu oleh SWD Music (ElevenLabs) jika kunci disambung
+      elSfx: sound === "video" && !!elKey() && b.sfx !== false,
       scenes: S.map((text, i) => ({ i, text: shots && !L[i] ? `${text} No dialogue in this shot: nobody speaks, mouths stay closed.` : text, line: L[i] || undefined, dir: D[i], tries: 0, sec: secs[i], ...(parts && parts[i].parts > 1 ? parts[i] : {}),
         aud: sound === "nereo" && (!shots || L[i]) ? { status: "pending" as const, tries: 0, prompt: audioPrompt({ sec: secs[i] || sec, text, line: L[i], dir: D[i], lang, voices, voiceNotes, i, n: S.length }) } : undefined, status: "pending", prompt: scenePrompt({ style, character, scenes: S, i, refs: imageUrls.length, roles, title, context, line: L[i], lang, sec: secs[i] || sec, dir: D[i], audio: sound === "video" && audioCapable(m) }) })),
     };
@@ -113,11 +116,13 @@ export async function POST(req: Request) {
       return NextResponse.json({ id: job.id });
     }
     // Pilihan: muzik latar SWD Voice untuk setiap babak (suara & bunyi lain kekal daripada model video)
-    if (b.music === true && (nereoKey() || elKey())) {
+    // Muzik latar: hidup secara lalai jika kunci SWD Music (ElevenLabs) disambung, kecuali pengguna mematikannya
+    const musicOn = (b.music === true || (b.music !== false && !!elKey())) && !!(nereoKey() || elKey());
+    if (musicOn) {
       // Muzik latar datang daripada SWD Voice: arahkan model video supaya TIDAK menjana muzik sendiri
       for (const sc of film.scenes) sc.prompt = `${sc.prompt}\n${NO_MODEL_MUSIC}`;
     }
-    if (b.music === true && (nereoKey() || elKey())) film.cues = musicCues({ texts: film.scenes.map((x) => x.text), secs: film.scenes.map((x) => x.sec || sec), context });
+    if (musicOn) film.cues = musicCues({ texts: film.scenes.map((x) => x.text), secs: film.scenes.map((x) => x.sec || sec), context });
     await saveFilm(film);
     await updateJob(job.id, { status: "processing", progress: 1, error: `Scene 0/${S.length} done · starting…${S.length > scenes.length ? ` (${S.length - scenes.length} extra shot(s): scenes where two characters talk were split so each speaker gets their own shot)` : ""}` });
     await filmTick(job.id); // hantar 3 babak pertama terus

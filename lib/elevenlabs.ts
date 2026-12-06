@@ -25,7 +25,7 @@ async function errOf(res: Response) {
   const msg = typeof det === "string" ? det : det?.message || t.slice(0, 160);
   if (res.status === 401 && /missing_permissions/.test(status + msg)) {
     const p = /permission\s+([a-z_]+)/i.exec(String(msg))?.[1] || "";
-    const name: Record<string, string> = { speech_to_text: "Speech to Text", text_to_speech: "Text to Speech", voices_write: "Voices (write)", voices_read: "Voices (read)", music_generation: "Music", user_read: "User (read)", sound_generation: "Sound Effects" };
+    const name: Record<string, string> = { speech_to_text: "Speech to Text", text_to_speech: "Text to Speech", voices_write: "Voices (write)", voices_read: "Voices (read)", music_generation: "Music", user_read: "User (read)", sound_generation: "Sound Effects", audio_isolation: "Audio Isolation" };
     return { perm: true, text: `Your SWD Music key is missing the “${name[p] || p || "required"}” permission — turn it on for this key in the provider's API key settings, or use a key with full access` };
   }
   if (res.status === 401) return { text: "SWD Music API key rejected — check it in the 🔑 API Key menu" };
@@ -67,6 +67,30 @@ export async function composeMusic(key: string, prompt: string, sec: number): Pr
     if (!(res.status === 400 || res.status === 403 || res.status === 422)) break;
   }
   throw new Error(last);
+}
+
+// Asingkan suara (dialog) daripada audio — muzik & kesan bunyi asal dibuang (ElevenLabs Voice Isolator)
+export async function isolateVoice(key: string, audio: Buffer, name = "film-audio.mp3"): Promise<Buffer> {
+  const fd = new FormData();
+  fd.append("audio", new Blob([new Uint8Array(audio)], { type: "audio/mpeg" }), name);
+  const res = await fetch(`${BASE}/audio-isolation`, { method: "POST", cache: "no-store", signal: AbortSignal.timeout(300000), headers: { "xi-api-key": key }, body: fd });
+  if (!res.ok) throw new Error((await errOf(res)).text);
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length < 2000) throw new Error("SWD Music voice isolation returned an empty file");
+  return buf;
+}
+
+// Kesan bunyi & suasana (tanpa muzik, tanpa suara) untuk satu babak — 0.5–30 s (ElevenLabs Sound Effects)
+export async function soundEffect(key: string, text: string, sec: number): Promise<Buffer> {
+  const res = await fetch(`${BASE}/sound-generation?output_format=mp3_44100_128`, {
+    method: "POST", cache: "no-store", signal: AbortSignal.timeout(180000),
+    headers: { "xi-api-key": key, "Content-Type": "application/json", Accept: "audio/mpeg" },
+    body: JSON.stringify({ text: text.slice(0, 1000), duration_seconds: Math.max(0.5, Math.min(30, Math.round(sec * 10) / 10)), prompt_influence: 0.45 }),
+  });
+  if (!res.ok) throw new Error((await errOf(res)).text);
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length < 1000) throw new Error("SWD Music sound effects returned an empty file");
+  return buf;
 }
 
 // Kunci untuk SWD Dub: kunci pemilik laman (env ELEVENLABS_API_KEY, pengguna dicaj kredit Swdbot = kos + 20%)

@@ -42,6 +42,12 @@ export function planShots(durations: number[], total: number, dialogShots = fals
 // lebih 15 s dipecah kepada shot 15 s (setiap shot lip-sync terus) dan dicantum.
 export const LIP_REF_MAX_SEC = 15;
 export function templatePlan(model: string, durations: number[], total: number, lipsync: boolean, lines: number): ShotPlan {
+  // Seedance 2.5 Draft (cinAPI): babak 30 s penuh (video pendek <= 30 s = satu shot)
+  if (model.startsWith("cinai:")) {
+    const t = Math.max(4, Math.min(MAX_TEMPLATE_SEC, Math.round(total)));
+    const shots = Math.ceil(t / 30), sec = shots === 1 ? t : 30;
+    return { shots, sec, total: shots * sec, multi: true, dialog: false };
+  }
   const plan = planShots(durations, total);
   if (!lipsync || !lines) return plan;
   const t = Math.max(5, Math.min(MAX_TEMPLATE_SEC, Math.round(total)));

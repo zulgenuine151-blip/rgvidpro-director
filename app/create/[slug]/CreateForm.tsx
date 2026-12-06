@@ -127,7 +127,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
   const noVoice = NO_SWD_VOICE.has(tpl.slug);
   const [music, setMusic] = useState(false);
   const [elOn, setElOn] = useState<boolean | null>(null);
-  useEffect(() => { fetch("/api/key/music", { cache: "no-store" }).then((r) => r.json()).then((d) => setElOn(!!d.connected)).catch(() => setElOn(false)); }, []);
+  useEffect(() => { fetch("/api/key/music", { cache: "no-store" }).then((r) => r.json()).then((d) => { setElOn(!!d.connected); if (d.connected) setMusic(true); }).catch(() => setElOn(false)); }, []);
   useEffect(() => { fetch("/api/key/nereo", { cache: "no-store" }).then((r) => r.json()).then((d) => setNereoOn(!!d.connected)).catch(() => setNereoOn(false)); }, []);
 
   // Durasi lebih panjang daripada had model → beberapa shot dicantum
@@ -260,7 +260,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
               {nereoOn || elOn ? (
                 <label className="flex items-start gap-2 rounded-2xl border border-brand/25 bg-brand/[.06] p-3 text-sm">
                   <input type="checkbox" className="mt-1" checked={music} onChange={(e) => setMusic(e.target.checked)} />
-                  <span><b>🎵 Background music by {elOn ? "SWD Music" : "SWD Voice"}</b> <span className="text-zinc-400">— one {elOn ? "instrumental-only " : ""}track composed for the video&apos;s mood, lowered automatically when characters speak ({elOn ? "billed from your SWD Music balance" : <>≈{fmtRM(voiceRM(layout.total))}</>}).</span></span>
+                  <span><b>🎵 Background music by {elOn ? "SWD Music" : "SWD Voice"}</b> <span className="text-zinc-400">— one {elOn ? "instrumental-only " : ""}track composed for the video&apos;s mood, lowered automatically when characters speak{elOn ? "; new sound effects & ambience for every shot are made by SWD Music too, keeping only the dialogue from the video model" : ""} ({elOn ? "billed from your SWD Music balance" : <>≈{fmtRM(voiceRM(layout.total))}</>}).</span></span>
                 </label>
               ) : nereoOn === false && elOn === false ? (
                 <a href="/kunci" className="block text-xs text-zinc-500 hover:text-zinc-300">🎵 Connect a SWD Music key to add background music →</a>
