@@ -535,7 +535,7 @@ export async function setFilmMusic(id: number, on: boolean): Promise<boolean> {
     if (on) {
       if (!nereoKey() && !elKey()) return false;
       const groups = [...new Set(done.map((x) => x.from ?? x.i))];
-      f.cues = musicCues({ texts: groups.map((g) => done.filter((x) => (x.from ?? x.i) === g).map((x) => x.text).join(" ")), secs: groups.map((g) => done.filter((x) => (x.from ?? x.i) === g).reduce((t, x) => t + secOf(f, x), 0)) });
+      f.cues = musicCues({ texts: groups.map((g) => done.filter((x) => (x.from ?? x.i) === g).map((x) => x.text).join(" ")), secs: groups.map((g) => done.filter((x) => (x.from ?? x.i) === g).reduce((t, x) => t + secOf(f, x), 0)), musics: groups.map((g) => done.find((x) => (x.from ?? x.i) === g)?.dir?.music), context: (f as any).context });
       f.cues.forEach((c, k) => { if (c.scene >= 0) c.scene = groups[k]; });
       (f as any).cueWait = undefined;
     } else f.cues = undefined;
@@ -1119,12 +1119,12 @@ async function scoreTick(f: Film) {
 export const NO_MODEL_MUSIC = "AUDIO: absolutely NO background music, no score, no song, no instruments — only the characters' voices, natural sound effects and room ambience (music is added separately in editing).";
 
 // Muzik latar sahaja (drama / Long Film dengan suara model): satu cue bagi setiap babak, atau satu cue untuk keseluruhan video (scene -1)
-export function musicCues(o: { texts: string[]; secs: number[]; context?: string; whole?: boolean }): NonNullable<Film["cues"]> {
+export function musicCues(o: { texts: string[]; secs: number[]; context?: string; whole?: boolean; musics?: (string | undefined)[] }): NonNullable<Film["cues"]> {
   if (o.whole) {
     const sec = o.secs.reduce((a, b) => a + b, 0);
-    return [{ scene: -1, status: "pending", tries: 0, sec: Math.min(240, Math.ceil(sec + 4)), prompt: sceneMusicPrompt({ scene: 0, n: 1, text: o.texts.join(" "), context: o.context, sec: Math.round(sec) }) }];
+    return [{ scene: -1, status: "pending", tries: 0, sec: Math.min(240, Math.ceil(sec + 4)), prompt: sceneMusicPrompt({ scene: 0, n: 1, text: o.texts.join(" "), context: o.context, music: o.musics?.filter(Boolean).join(" ") || undefined, sec: Math.round(sec) }) }];
   }
-  return o.texts.map((text, k) => ({ scene: k, status: "pending" as const, tries: 0, sec: Math.min(120, Math.ceil(o.secs[k] + 4)), prompt: sceneMusicPrompt({ scene: k, n: o.texts.length, text, context: o.context, sec: Math.round(o.secs[k]) }) }));
+  return o.texts.map((text, k) => ({ scene: k, status: "pending" as const, tries: 0, sec: Math.min(120, Math.ceil(o.secs[k] + 4)), prompt: sceneMusicPrompt({ scene: k, n: o.texts.length, text, context: o.context, music: o.musics?.[k], sec: Math.round(o.secs[k]) }) }));
 }
 
 // Prompt kesan bunyi satu babak: nota pengarah "🔊 SFX & ambience" + ringkasan babak; tiada muzik / suara

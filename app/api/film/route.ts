@@ -122,7 +122,7 @@ export async function POST(req: Request) {
       // Muzik latar datang daripada SWD Voice: arahkan model video supaya TIDAK menjana muzik sendiri
       for (const sc of film.scenes) sc.prompt = `${sc.prompt}\n${NO_MODEL_MUSIC}`;
     }
-    if (musicOn) film.cues = musicCues({ texts: film.scenes.map((x) => x.text), secs: film.scenes.map((x) => x.sec || sec), context });
+    if (musicOn) film.cues = musicCues({ texts: film.scenes.map((x) => x.text), secs: film.scenes.map((x) => x.sec || sec), context, musics: film.scenes.map((x) => x.dir?.music) });
     await saveFilm(film);
     await updateJob(job.id, { status: "processing", progress: 1, error: `Scene 0/${S.length} done · starting…${S.length > scenes.length ? ` (${S.length - scenes.length} extra shot(s): scenes where two characters talk were split so each speaker gets their own shot)` : ""}` });
     await filmTick(job.id); // hantar 3 babak pertama terus
