@@ -20,7 +20,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   let images: string[];
   try { images = await Promise.all(raw.map((x, k) => (x.startsWith("data:") ? uploadImage(x, `film-${id}-fix-${scene}-${k + 1}.jpg`) : Promise.resolve(x)))); }
   catch (e: any) { return NextResponse.json({ error: e.message }, { status: 400 }); }
-  const mode = b.mode === "creative_remix" ? "creative_remix" : "object_swap";
+  const mode = b.mode === "creative_remix" || b.mode === "smart_edit" ? b.mode : "object_swap";
   const res = b.res === "720p" ? "720p" : "480p";
   const r = await startFix(id, scene, { images, prompt: typeof b.prompt === "string" ? b.prompt : undefined, mode, res });
   return r.ok ? NextResponse.json(r) : NextResponse.json({ error: r.error }, { status: 400 });
