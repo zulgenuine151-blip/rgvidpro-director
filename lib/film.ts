@@ -299,7 +299,9 @@ export async function filmTick(id: number) {
         return;
       }
       if (f.stage === "scenes") {
-        await updateJob(id, { status: "processing", progress: r.progress, error: `Scene ${r.done}/${r.n} done · ${r.act} generating${audNote}${failNote}` });
+        // Nota babak yang sedang dijana (cth status Seedance 2.5 Draft / ralat muat turun) supaya masalah kelihatan
+        const wait = f.scenes.find((x) => x.status === "submitted" && x.error)?.error;
+        await updateJob(id, { status: "processing", progress: r.progress, error: `Scene ${r.done}/${r.n} done · ${r.act} generating${audNote}${failNote}${wait ? ` · ${wait.slice(0, 220)}` : ""}` });
         return;
       }
     }
