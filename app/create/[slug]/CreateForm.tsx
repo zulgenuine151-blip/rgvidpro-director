@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { fmtRM, voiceRM, usdToRM } from "@/lib/voicePrice";
+import { voiceCredits, musicCredits, sfxCredits } from "@/lib/swdPrice";
 import { estimateCredits } from "@/lib/cost";
 import { setLivePrices, type Price } from "@/lib/prices";
 import { useRouter } from "next/navigation";
@@ -260,7 +261,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
               {elOn ? (
                 <label className="flex items-start gap-2 rounded-2xl border border-brand/25 bg-brand/[.06] p-3 text-sm">
                   <input type="checkbox" className="mt-1" checked={music} onChange={(e) => setMusic(e.target.checked)} />
-                  <span><b>🎵 Background music by SWD Music</b> <span className="text-zinc-400">— one instrumental-only track composed for the video&apos;s mood, lowered automatically when characters speak{elOn ? "; new sound effects & ambience for every shot are made by SWD Music too, keeping only the dialogue from the video model" : ""} (charged in Swdbot credits).</span></span>
+                  <span><b>🎵 Background music by SWD Music</b> <span className="text-zinc-400">— one instrumental-only track composed for the video&apos;s mood, lowered automatically when characters speak{elOn ? "; new sound effects & ambience for every shot are made by SWD Music too, keeping only the dialogue from the video model" : ""} (≈{Math.round((musicCredits(layout.total) + sfxCredits(layout.total)) * 100) / 100} Swdbot credits).</span></span>
                 </label>
               ) : elOn === false ? (
                 <p className="text-xs text-zinc-500">🎵 Background music is not available right now.</p>
@@ -270,7 +271,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
             <div className="space-y-2 rounded-2xl border border-brand/20 bg-brand/[.05] p-3">
               <label className="flex items-center gap-2 text-sm font-semibold">
                 <input type="checkbox" checked={sound} onChange={(e) => setSound(e.target.checked)} />
-                🔊 SWD Voice sound — SFX, ambience &amp; music (≈{fmtRM(voiceRM(layout.total))})
+                🔊 SWD Voice sound — SFX, ambience &amp; music (≈{voiceCredits(layout.total)} Swdbot credits)
               </label>
               {sound && (
                 <textarea rows={plan.multi ? 4 : 2} maxLength={1500} className="input text-sm" value={dialog} onChange={(e) => setDialog(e.target.value)}

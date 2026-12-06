@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { randomBytes } from "crypto";
 import { generateImage, jobStatus, downloadResult, imageModel } from "@/lib/swdbot";
-import { userKey, NO_KEY } from "@/lib/userkey";
+import { userKey, NO_KEY, currentOwner } from "@/lib/userkey";
+import { notify } from "@/lib/notices";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,6 +31,7 @@ export async function GET(req: Request) {
     const type = (res.headers.get("content-type") || "image/png").split(";")[0];
     const buf = Buffer.from(await res.arrayBuffer());
     const mime = /image\/(jpeg|png|webp)/.test(type) ? type : "image/png";
+    notify(currentOwner(), st.charged, "Create photo", `img:${job}`);
     return NextResponse.json({ state: "done", image: `data:${mime};base64,${buf.toString("base64")}`, charged: st.charged ?? null });
   } catch (e: any) {
     return NextResponse.json({ state: "running", note: e.message });

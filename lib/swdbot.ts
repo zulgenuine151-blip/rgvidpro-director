@@ -6,6 +6,7 @@ const BASE = (process.env.SWDBOT_API_BASE || `${ORIGIN}/api/v1`).replace(/\/$/, 
 const UA = "RGVidPro-Director/1.0";
 
 import { userKey, NO_KEY, ownerOf } from "./userkey";
+import { notify } from "./notices";
 
 // Setiap panggilan guna kunci API pengguna yang sedang log masuk (kredit mereka sendiri)
 function key() {
@@ -271,5 +272,7 @@ export async function chargeCredits(key: string, credits: number, note: string, 
   });
   const d: any = await res.json().catch(() => ({}));
   if (!res.ok) { const e: any = new Error(res.status === 402 ? "Insufficient Swdbot credits" : `Swdbot charge failed (${res.status}${d?.error ? ": " + d.error : ""})`); e.status = res.status; throw e; }
-  return { charged: Number(d.charged) || credits, balance: Number(d.credits) };
+  const out = { charged: Number(d.charged) || credits, balance: Number(d.credits) };
+  try { notify(ownerOf(key), out.charged, note, `charge:${idem}`, out.balance); } catch {}
+  return out;
 }
