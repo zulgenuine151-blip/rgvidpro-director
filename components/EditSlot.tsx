@@ -4,7 +4,10 @@ import { useRouter } from "next/navigation";
 import { cn } from "@/lib/cn";
 import RefImages from "@/components/RefImages";
 
-type Src = { source: string; url: string; duration: number; width: number; height: number; model?: string | null; family?: string | null };
+type Part = { label: string; text: string; start: number; end: number };
+type Src = { source: string; url: string; duration: number; width: number; height: number; model?: string | null; family?: string | null; parts?: Part[]; smart?: boolean };
+type Engine = "smart" | "regen";
+const SMART_RATE: Record<"480p" | "720p", number> = { "480p": 21, "720p": 35 }; // Smart Edit kredit SWD Fix sesaat
 type Plan = { family: string; sameFamily: boolean; balance: number | null; models: { id: string; name: string; credits: number | null; duration: number; resolution?: string | null }[] };
 
 const FAMILIES: [string, string][] = [
@@ -19,7 +22,7 @@ const TARGETS: [string, string, string][] = [
   ["teks", "🔤 Text", "E.g. there's strange writing on the wall"],
   ["lain", "✏️ Other", "Describe what's wrong"],
 ];
-const MAX = 15, MIN = 2;
+const LIMITS: Record<Engine, [number, number]> = { smart: [4, 30], regen: [2, 15] };
 const cr = (n: number) => (Math.round(n * 100) / 100).toString();
 const fmt = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
 
@@ -40,6 +43,8 @@ export default function EditSlot({ projects, initial }: { projects: { id: number
   const vid = useRef<HTMLVideoElement>(null);
   const [src, setSrc] = useState<Src | null>(null);
   const [upPct, setUpPct] = useState<number | null>(null);
+  const [engine, setEngine] = useState<Engine>("smart");
+  const [res, setRes] = useState<"480p" | "720p">("480p");
   const [family, setFamily] = useState("");
   const [familyOk, setFamilyOk] = useState(false);
   const [start, setStart] = useState(0);
@@ -64,6 +69,7 @@ export default function EditSlot({ projects, initial }: { projects: { id: number
   }
   function pickSource(d: Src) {
     setSrc(d); setFamily(d.family || ""); setFamilyOk(false); setRangeOk(false); setPlan(null); setAgree(false);
+    setEngine(d.smart === false ? "regen" : "smart");
     setStart(0); setEnd(Math.min(5, Math.floor(d.duration * 10) / 10));
   }
   useEffect(() => { if (initial) loadSource(initial); }, [initial]);
@@ -83,6 +89,8 @@ export default function EditSlot({ projects, initial }: { projects: { id: number
     x.send(f);
   }
 
+  const [MIN, MAX] = LIMITS[engine];
+  const smart = engine === "smart";
   const len = Math.round((end - start) * 10) / 10;
   const rangeValid = src && len >= MIN && len <= MAX && end <= src.duration + 0.01;
   const needImg = target === "orang" || target === "produk";
@@ -91,13 +99,23 @@ export default function EditSlot({ projects, initial }: { projects: { id: number
   // Dapatkan model edit termurah bila sampai ke langkah semakan
   useEffect(() => {
     if (!(familyOk && rangeOk && detailOk)) return;
+    if (smart) { setPlan({ family: "smart", sameFamily: true, balance: null, models: [] }); return; }
     let stop = false;
     fetch(`/api/edit/plan?family=${family}&seconds=${len}&height=${src?.height || 480}`).then((r) => r.json()).then((d) => {
       if (stop) return;
       if (d.error) setErr(d.error); else { setPlan(d); setModel(d.models[0]?.id || ""); }
     });
     return () => { stop = true; };
-  }, [familyOk, rangeOk, !!detailOk, family, len, src?.height]);
+  }, [familyOk, rangeOk, !!detailOk, family, len, src?.height, smart]);
+  const smartCost = Math.ceil(Math.round(len) * SMART_RATE[res]);
+  function pickPart(pt: Part) {
+    let a = pt.start, b = pt.end;
+    if (b - a < MIN) b = Math.min(src?.duration || b, a + MIN);
+    if (b - a < MIN) a = Math.max(0, b - MIN);
+    if (b - a > MAX) b = Math.round((a + MAX) * 10) / 10;
+    setStart(Math.round(a * 10) / 10); setEnd(Math.round(b * 10) / 10);
+    if (vid.current) { vid.current.currentTime = a; }
+  }
 
   const chosen = plan?.models.find((m) => m.id === model);
   const short = !!(plan && chosen && plan.balance != null && chosen.credits != null && plan.balance < chosen.credits);
@@ -112,12 +130,14 @@ export default function EditSlot({ projects, initial }: { projects: { id: number
   }
 
   async function submit() {
-    if (!src || !chosen) return;
+    if (!src || (!chosen && !smart)) return;
     setBusy(true); setErr("");
     try {
       const r = await fetch("/api/edit", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ source: src.source, start, end, family, orig_model: src.model || famLabel, model, target, instruction, images, confirm: true }),
+        body: JSON.stringify(smart
+          ? { engine: "smart_edit", res, source: src.source, start, end, orig_model: src.model || "", target, instruction, images, confirm: true }
+          : { source: src.source, start, end, family, orig_model: src.model || famLabel, model, target, instruction, images, confirm: true }),
       });
       const d = await r.json();
       if (d.id && !d.error) router.push(`/projects/${d.id}`);
@@ -170,11 +190,25 @@ export default function EditSlot({ projects, initial }: { projects: { id: number
       </Step>
 
       {/* 2. Model asal */}
-      <Step n={2} title="Which AI model made this video?" active={!!src && !familyOk} done={familyOk}>
+      <Step n={2} title="How do you want to fix it?" active={!!src && !familyOk} done={familyOk}>
         {familyOk ? (
-          <div className="flex justify-between text-sm"><span className="text-zinc-300">{famLabel}{src?.model ? ` (${src.model})` : ""}</span><button className="text-brand" onClick={() => setFamilyOk(false)}>Change</button></div>
+          <div className="flex justify-between text-sm"><span className="text-zinc-300">{smart ? "✨ Smart Edit — edit the part by describing the change" : `Regenerate the part · ${famLabel}${src?.model ? ` (${src.model})` : ""}`}</span><button className="text-brand" onClick={() => { setFamilyOk(false); setRangeOk(false); setPlan(null); setAgree(false); }}>Change</button></div>
         ) : (
           <>
+            <div className="mb-4 grid gap-2 sm:grid-cols-2">
+              <button onClick={() => setEngine("smart")} className={cn("rounded-2xl border p-3 text-left text-sm", smart ? "border-brand bg-brand/15" : "border-white/10 hover:bg-white/5")}>
+                <b className="text-white">✨ Smart Edit (recommended)</b>
+                <span className="mt-1 block text-zinc-400">Write what to change in that part: background, lighting, outfit, add or remove an object. Motion, timing and framing stay the same. 4–30 s per part · SWD Fix credits.</span>
+              </button>
+              <button onClick={() => setEngine("regen")} className={cn("rounded-2xl border p-3 text-left text-sm", !smart ? "border-brand bg-brand/15" : "border-white/10 hover:bg-white/5")}>
+                <b className="text-white">🔁 Regenerate the part</b>
+                <span className="mt-1 block text-zinc-400">Make that part again with a model from the same family. 2–15 s per part · Swdbot credits.</span>
+              </button>
+            </div>
+            {smart && src && !src.smart && <p className="mb-3 rounded-xl border border-amber-400/30 bg-amber-400/5 p-3 text-sm text-amber-200">Smart Edit needs your SWD Fix API key — connect it in the <a href="/kunci" className="underline">🔑 API Key</a> page.</p>}
+            {smart ? (
+              <button disabled={!src?.smart} onClick={() => setFamilyOk(true)} className="rounded-xl bg-white/10 px-4 py-2 text-sm font-semibold disabled:opacity-40">Use Smart Edit →</button>
+            ) : <>
             <p className="mb-3 text-sm text-zinc-400">
               {src?.model ? <>Detected original model: <b className="text-white">{src.model}</b>. Correct?</> : "We use a model from the same family so the video keeps the same look."}
             </p>
@@ -184,6 +218,7 @@ export default function EditSlot({ projects, initial }: { projects: { id: number
               ))}
             </div>
             <button disabled={!family} onClick={() => setFamilyOk(true)} className="mt-4 rounded-xl bg-white/10 px-4 py-2 text-sm font-semibold disabled:opacity-40">Yes, correct →</button>
+            </>}
           </>
         )}
       </Step>
@@ -194,6 +229,23 @@ export default function EditSlot({ projects, initial }: { projects: { id: number
           <div className="flex justify-between text-sm"><span className="text-zinc-300">Seconds {start} → {end} ({len} s)</span><button className="text-brand" onClick={() => setRangeOk(false)}>Change</button></div>
         ) : (
           <>
+            {!!src.parts?.length && (
+              <div className="mb-4">
+                <p className="field-label">Pick the part to edit</p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {src.parts.map((pt) => {
+                    const on = start >= pt.start - 0.05 && end <= pt.end + 0.05 && end > start;
+                    return (
+                      <button key={pt.label + pt.start} onClick={() => pickPart(pt)} className={cn("rounded-xl border p-2.5 text-left text-xs", on ? "border-brand bg-brand/15" : "border-white/10 hover:bg-white/5")}>
+                        <span className="flex justify-between font-semibold text-zinc-100"><span>{pt.label}</span><span className="font-mono text-zinc-400">{fmt(pt.start)} – {fmt(pt.end)}</span></span>
+                        {pt.text && <span className="mt-1 line-clamp-2 block text-zinc-400">{pt.text}</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="mt-2 text-xs text-zinc-500">Tap a part, then fine-tune the start and end below if you only want to fix a few seconds of it.</p>
+              </div>
+            )}
             <video ref={vid} src={src.url} controls playsInline className="max-h-[50vh] w-full rounded-2xl bg-black" />
             <div className="relative mt-4 h-2 rounded-full bg-white/10">
               <div className="absolute h-2 rounded-full bg-brand" style={{ left: `${(start / src.duration) * 100}%`, width: `${(Math.max(0, end - start) / src.duration) * 100}%` }} />
@@ -273,6 +325,11 @@ export default function EditSlot({ projects, initial }: { projects: { id: number
               <dt className="text-zinc-500">Part</dt><dd>Seconds {start} → {end} ({len} s). Everything else stays original.</dd>
               <dt className="text-zinc-500">Change</dt><dd>{TARGETS.find(([k]) => k === target)?.[1]} — {instruction}</dd>
               <dt className="text-zinc-500">Reference images</dt><dd>{images.length ? `${images.length} image(s)` : "None"}</dd>
+              {smart ? <>
+              <dt className="text-zinc-500">Edit with</dt><dd>✨ Smart Edit (Seedance 2.5) · motion, timing and framing kept · original sound kept</dd>
+              <dt className="text-zinc-500">Quality</dt>
+              <dd className="flex gap-2">{(["480p", "720p"] as const).map((r) => <button key={r} onClick={() => { setRes(r); setAgree(false); }} className={cn("chip", res === r && "chip-on")}>{r} · {SMART_RATE[r]} cr/s</button>)}</dd>
+              </> : <>
               <dt className="text-zinc-500">Original model</dt><dd>{src.model || famLabel}</dd>
               <dt className="text-zinc-500">Edit model</dt>
               <dd>
@@ -280,13 +337,20 @@ export default function EditSlot({ projects, initial }: { projects: { id: number
                   {plan.models.map((m, i) => <option key={m.id} value={m.id}>{m.name}{m.credits != null ? ` · ≈${cr(m.credits)} credits${m.resolution ? ` @ ${m.resolution}` : ""}` : ""}{i === 0 ? " (cheapest)" : ""}</option>)}
                 </select>
               </dd>
+              </>}
             </dl>
+            {smart && (
+              <div className="rounded-2xl bg-gradient-to-r from-brand/15 to-brand-3/15 p-4">
+                <p className="text-base font-bold">Estimated cost: ≈{smartCost} SWD Fix credits <span className="ml-1 rounded-md bg-white/10 px-1.5 py-0.5 text-xs font-semibold text-zinc-200">@ {res}</span></p>
+                <p className="mt-1 text-zinc-400">{len} s × {SMART_RATE[res]} credits per second, billed from your SWD Fix balance (not Swdbot credits). Only this part is edited and spliced back; failed edits are refunded. Usually 3–10 minutes.</p>
+              </div>
+            )}
             {!plan.sameFamily && (
               <p className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-3 text-amber-200">
                 No edit model in the {famLabel} family. We suggest the cheapest other model that can edit video; the style may differ slightly.
               </p>
             )}
-            {chosen && (
+            {!smart && chosen && (
               <div className="rounded-2xl bg-gradient-to-r from-brand/15 to-brand-3/15 p-4">
                 <p className="text-base font-bold">Estimated cost: {chosen.credits != null ? `${cr(chosen.credits)} credits` : "unknown"}{chosen.resolution ? <span className="ml-1 rounded-md bg-white/10 px-1.5 py-0.5 text-xs font-semibold text-zinc-200">@ {chosen.resolution}</span> : null}</p>
                 <p className="mt-1 text-zinc-400">Swdbot price list{chosen.resolution ? ` at ${chosen.resolution} (matched to your video)` : ""}. A larger amount is held briefly while generating and the difference is refunded automatically. The AI generates {chosen.duration} seconds, then we trim exactly {len} seconds and splice it back into your video.
@@ -303,9 +367,9 @@ export default function EditSlot({ projects, initial }: { projects: { id: number
               All details above are correct and I agree to credits being deducted for this edit.
             </label>
             <div className="flex flex-wrap gap-2">
-              <button disabled={!agree || busy || !chosen || short} onClick={submit}
+              <button disabled={!agree || busy || (smart ? false : !chosen || short)} onClick={submit}
                 className="rounded-xl bg-gradient-to-r from-brand to-brand-2 px-5 py-3 font-bold text-white disabled:opacity-40">
-                {busy ? "Starting…" : `✂️ Generate edit${chosen?.credits != null ? ` (≈${cr(chosen.credits)} credits${chosen.resolution ? ` @ ${chosen.resolution}` : ""})` : ""}`}
+                {busy ? "Starting…" : smart ? `✨ Smart edit this part (≈${smartCost} SWD Fix credits @ ${res})` : `✂️ Generate edit${chosen?.credits != null ? ` (≈${cr(chosen.credits)} credits${chosen.resolution ? ` @ ${chosen.resolution}` : ""})` : ""}`}
               </button>
               <button className="btn-ghost" onClick={() => window.open(`https://claude.ai/new?q=${encodeURIComponent(brief)}`, "_blank")}>Discuss with Claude first</button>
               <button className="btn-ghost" onClick={() => window.open(`https://chatgpt.com/?q=${encodeURIComponent(brief)}`, "_blank")}>ChatGPT</button>

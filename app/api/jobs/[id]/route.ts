@@ -3,6 +3,10 @@ import { getJob, updateJob } from "@/lib/db";
 import { jobStatus } from "@/lib/swdbot";
 import { saveVideo } from "@/lib/media";
 import { finishEdit } from "@/lib/editing";
+import { cinKey, fixStatus, downloadFix } from "@/lib/cinapi";
+import { MEDIA_DIR } from "@/lib/media";
+import { writeFile, mkdir } from "fs/promises";
+import path from "path";
 import { currentOwner, owns } from "@/lib/userkey";
 import { filmTick, filmCredits } from "@/lib/film";
 import { loadSound, soundActive, soundFirstWaiting, soundTick } from "@/lib/sound";
@@ -41,6 +45,32 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
     return NextResponse.json(await getJob(id));
   }
   const recently = Date.now() - (lastCheck.get(id) || 0) < 12000; // Swdbot syorkan poll 15–30s
+  // ✨ Smart Edit (SWD Fix / cinAPI): muat turun bahagian yang disunting, kemudian cantum ke video asal
+  if (job.provider_job_id?.startsWith("cin:")) {
+    if (pending && !recently && !busy.has(id)) {
+      busy.add(id); lastCheck.set(id, Date.now());
+      try {
+        const key = cinKey();
+        if (!key) return NextResponse.json({ ...job, warning: "Connect your SWD Fix API key to finish this edit" });
+        const st = await fixStatus(key, job.provider_job_id.slice(4));
+        if (st.state === "done") {
+          await mkdir(MEDIA_DIR, { recursive: true });
+          await writeFile(path.join(MEDIA_DIR, `${id}.mp4`), await downloadFix(key, st.url!));
+          let note = `Smart Edit done${st.charged ? ` · ${st.charged} SWD Fix credits` : ""}. Seconds ${job.inputs?.start}–${job.inputs?.end} were edited; the rest of the video and the original sound are unchanged.`;
+          try { await finishEdit(id, job.inputs); } catch (e: any) { note = `Edited part is ready but failed to splice: ${e.message}`.slice(0, 500); }
+          await updateJob(id, { status: "completed", progress: 100, result_url: `/api/media/${id}`, error: note });
+        } else if (st.state === "failed") {
+          await updateJob(id, { status: "failed", error: `Smart Edit failed: ${st.error}` });
+        } else {
+          const min = Math.round((Date.now() - new Date(job.created_at || Date.now()).getTime()) / 60000);
+          await updateJob(id, { progress: Math.min(90, 10 + min * 8) });
+        }
+        job = (await getJob(id))!;
+      } catch (e: any) { return NextResponse.json({ ...job, warning: e.message }); }
+      finally { busy.delete(id); }
+    }
+    return NextResponse.json(job);
+  }
   if (job.provider_job_id && pending && !recently && !busy.has(id)) {
     busy.add(id);
     lastCheck.set(id, Date.now());
