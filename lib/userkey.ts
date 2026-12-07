@@ -44,3 +44,6 @@ const MARKUP = 1 + (process.env.HOUSE_MARKUP_PERCENT && Number.isFinite(Number(p
 const USD_MYR = Number(process.env.USD_MYR) > 0 ? Number(process.env.USD_MYR) : 4.4;
 const CREDIT_MYR = Number(process.env.SWD_CREDIT_MYR) > 0 ? Number(process.env.SWD_CREDIT_MYR) : 0.25;
 export const usdToCredits = (usd: number) => Math.max(0.01, Math.ceil(((usd * MARKUP * USD_MYR) / CREDIT_MYR) * 100) / 100);
+// Kos pembekal dalam Rupiah → kredit Swdbot (lalai Rp4,400 = RM1)
+const IDR_PER_MYR = Number(process.env.IDR_PER_MYR) > 0 ? Number(process.env.IDR_PER_MYR) : 4400;
+export const idrToCredits = (rp: number) => Math.max(0.01, Math.ceil(((rp / IDR_PER_MYR) * MARKUP / CREDIT_MYR) * 100) / 100);

@@ -8,3 +8,14 @@ export const voiceCredits = (sec: number) => c2(sec * 0.003125);
 export const musicCredits = (sec: number) => c2((sec / 60) * 0.8);
 export const sfxCredits = (sec: number) => c2((sec / 60) * 0.3);
 export const listenCredits = (sec: number) => c2((sec / 3600) * 0.4);
+
+// SWD Smart Edit (enjin utama, Rupiah → kredit Swdbot: Rp4,400 = RM1, +20%, RM0.25 sekredit)
+const UAI_RP: Record<string, Record<string, number>> = {
+  flash: { "15-480p": 9450, "15-720p": 10800, "30-480p": 17550, "30-720p": 18900 },
+  pro: { "15-480p": 19800, "15-720p": 39600, "30-480p": 36000, "30-720p": 76500 },
+};
+export const smartEditCredits = (sec: number, res: "480p" | "720p", aspect = "16:9") => {
+  const t = aspect === "16:9" || aspect === "9:16" ? UAI_RP.flash : UAI_RP.pro;
+  const rp = t[`${sec <= 15.05 ? 15 : 30}-${res}`];
+  return Math.ceil((rp / 4400) * 1.2 / 0.25 * 100) / 100;
+};

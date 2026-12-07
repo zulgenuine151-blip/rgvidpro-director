@@ -25,7 +25,9 @@ import { cinKey, submitFix, fixStatus, downloadFix, NO_CIN, fixCredits, FIX_MIN,
 import { usdToCredits, currentOwner } from "./userkey";
 import { notify } from "./notices";
 import { captionVideo } from "./captions";
-import { nereoEditReady, startNereoEdit, tickNereoEdit, assembleNereoEdit, cleanNereoEdit, nereoEditUsd, nereoEditCost, type NereoEdit } from "./nereoEdit";
+import { uaiKey, submitUaiEdit, uaiStatus, downloadUai, uaiEstimateRp } from "./universe";
+import { idrToCredits } from "./userkey";
+import { fitToClip, nereoEditReady, startNereoEdit, tickNereoEdit, assembleNereoEdit, cleanNereoEdit, nereoEditUsd, nereoEditCost, type NereoEdit } from "./nereoEdit";
 import { AUDIO_PER_SEC_USD, nereoKey, submitAudio, audioStatus, downloadAudio, NO_NEREO, submitLipsync, videoStatus, estimateLipsync, submitStems } from "./nereo";
 
 const run = promisify(execFile);
@@ -42,7 +44,7 @@ const triesFor = (f: { model: string }) => (isCin(f.model) ? MAX_TRIES_CIN : MAX
 export interface SceneAudio { status: "pending" | "submitted" | "done" | "failed"; prompt: string; statusUrl?: string; tries: number; error?: string; url?: string; fit?: boolean; checked?: boolean }
 export interface Scene { i: number; text: string; via?: "cin"; cin?: number; at?: number; rep?: number; line?: string; dir?: Direction; aud?: SceneAudio; prompt: string; status: "pending" | "submitted" | "done" | "failed"; job?: string; charged?: number; tries: number; error?: string; noLip?: boolean; lipUsed?: boolean; retry?: number; mute?: boolean; drift?: boolean; sec?: number; from?: number; part?: number; parts?: number; kind?: ShotKind; frame?: string; safe?: boolean; cut?: boolean; flip?: boolean;
   // SWD Fix: shot siap dibina semula dengan watak/prop daripada gambar (klip asal disimpan untuk Undo)
-  fix?: { status: "submitted" | "done" | "failed"; call?: string; mode: FixMode; res: FixRes; images: string[]; prompt?: string; est: number; cinEst?: number; charged?: number; video?: string; tries?: number; error?: string; since?: number; backup?: boolean; via?: "cin" | "nereo"; ne?: NereoEdit };
+  fix?: { status: "submitted" | "done" | "failed"; call?: string; mode: FixMode; res: FixRes; images: string[]; prompt?: string; est: number; cinEst?: number; charged?: number; video?: string; tries?: number; error?: string; since?: number; backup?: boolean; via?: "uai" | "cin" | "nereo"; ne?: NereoEdit; uaiRp?: number };
   // SWD Dub: betulkan sebutan suara model video, satu giliran bercakap pada satu masa (klip asal disimpan untuk Undo)
   dub?: { status?: "working" | "done" | "failed"; error?: string; since?: number; turns?: DubTurn[]; heardSec?: number; charged?: number; est?: number };
   lip?: { status: "pending" | "submitted" | "done" | "failed"; statusUrl?: string; tries: number; error?: string } }
@@ -468,6 +470,19 @@ async function repeatedSpeech(f: Film, s: Scene): Promise<string | null> {
 }
 
 // Caj kredit Swdbot pengguna untuk kos pembekal (kunci pentadbir) + markup. Idempoten ikut `idem`.
+// Caj terus dalam kredit Swdbot (kos pembekal bukan USD)
+export async function chargeHouseCredits(f: Film, credits: number, note: string, idem: string): Promise<number> {
+  if (!(credits > 0)) return 0;
+  f.house = f.house || {};
+  if (f.house[idem] != null) return f.house[idem];
+  const key = userKey();
+  if (!key) return 0;
+  try {
+    const r = await chargeCredits(key, credits, note, idem);
+    f.house[idem] = r.charged; f.houseErr = undefined;
+    return r.charged;
+  } catch (e: any) { f.houseErr = String(e.message || e).slice(0, 200); return 0; }
+}
 export async function chargeHouse(f: Film, usd: number, note: string, idem: string): Promise<number> {
   if (!(usd > 0)) return 0;
   f.house = f.house || {};
@@ -715,7 +730,9 @@ export async function fixInfo(id: number, i: number) {
   if (!f || !s) return null;
   const clip = path.join(clipDir(id), `${i}.mp4`);
   const sec = existsSync(clip) ? await mediaDur(clip) : secOf(f, s);
-  return { sec, ok: sec >= FIX_MIN - 0.05 && sec <= FIX_MAX + 0.05 };
+  // Anggaran enjin utama (Universe SD2.5) untuk paparan harga di butang Smart Edit / Fix shot
+  const est = uaiKey() ? { "480p": idrToCredits(uaiEstimateRp(sec, "480p", f.aspect)), "720p": idrToCredits(uaiEstimateRp(sec, "720p", f.aspect)) } : null;
+  return { sec, ok: sec >= FIX_MIN - 0.05 && sec <= FIX_MAX + 0.05, est };
 }
 
 // Prompt untuk enjin sandaran (edit video sebenar): ikut mod pembaikan
@@ -729,10 +746,42 @@ async function startBackupFix(f: Film, s: Scene, clip: string, o: { images: stri
   const ne = await startNereoEdit(clip, path.join(clipDir(f.id), `nefix-${s.i}`), f.origin || "https://director.rgvidpro.com", { prompt: backupPrompt(o.mode, o.prompt), images: o.images, aspect: f.aspect });
   s.fix = { status: "submitted", via: "nereo", ne, mode: o.mode, res: o.res, images: o.images.slice(0, 4), prompt: o.prompt, est: need, since: Date.now(), backup: s.fix?.backup, tries: 1, error: why };
 }
+const KEEP_RULE = " Keep the exact same people, faces, movements, camera motion, framing, timing and spoken dialogue as the uploaded video; change only what is described. No text, captions, logos or watermarks.";
+type FixOpts = { images: string[]; prompt?: string; mode: FixMode; res: FixRes };
+// Rantaian enjin: Universe SD2.5 (utama) → cinai → enjin sandaran (Kling/Gemini). Pulangkan ralat terakhir jika semua gagal.
+async function startFixChain(f: Film, s: Scene, clip: string, video: string, o: FixOpts, need: number, from: "start" | "uai" | "cin", why = ""): Promise<string | null> {
+  const backup = s.fix?.backup;
+  if (from === "start") {
+    const k = uaiKey();
+    if (k) {
+      try {
+        const sec = await mediaDur(clip);
+        const r = await submitUaiEdit(k, { video: `${video}.mp4`, prompt: backupPrompt(o.mode, o.prompt) + KEEP_RULE, images: o.images, sec, res: o.res, aspect: f.aspect, idem: `fix-${f.id}-${s.i}-${Date.now()}` });
+        s.fix = { status: "submitted", via: "uai", call: r.id, uaiRp: r.costRp, mode: o.mode, res: o.res, images: o.images.slice(0, 4), prompt: o.prompt, est: need, since: Date.now(), backup, video, tries: 1 };
+        return null;
+      } catch (e: any) { why = e.message; }
+    }
+  }
+  if (from !== "cin") {
+    const k = cinKey();
+    if (k) {
+      try {
+        const r = await submitFix(k, { video, images: o.images, prompt: o.prompt, mode: o.mode, res: o.res });
+        const est = fixCredits(await mediaDur(clip), o.mode, o.res);
+        s.fix = { status: "submitted", via: "cin", call: r.id, mode: o.mode, res: o.res, images: o.images.slice(0, 4), prompt: o.prompt, est: need, cinEst: Math.max(r.price || 0, est), since: Date.now(), backup, video, tries: 1, error: why || undefined };
+        return null;
+      } catch (e: any) { why = e.message; }
+    }
+  }
+  if (nereoEditReady()) {
+    try { await startBackupFix(f, s, clip, o, need, why); return null; } catch (e: any) { why = e.message || why; }
+  }
+  return why || NO_CIN;
+}
+const editReady = () => !!uaiKey() || !!cinKey() || nereoEditReady();
 
-export async function startFix(id: number, i: number, o: { images: string[]; prompt?: string; mode: FixMode; res: FixRes }): Promise<{ ok: true; est: number } | { ok: false; error: string }> {
-  const key = cinKey();
-  if (!key && !nereoEditReady()) return { ok: false, error: NO_CIN };
+export async function startFix(id: number, i: number, o: FixOpts): Promise<{ ok: true; est: number } | { ok: false; error: string }> {
+  if (!editReady()) return { ok: false, error: NO_CIN };
   for (let k = 0; busy.has(id) && k < 50; k++) await new Promise((r) => setTimeout(r, 200));
   busy.add(id);
   try {
@@ -745,15 +794,13 @@ export async function startFix(id: number, i: number, o: { images: string[]; pro
     if (sec < FIX_MIN - 0.05 || sec > FIX_MAX + 0.05) return { ok: false, error: `Shot fixing needs a shot of ${FIX_MIN}–${FIX_MAX} seconds (this one is ${sec.toFixed(1)} s)` };
     if (o.mode === "smart_edit") { if (!o.prompt?.trim()) return { ok: false, error: "Describe what Smart Edit should change" }; }
     else if (!o.images.length) return { ok: false, error: "Choose at least one character or prop image" };
-    const est = fixCredits(sec, o.mode, o.res);
-    const need = Math.max(usdToCredits(est * (o.mode === "smart_edit" ? CIN_USD : CIN_USD * 2)), nereoEditReady() ? usdToCredits(nereoEditUsd(sec)) : 0);
+    // Anggaran = enjin utama; semakan baki ikut enjin utama yang tersedia
+    const need = uaiKey() ? idrToCredits(uaiEstimateRp(sec, o.res, f.aspect))
+      : Math.max(usdToCredits(fixCredits(sec, o.mode, o.res) * (o.mode === "smart_edit" ? CIN_USD : CIN_USD * 2)), nereoEditReady() ? usdToCredits(nereoEditUsd(sec)) : 0);
     try { const bal = await swdCredits(); if (bal != null && bal < need) return { ok: false, error: `Not enough Swdbot credits — this needs about ${need} credits (balance ${bal}). Nothing was charged.` }; } catch {}
     const video = await publishVideo(clip, f.origin || "https://director.rgvidpro.com");
-    let r: { id: string; price?: number } | null = null, why = "";
-    if (key) { try { r = await submitFix(key, { video, images: o.images, prompt: o.prompt, mode: o.mode, res: o.res }); } catch (e: any) { why = e.message; } }
-    if (r) s.fix = { status: "submitted", via: "cin", call: r.id, mode: o.mode, res: o.res, images: o.images.slice(0, 4), prompt: o.prompt, est: need, cinEst: Math.max(r.price || 0, est), since: Date.now(), backup: s.fix?.backup, video, tries: 1 };
-    else if (nereoEditReady()) { try { await startBackupFix(f, s, clip, o, need, why); } catch (e: any) { return { ok: false, error: e.message || why }; } }
-    else return { ok: false, error: why || NO_CIN };
+    const err = await startFixChain(f, s, clip, video, o, need, "start");
+    if (err) return { ok: false, error: err };
     f.stage = "fixing";
     await saveFilm(f);
     last.set(id, 0);
@@ -774,6 +821,49 @@ async function fixTick(f: Film) {
   const fx = s.fix!;
   const label = fx.mode === "smart_edit" ? "SWD Smart Edit" : "Fix shot";
   const dir0 = clipDir(id), clip0 = path.join(dir0, `${s.i}.mp4`), work = path.join(dir0, `nefix-${s.i}`);
+  // ── Enjin utama: Universe SD2.5 video-to-video ──
+  if (fx.via === "uai") {
+    const k = uaiKey();
+    let st: Awaited<ReturnType<typeof uaiStatus>>;
+    try { st = k ? await uaiStatus(k, fx.call!) : { state: "failed", error: "engine not available" }; }
+    catch (e: any) { st = Date.now() - (fx.since || 0) > 20 * 60000 ? { state: "failed", error: e.message } : { state: "running" }; }
+    if (st.state === "running" && Date.now() - (fx.since || 0) > 20 * 60000) st = { state: "failed", error: "the edit took too long" };
+    if (st.state === "running") {
+      const min = Math.round((Date.now() - (fx.since || Date.now())) / 60000);
+      await updateJob(id, { status: "processing", progress: 94, error: `${fx.mode === "smart_edit" ? "Smart-editing" : "Fixing"} shot ${s.i + 1}… ${min} min so far (usually 4–8 min).` });
+      return;
+    }
+    if (st.state === "failed") {
+      const why = st.error || "edit failed";
+      const err = existsSync(clip0) && fx.video ? await startFixChain(f, s, clip0, fx.video, { images: fx.images, prompt: fx.prompt, mode: fx.mode, res: fx.res }, fx.est, "uai", why) : why;
+      if (!err) {
+        await saveFilm(f);
+        await updateJob(id, { status: "processing", progress: 94, error: `Retrying shot ${s.i + 1} with another engine…` });
+        return;
+      }
+      fx.status = "failed"; fx.error = `${err} (nothing was charged)`;
+      return back(`Shot ${s.i + 1} could not be fixed: ${fx.error}. The film was not changed.`);
+    }
+    try {
+      const keep = path.join(dir0, `${s.i}.prefix.mp4`), tmp = path.join(dir0, `${s.i}.fixtmp.mp4`), raw = path.join(dir0, `${s.i}.fixraw.mp4`);
+      await writeFile(raw, await downloadUai(k!, st.url!));
+      await fitToClip(raw, clip0, tmp);
+      await rm(raw, { force: true });
+      if (!existsSync(keep)) await rename(clip0, keep);
+      await rename(tmp, clip0);
+      fx.status = "done"; fx.backup = true; fx.error = undefined;
+      const rp = st.costRp || fx.uaiRp || 0;
+      fx.charged = rp > 0 ? (await chargeHouseCredits(f, idrToCredits(rp), `${label} · film #${id} shot ${s.i + 1}`, `rgvid-fixu-${id}-${s.i}-${fx.call}`)) || undefined : undefined;
+    } catch (e: any) {
+      fx.status = "failed"; fx.error = String(e.message || e).slice(0, 200);
+      return back(`Shot ${s.i + 1} could not be fixed: ${fx.error}. The film was not changed.`);
+    }
+    f.stage = "stitching"; f.edit = undefined;
+    await saveFilm(f);
+    last.set(id, 0);
+    await updateJob(id, { status: "processing", progress: 96, error: `Shot ${s.i + 1} fixed — putting the film back together…` });
+    return;
+  }
   // ── Enjin sandaran ──
   if (fx.via === "nereo" && fx.ne) {
     const r = await tickNereoEdit(fx.ne);

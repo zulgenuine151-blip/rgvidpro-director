@@ -3,10 +3,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/cn";
 import RefImages from "@/components/RefImages";
-import { swdFromProvider } from "@/lib/swdPrice";
+import { swdFromProvider, smartEditCredits } from "@/lib/swdPrice";
 
 type Part = { label: string; text: string; start: number; end: number };
-type Src = { source: string; url: string; duration: number; width: number; height: number; model?: string | null; family?: string | null; parts?: Part[]; smart?: boolean };
+type Src = { source: string; url: string; duration: number; width: number; height: number; model?: string | null; family?: string | null; parts?: Part[]; smart?: boolean; uai?: boolean };
 type Engine = "smart" | "regen";
 const SMART_RATE: Record<"480p" | "720p", number> = { "480p": swdFromProvider(21), "720p": swdFromProvider(35) }; // SWD Smart Edit: kredit Swdbot sesaat
 type Plan = { family: string; sameFamily: boolean; balance: number | null; models: { id: string; name: string; credits: number | null; duration: number; resolution?: string | null }[] };
@@ -108,7 +108,8 @@ export default function EditSlot({ projects, initial }: { projects: { id: number
     });
     return () => { stop = true; };
   }, [familyOk, rangeOk, !!detailOk, family, len, src?.height, smart]);
-  const smartCost = Math.ceil(Math.round(len) * SMART_RATE[res] * 100) / 100;
+  const uaiAspect = src ? (src.width > src.height * 1.15 ? "16:9" : src.height > src.width * 1.15 ? "9:16" : "1:1") : "16:9";
+  const smartCost = src?.uai ? smartEditCredits(len, res, uaiAspect) : Math.ceil(Math.round(len) * SMART_RATE[res] * 100) / 100;
   function pickPart(pt: Part) {
     let a = pt.start, b = pt.end;
     if (b - a < MIN) b = Math.min(src?.duration || b, a + MIN);
@@ -343,7 +344,7 @@ export default function EditSlot({ projects, initial }: { projects: { id: number
             {smart && (
               <div className="rounded-2xl bg-gradient-to-r from-brand/15 to-brand-3/15 p-4">
                 <p className="text-base font-bold">Estimated cost: ≈{smartCost} Swdbot credits <span className="ml-1 rounded-md bg-white/10 px-1.5 py-0.5 text-xs font-semibold text-zinc-200">@ {res}</span></p>
-                <p className="mt-1 text-zinc-400">{len} s × {SMART_RATE[res]} Swdbot credits per second. Only this part is edited and spliced back; failed edits are refunded. Usually 3–10 minutes.</p>
+                <p className="mt-1 text-zinc-400">{src?.uai ? <>Flat price for parts up to {len <= 15.05 ? 15 : 30} s.</> : <>{len} s × {SMART_RATE[res]} Swdbot credits per second.</>} Only this part is edited and spliced back; failed edits are refunded. Usually 4–10 minutes.</p>
               </div>
             )}
             {!plan.sameFamily && (
