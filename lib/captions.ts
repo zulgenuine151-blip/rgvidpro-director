@@ -149,10 +149,14 @@ export const captionState = (id: number) => ({
 });
 
 // Kapsyen untuk satu video (filem, template, edit): dengar → bakar → caj kredit Swdbot pengguna (kos + markup)
-export async function captionVideo(id: number, opt: { lang?: string; userKey?: string | null; note?: string; script?: string } = {}): Promise<{ ok: boolean; lines: number; error?: string }> {
+export async function captionVideo(id: number, opt: { lang?: string; userKey?: string | null; note?: string; script?: string; fresh?: boolean } = {}): Promise<{ ok: boolean; lines: number; error?: string }> {
   try {
     await rm(path.join(MEDIA_DIR, `${id}.cap.mp4`), { force: true }); // fail lama (jika kapsyen pernah dimatikan)
-    const main = path.join(MEDIA_DIR, `${id}.mp4`);
+    const main = path.join(MEDIA_DIR, `${id}.mp4`), clean = path.join(MEDIA_DIR, `${id}.nocap.mp4`);
+    // fresh (lalai): <id>.mp4 baru dihasilkan tanpa kapsyen → buang salinan lama. Bukan fresh (jana semula
+    // kapsyen): pulihkan dahulu versi tanpa kapsyen supaya kapsyen tidak dibakar dua kali.
+    if (opt.fresh === false) { if (existsSync(clean)) await copyFile(clean, main); }
+    else await rm(clean, { force: true });
     const cues = await captionCues(main, opt.lang, opt.script);
     if (!cues.length) return { ok: false, lines: 0, error: "no speech heard" };
     await burnCaptions(id, cues);
