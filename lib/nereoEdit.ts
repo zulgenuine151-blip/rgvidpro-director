@@ -118,6 +118,9 @@ export async function fitToClip(raw: string, clip: string, out: string): Promise
   const [fn, fd] = String(fr || "24/1").split("/").map(Number);
   const fps = fn && fd ? Math.min(60, Math.max(12, fn / fd)) : 24;
   const total = await dur(clip);
+  // Hasil lebih pendek daripada klip asal → jangan bekukan gambar; anggap gagal
+  const got = await dur(raw);
+  if (got > 0 && got < total - 1) throw new Error(`the edited video is too short (${got.toFixed(1)} s of ${total.toFixed(1)} s)`);
   const sz = W && H ? `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},` : "scale=trunc(iw/2)*2:trunc(ih/2)*2,";
   const tmp = out.replace(/\.mp4$/, ".fittmp.mp4");
   await run("ffmpeg", ["-y", "-i", raw, "-i", clip, "-map", "0:v:0", "-map", "1:a:0?", "-vf", `${sz}setsar=1,fps=${fps.toFixed(3)},tpad=stop_mode=clone:stop_duration=3`, "-t", total.toFixed(3),
