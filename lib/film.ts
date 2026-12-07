@@ -1329,7 +1329,9 @@ async function elSoundBed(f: Film, key: string, file: string) {
   let t = 0;
   for (const s of f.scenes.filter((x) => x.status === "done" && existsSync(path.join(dir, `${x.i}.mp4`)))) {
     const d = (await probe(path.join(dir, `${s.i}.mp4`))).duration || secOf(f, s);
-    const action = isActionScene(s.text);
+    // Bunyi aksi yang dijana dengan masa anggaran tidak sync dengan gambar → lalai: bunyi asal model video untuk SEMUA babak
+    // (SWD_SFX_ACTION_HITS=1 untuk hidupkan semula bunyi aksi tambahan pada babak pertarungan)
+    const action = process.env.SWD_SFX_ACTION_HITS === "1" && isActionScene(s.text);
     const plan = planSfx({ text: s.text, sfxNote: s.dir?.sfx, shotsNote: s.dir?.shots, dur: d });
     // Drama / babak bukan aksi: bunyi asal model (pintu, ketukan… sudah sync dengan gambar) DIKEKALKAN;
     // hanya suasana latar + stinger emosi lembut ditambah — tiada bunyi aksi/tapak kaki yang dianggar masanya
