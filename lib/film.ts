@@ -218,6 +218,8 @@ export async function filmTick(id: number) {
             if (st.state === "done") {
               await mkdir(clipDir(id), { recursive: true });
               await writeFile(path.join(clipDir(id), `${s.i}.mp4`), await downloadFix(key, st.url!));
+              // Setiap ambilan yang berjaya dijana dicaj ke akaun pengguna (termasuk penjanaan semula automatik)
+              await chargeHouse(f, (st.charged || draftCredits(secOf(f, s))) * CIN_USD, `SWD Cinema · film #${id} scene ${s.i + 1}${s.rep ? " (regenerated)" : ""}`, `rgvid-cin-${id}-${s.i}-${s.retry || 0}${s.rep ? `-rep${s.rep}` : ""}`);
               // Semak dialog berulang (model kadang-kadang mengulang ayat untuk mengisi 30 s) → jana semula (maks 2 kali)
               const rep = (s.rep || 0) < 2 ? await repeatedSpeech(f, s).catch(() => null) : null;
               if (rep) {
@@ -226,7 +228,6 @@ export async function filmTick(id: number) {
                 continue;
               }
               s.status = "done"; s.error = undefined; s.cin = st.charged;
-              await chargeHouse(f, (st.charged || draftCredits(secOf(f, s))) * CIN_USD, `SWD Cinema · film #${id} scene ${s.i + 1}`, `rgvid-cin-${id}-${s.i}-${s.retry || 0}`);
             } else if (st.state === "failed") {
               if (SENSITIVE_ERROR.test(st.error || "") && !s.safe) { s.safe = true; s.tries = Math.max(0, s.tries - 1); s.status = "pending"; s.error = undefined; continue; }
               if (f.lipsync && !s.noLip && AUDIO_REF_ERROR.test(st.error || "")) { s.noLip = true; s.tries = Math.max(0, s.tries - 1); s.status = "pending"; s.error = undefined; continue; }
