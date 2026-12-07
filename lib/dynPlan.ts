@@ -259,13 +259,15 @@ const MOODS: [RegExp, string, string][] = [
 // Genre babak (diutamakan berbanding mood biasa): aksi/pertarungan, seram, suspen — dengan instrumen & tempo sendiri
 type Genre = { mood: string; instruments: string; tempo: string; intensity?: string };
 const GENRES: [RegExp, Genre][] = [
-  [/silat|bertarung|pertarungan|berlawan|bertumbuk|tumbuk|sepak|serang|pukul|tikam|parang|pedang|keris|kejar|rompak|pencuri|penjahat|samseng|tembak|letup|perang|bergaduh|pergelutan|bergelut|fight|punch|kick|attack|chase|battle|combat|martial|sword|gunfight|shootout|explosion|action/i,
+  [/silat|bertarung|pertarungan|berlawan|bertumbuk|tumbuk|sepak|serang|pukul(?!\s+(\d|satu|dua|tiga|empat|lima|enam|tujuh|lapan|sembilan|sepuluh|sebelas))|tikam|parang|pedang|keris|kejar|rompak|pencuri|penjahat|samseng|tembak|letup|perang|bergaduh|pergelutan|bergelut|fight|punch|kick|attack|chase|battle|combat|martial|sword|gunfight|shootout|explosion|action/i,
     { mood: "intense, aggressive and thrilling action / fight", instruments: "pounding taiko and war drums, driving staccato strings, heavy brass hits, distorted low synth pulses, metallic percussion", tempo: "Fast tempo (140-160 BPM) with a relentless driving rhythm and hard-hitting accents", intensity: "high and relentless, with powerful hits" }],
   [/hantu|seram|pontianak|toyol|pocong|syaitan|jembalang|puaka|ghost|horror|haunt|demon|possess|supernatural/i,
     { mood: "eerie, dark and terrifying horror", instruments: "dissonant string clusters, deep sub-bass drones, creepy music-box tones, sudden orchestral stingers", tempo: "Slow, creeping tempo with unsettling silences" }],
   [/mengendap|intip|bahaya|ancam|cemas|ketakutan|sembunyi|bersembunyi|mencurigakan|stalk|danger|threat|sneak|hiding|suspense|thriller/i,
     { mood: "tense, suspenseful and ominous", instruments: "ticking pulse, low ostinato strings, deep drones, rising tension swells", tempo: "Medium tempo with a steady, building pulse" }],
 ];
+// Babak aksi/pertarungan: hanya babak ini dapat bunyi aksi tambahan (SFX dijana); babak lain kekalkan bunyi asal model
+export const isActionScene = (text: string) => GENRES[0][0].test(text || "");
 export function sceneGenre(text: string): Genre | null {
   const hit = GENRES.find(([re]) => re.test(text || ""));
   return hit ? hit[1] : null;

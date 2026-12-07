@@ -17,6 +17,7 @@ import { allocate, shotNote, beatPlan, screenSides, dramaticStage, presencePlan,
 import { analyzeClip, decideEdits, type ClipFacts, type EditDecision } from "./editor";
 import { uploadImage } from "./swdbot";
 import { planSfx, type SfxPlan } from "./sfxPlan";
+import { isActionScene } from "./dynPlan";
 import { elKey, composeMusic, transcribe, cloneVoice, deleteVoice, speak, NO_EL, dubKey, dubCredits, isolateVoice, soundEffect } from "./elevenlabs";
 import { userKey } from "./userkey";
 import { credits as swdCredits, chargeCredits } from "./swdbot";
@@ -1218,16 +1219,23 @@ async function elSoundBed(f: Film, key: string, file: string) {
   await mkdir(work, { recursive: true });
   const raw = path.join(work, "film.mp3"), voc = path.join(work, "voice.mp3");
   await run("ffmpeg", ["-y", "-i", file, "-vn", "-ac", "2", "-ar", "44100", "-c:a", "libmp3lame", "-b:a", "192k", raw], { timeout: 180000 });
-  await writeFile(voc, await isolateVoice(key, await readFile(raw)));
   // Masa mula setiap babak dalam filem = jumlah tempoh klip sebelumnya (sama seperti cantuman)
-  const spans: { s: Scene; a: number; d: number; plan: SfxPlan }[] = [];
+  const spans: { s: Scene; a: number; d: number; plan: SfxPlan; action: boolean }[] = [];
   let t = 0;
   for (const s of f.scenes.filter((x) => x.status === "done" && existsSync(path.join(dir, `${x.i}.mp4`)))) {
     const d = (await probe(path.join(dir, `${s.i}.mp4`))).duration || secOf(f, s);
-    spans.push({ s, a: t, d, plan: planSfx({ text: s.text, sfxNote: s.dir?.sfx, shotsNote: s.dir?.shots, dur: d }) });
+    const action = isActionScene(s.text);
+    const plan = planSfx({ text: s.text, sfxNote: s.dir?.sfx, shotsNote: s.dir?.shots, dur: d });
+    // Drama / babak bukan aksi: bunyi asal model (pintu, ketukan… sudah sync dengan gambar) DIKEKALKAN;
+    // hanya suasana latar + stinger emosi lembut ditambah — tiada bunyi aksi/tapak kaki yang dianggar masanya
+    if (!action) plan.events = plan.events.filter((e) => e.kind === "stinger" && /emotional|swell/i.test(e.prompt)).map((e) => ({ ...e, gain: 0.7 }));
+    spans.push({ s, a: t, d, plan, action });
     t += d;
   }
   const total = t;
+  // Suara sahaja (Voice Isolator) hanya untuk babak aksi, di mana bunyi aksi dijana semula
+  const anyAction = spans.some((x) => x.action);
+  if (anyAction) await writeFile(voc, await isolateVoice(key, await readFile(raw)));
   // Senarai fail bunyi untuk dijana (disimpan ikut prompt+tempoh, jadi bunyi yang sama dikongsi antara babak), 3 serentak
   const want = new Map<string, { prompt: string; dur: number }>();
   for (const x of spans) {
@@ -1239,7 +1247,7 @@ async function elSoundBed(f: Film, key: string, file: string) {
   for (let k = 0; k < todo.length; k += 3) {
     await Promise.allSettled(todo.slice(k, k + 3).map(async ([fp, w]) => writeFile(fp, await soundEffect(key, w.prompt, w.dur))));
   }
-  const inputs = ["-i", file, "-i", voc], amb: string[] = [], ev: string[] = [];
+  const inputs = ["-i", file, ...(anyAction ? ["-i", voc] : [])], amb: string[] = [], ev: string[] = [];
   const add = (fp: string) => { inputs.push("-i", fp); return inputs.filter((v) => v === "-i").length - 1; };
   for (const x of spans) {
     if (x.s.mute) continue;
@@ -1255,7 +1263,9 @@ async function elSoundBed(f: Film, key: string, file: string) {
       ev.push(`[${n}:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:${len.toFixed(2)},afade=t=out:st=${Math.max(0, len - 0.25).toFixed(2)}:d=0.25,volume=${(e.gain * 1.3).toFixed(2)},adelay=${Math.round(at * 1000)}:all=1,apad=whole_dur=${total.toFixed(2)}[e${ev.length}]`);
     }
   }
-  const voice = `[1:a]aresample=44100,aformat=channel_layouts=stereo,apad=whole_dur=${total.toFixed(2)},atrim=0:${total.toFixed(2)}[v]`;
+  // Trek asas: setiap babak aksi guna suara terasing, babak lain guna audio asal model (dialog + bunyi yang sync)
+  const segs = spans.map((x, q) => `[${x.action ? 1 : 0}:a]aresample=44100,aformat=channel_layouts=stereo,atrim=${x.a.toFixed(3)}:${(x.a + x.d).toFixed(3)},asetpts=PTS-STARTPTS[g${q}]`);
+  const voice = `${segs.join(";")};${spans.map((_, q) => `[g${q}]`).join("")}concat=n=${spans.length}:v=0:a=1,apad=whole_dur=${total.toFixed(2)},atrim=0:${total.toFixed(2)}[v]`;
   const parts = [voice];
   const mixIn = ["[v]"];
   if (amb.length) { parts.push(...amb, `${amb.map((_, q) => `[a${q}]`).join("")}amix=inputs=${amb.length}:normalize=0:duration=longest,atrim=0:${total.toFixed(2)},volume=0.5[amb]`); mixIn.push("[amb]"); }
