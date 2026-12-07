@@ -34,9 +34,9 @@ function uaiError(status: number, d: any) {
   return `${LABEL} error (${status}${msg ? ": " + msg : ""})`;
 }
 
-async function call(path: string, key: string, body?: unknown, idem?: string) {
+async function call(path: string, key: string, body?: unknown, idem?: string, timeout = 45000) {
   const res = await fetch(BASE + path, {
-    method: body ? "POST" : "GET", cache: "no-store", signal: AbortSignal.timeout(45000),
+    method: body ? "POST" : "GET", cache: "no-store", signal: AbortSignal.timeout(timeout),
     headers: { Authorization: `Bearer ${key}`, Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}), ...(idem ? { "Idempotency-Key": idem.slice(0, 64) } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
@@ -53,7 +53,15 @@ export async function submitUaiEdit(key: string, r: { video: string; prompt: str
   };
   const imgs = (r.images || []).filter((x) => /^https:\/\//.test(x)).slice(0, 10);
   if (imgs.length) body.images = imgs;
-  const d = await call("/generate", key, body, r.idem);
+  // Universe memuat turun video semasa permintaan dihantar — boleh lambat. Tunggu lebih lama, dan jika
+  // sambungan terputus, hantar semula dengan Idempotency-Key yang SAMA (tugasan sedia ada dipulangkan, tiada caj berganda).
+  const idem = r.idem || `swd-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  let d: any, last: any;
+  for (let k = 0; k < 3 && !d; k++) {
+    try { d = await call("/generate", key, body, idem, 150000); }
+    catch (e: any) { last = e; if (!/abort|timeout|fetch failed|network|ECONN|socket/i.test(String(e?.name || "") + String(e?.message || ""))) throw e; }
+  }
+  if (!d) throw last || new Error(`${LABEL} did not respond`);
   const id = String(d?.id || "");
   if (!id) throw new Error(`${LABEL} did not return a task id`);
   return { id, costRp: Number(d?.cost_rupiah) || uaiEstimateRp(r.sec, r.res, r.aspect) };
