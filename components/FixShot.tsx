@@ -22,10 +22,11 @@ export default function FixShot({ id, scene, refs, refChars, names = [], hasKey,
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [uaiEst, setUaiEst] = useState<Record<Res, number> | null>(null);
 
   useEffect(() => {
     fetch(`/api/film/${id}/fix`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scene, check: true }) })
-      .then((r) => r.json()).then((d) => { if (d.sec) { setSec(d.sec); setOk(!!d.ok); } }).catch(() => null);
+      .then((r) => r.json()).then((d) => { if (d.sec) { setSec(d.sec); setOk(!!d.ok); } if (d.est) setUaiEst(d.est); }).catch(() => null);
   }, [id, scene]);
 
   const chosen = [...pick, ...uploads].slice(0, 4);
@@ -93,7 +94,7 @@ export default function FixShot({ id, scene, refs, refChars, names = [], hasKey,
             {(["480p", "720p"] as const).map((r) => (
               <button key={r} onClick={() => setRes(r)} className={cn("rounded-lg border px-2.5 py-1", res === r ? "border-brand bg-brand/15 text-white" : "border-white/10 text-zinc-300")}>{r}</button>
             ))}
-            <span className="text-zinc-300">{sec ? <>≈ <b>{swd(cost(sec, mode, res), mode)}</b> Swdbot credits for {Math.round(sec)} s</> : "Checking shot length…"}</span>
+            <span className="text-zinc-300">{sec ? <>≈ <b>{uaiEst ? uaiEst[res] : swd(cost(sec, mode, res), mode)}</b> Swdbot credits for {Math.round(sec)} s</> : "Checking shot length…"}</span>
           </div>
           {dialogue && <p className="text-amber-200">This shot has dialogue: the original voice is kept, but the picture is redrawn, so lips may match less well. Undo is free.</p>}
           {err && <p className="text-red-300">{err}</p>}

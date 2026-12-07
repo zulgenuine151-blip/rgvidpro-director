@@ -109,3 +109,19 @@ export async function assembleNereoEdit(e: NereoEdit, clip: string, workDir: str
 export async function cleanNereoEdit(workDir: string) {
   if (existsSync(workDir)) await rm(workDir, { recursive: true, force: true });
 }
+
+// Satu klip hasil edit (enjin utama): padan saiz, fps & panjang klip asal, pasang semula audio asal
+export async function fitToClip(raw: string, clip: string, out: string): Promise<void> {
+  const pr = await run("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,r_frame_rate", "-of", "csv=p=0:s=x", clip], { timeout: 30000 });
+  const [w0, h0, fr] = String(pr.stdout).trim().split("x");
+  const W = Number(w0) || 0, H = Number(h0) || 0;
+  const [fn, fd] = String(fr || "24/1").split("/").map(Number);
+  const fps = fn && fd ? Math.min(60, Math.max(12, fn / fd)) : 24;
+  const total = await dur(clip);
+  const sz = W && H ? `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},` : "scale=trunc(iw/2)*2:trunc(ih/2)*2,";
+  const tmp = out.replace(/\.mp4$/, ".fittmp.mp4");
+  await run("ffmpeg", ["-y", "-i", raw, "-i", clip, "-map", "0:v:0", "-map", "1:a:0?", "-vf", `${sz}setsar=1,fps=${fps.toFixed(3)},tpad=stop_mode=clone:stop_duration=3`, "-t", total.toFixed(3),
+    "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", tmp], { timeout: 300000 });
+  const { rename } = await import("fs/promises");
+  await rename(tmp, out);
+}

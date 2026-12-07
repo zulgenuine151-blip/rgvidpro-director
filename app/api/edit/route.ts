@@ -8,8 +8,9 @@ import { currentOwner, owns, NO_KEY } from "@/lib/userkey";
 import { getJob } from "@/lib/db";
 import { cinKey, submitFix, NO_CIN, fixCredits, cinToSwd, type FixRes } from "@/lib/cinapi";
 import { nereoEditReady, nereoEditUsd } from "@/lib/nereoEdit";
-import { startSlotBackup } from "@/lib/slotBackup";
-import { usdToCredits } from "@/lib/userkey";
+import { startSlotBackup, startSlotUai } from "@/lib/slotBackup";
+import { uaiKey, uaiEstimateRp } from "@/lib/universe";
+import { usdToCredits, idrToCredits } from "@/lib/userkey";
 import { credits as swdCredits } from "@/lib/swdbot";
 import { publishVideo, publicOrigin } from "@/lib/publicAudio";
 import { editCandidates, FAMILIES, MAX_SLOT, MIN_SLOT, cutSegment, imageParam, pickAspect, pickDuration, pickResolution, probe, sourcePath, videoParam } from "@/lib/editing";
@@ -105,7 +106,7 @@ export async function POST(req: Request) {
 const SMART_MIN = 4, SMART_MAX = 30;
 async function smartEdit(b: any, src: string, info: { duration: number; width: number; height: number }, target: string, instruction: string, owner: string) {
   const key = cinKey();
-  if (!key && !nereoEditReady()) return NextResponse.json({ error: NO_CIN }, { status: 400 });
+  if (!key && !nereoEditReady() && !uaiKey()) return NextResponse.json({ error: NO_CIN }, { status: 400 });
   const start = Math.max(0, Math.round(Number(b.start) * 10) / 10);
   const end = Math.min(info.duration, Math.round(Number(b.end) * 10) / 10);
   const len = end - start;
@@ -120,7 +121,7 @@ async function smartEdit(b: any, src: string, info: { duration: number; width: n
   ].filter(Boolean).join(" ").slice(0, 2000);
   const aspect = info.width > info.height * 1.15 ? "16:9" : info.height > info.width * 1.15 ? "9:16" : "1:1";
   const est = fixCredits(len, "smart_edit", res);
-  const need = Math.max(cinToSwd(est), nereoEditReady() ? usdToCredits(nereoEditUsd(len)) : 0);
+  const need = uaiKey() ? idrToCredits(uaiEstimateRp(len, res, info.width > info.height * 1.15 ? "16:9" : info.height > info.width * 1.15 ? "9:16" : "1:1")) : Math.max(cinToSwd(est), nereoEditReady() ? usdToCredits(nereoEditUsd(len)) : 0);
   try { const bal = await swdCredits(); if (bal != null && bal < need) return NextResponse.json({ error: `Not enough Swdbot credits — this edit needs about ${need} credits (balance ${bal}). Nothing was charged.` }, { status: 402 }); } catch {}
   const job = await createJob({
     template: "edit-slot", model: "swd:smart-edit", prompt, aspect, owner,
@@ -136,6 +137,12 @@ async function smartEdit(b: any, src: string, info: { duration: number; width: n
       .filter((x: unknown): x is string => typeof x === "string" && x.startsWith("data:image/")).slice(0, 4);
     const images = await Promise.all(refs.map((r, i) => uploadImage(r, `smart-ref-${job.id}-${i + 1}.jpg`)));
     let r: { id: string } | null = null, why = "";
+    // Enjin utama: Universe SD2.5 video-to-video
+    if (uaiKey()) {
+      await updateJob(job.id, { inputs: { ...job.inputs, video, images: JSON.stringify(images), tries: "1" } });
+      try { if (await startSlotUai(job.id, { video, prompt, images, sec: len, res, aspect })) return NextResponse.json({ id: job.id }); } catch (e: any) { why = e.message; }
+      job.inputs = { ...job.inputs, video, images: JSON.stringify(images), tries: "1" };
+    }
     if (key) { try { r = await submitFix(key, { video, images, prompt, mode: "smart_edit", res }); } catch (e: any) { why = e.message; } }
     if (!r) {
       // Enjin utama gagal / tiada → enjin sandaran

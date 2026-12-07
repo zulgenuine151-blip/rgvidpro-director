@@ -13,7 +13,7 @@ import { writeFile, mkdir } from "fs/promises";
 import path from "path";
 import { currentOwner, owns } from "@/lib/userkey";
 import { filmTick, filmCredits } from "@/lib/film";
-import { startSlotBackup, tickSlotBackup } from "@/lib/slotBackup";
+import { startSlotBackup, tickSlotBackup, tickSlotUai } from "@/lib/slotBackup";
 import { loadSound, soundActive, soundFirstWaiting, soundTick } from "@/lib/sound";
 
 export const runtime = "nodejs";
@@ -50,6 +50,16 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
     return NextResponse.json(publicJob(await getJob(id)));
   }
   const recently = Date.now() - (lastCheck.get(id) || 0) < 12000; // Swdbot syorkan poll 15–30s
+  // ✨ Smart Edit — enjin utama (Universe SD2.5)
+  if (job.provider_job_id?.startsWith("uai:")) {
+    if (pending && !recently && !busy.has(id)) {
+      busy.add(id); lastCheck.set(id, Date.now());
+      try { await tickSlotUai(id); job = (await getJob(id))!; }
+      catch (e: any) { return NextResponse.json(publicJob({ ...job, warning: e.message })); }
+      finally { busy.delete(id); }
+    }
+    return NextResponse.json(publicJob(job));
+  }
   // ✨ Smart Edit — enjin sandaran
   if (job.provider_job_id?.startsWith("ne:")) {
     if (pending && !recently && !busy.has(id)) {
