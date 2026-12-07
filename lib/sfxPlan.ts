@@ -21,7 +21,7 @@ const RULES: Rule[] = [
   { re: /mengelak|elak|dodge|duck(?:s|ed)? under/i, prompt: "Fast air whoosh of a strike just missing", dur: 0.8, gain: 1.0 },
   { re: /merampas|rampas|kuncian|mengunci|menangkap|tangkap|grab(?:s|bed)?\b|wrist lock|disarm/i, prompt: "Firm grab and twist, cloth and leather creak, wrist lock struggle", dur: 1.0, gain: 1.05 },
   { re: /kayu (?:itu )?(?:jatuh|tercampak|dicampak|terlepas)|clatter/i, prompt: "Wooden stick clattering and bouncing on hard ground", dur: 1.4, gain: 1.05 },
-  { re: /terjatuh|jatuh|terhempas|rebah|tersungkur|terpelanting|falls?\b|fell\b|collapse/i, prompt: "Heavy body falling hard onto gravel ground, thud with scattering stones", dur: 1.6, gain: 1.2 },
+  { re: /terjatuh|(?<!air mata[^.]{0,20})\bjatuh ke (tanah|lantai|bawah)|terhempas|rebah|tersungkur|terpelanting|collapses?\b|falls? (to|on) the (ground|floor)/i, prompt: "Heavy body falling hard onto the ground, deep thud", dur: 1.6, gain: 1.2 },
   { re: /meluru|menerpa|menyerbu|rush(?:es|ed)?\b|charge(?:s|d)?\b|lunge/i, prompt: "Quick aggressive rush whoosh with cloth flapping", dur: 1.0, gain: 1.0 },
   { re: /pedang|parang|keris|pisau|blade|sword|knife/i, prompt: "Metal blade swish and sharp steel clang", dur: 1.2, gain: 1.15 },
   { re: /tembak|tembakan|pistol|senapang|gunshot|shoots?\b|gun\b/i, prompt: "Loud gunshot with a short outdoor echo", dur: 1.5, gain: 1.2 },
@@ -30,8 +30,6 @@ const RULES: Rule[] = [
   { re: /hempas pintu|menghempas|slam(?:s|med)?\b/i, prompt: "Door slamming hard", dur: 1.2, gain: 1.1 },
   { re: /pintu (?:dibuka|terbuka|dikuak)|membuka pintu|door opens?|opens? the door/i, prompt: "Wooden door creaking open slowly", dur: 2.0, gain: 0.95 },
   { re: /pintu pagar|pagar|gate/i, prompt: "Metal gate rattling and clanging", dur: 2.0, gain: 1.05 },
-  { re: /lari|berlari|melarikan diri|cabut|runs?\b|ran\b|flee/i, prompt: "Fast running footsteps on gravel fading away into the distance", dur: 3.0, gain: 1.0 },
-  { re: /melangkah|langkah|berjalan|footsteps|walks?\b/i, prompt: "Footsteps on gravel", dur: 2.5, gain: 0.85 },
   { re: /beg (?:jatuh|terjatuh|dicampak)|mengutip beg|drops? (?:the )?bag/i, prompt: "Heavy bag dropping onto the ground", dur: 1.0, gain: 0.95 },
   { re: /lampu (?:beranda )?(?:menyala|dinyalakan|terpasang)|lights? (?:turns?|switch(?:es)?) on/i, prompt: "Light switch click with a soft electric bulb hum", dur: 1.0, gain: 0.9 },
   { re: /enjin|kereta (?:berhenti|sampai|tiba)|motosikal|car (?:arrives|stops)|engine/i, prompt: "Car engine idling then switching off", dur: 3.0, gain: 0.95 },
@@ -100,6 +98,6 @@ export function planSfx(o: { text: string; sfxNote?: string; shotsNote?: string;
   const note = (o.sfxNote || "").replace(/\s+/g, " ").trim();
   const ambWords = note.split(/,|;|\band\b/i).map((x) => x.trim()).filter((x) => /crickets?|insects?|cengkerik|wind|angin|rain|hujan|night|malam|dog|anjing|traffic|crowd|birds?|burung|room tone|ambience|ambient|river|sungai|sea|laut|forest|hutan|city|bandar|fan|kipas|distant/i.test(x));
   const place = beats(o.text)[0] || o.text.slice(0, 160);
-  const ambience = `Background ambience and room tone only, no impacts, no music, no voices: ${ambWords.length ? ambWords.join(", ") : "natural environment sounds"}. Setting: ${place}`.slice(0, 440);
+  const ambience = `Background ambience and room tone only, no footsteps, no impacts, no music, no voices: ${ambWords.length ? ambWords.join(", ") : "natural environment sounds"}. Setting: ${place}`.slice(0, 440);
   return { ambience, events: finalEvents };
 }
