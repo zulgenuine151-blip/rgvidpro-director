@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getJob } from "@/lib/db";
-import { startFix, undoFix, fixInfo } from "@/lib/film";
+import { startFix, undoFix, fixInfo, cancelFix, adoptUaiFix } from "@/lib/film";
+import { isAdmin } from "@/lib/userkey";
 import { currentOwner, owns } from "@/lib/userkey";
 import { uploadImage } from "@/lib/swdbot";
 
@@ -15,6 +16,11 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const b = await req.json().catch(() => ({}));
   const scene = Number(b.scene);
   if (b.undo) return (await undoFix(id, scene)) ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "Nothing to undo, or the film is busy" }, { status: 400 });
+  if (b.cancel) return (await cancelFix(id, scene)) ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "Nothing to cancel" }, { status: 400 });
+  if (typeof b.uaiTask === "string" && isAdmin()) {
+    const ok = await adoptUaiFix(id, scene, b.uaiTask.slice(0, 80), { images: [], prompt: typeof b.prompt === "string" ? b.prompt : undefined, mode: "smart_edit", res: b.res === "720p" ? "720p" : "480p" });
+    return ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "Cannot adopt now" }, { status: 400 });
+  }
   if (b.check) return NextResponse.json((await fixInfo(id, scene)) || { error: "Not found" });
   const raw: string[] = (Array.isArray(b.images) ? b.images : []).filter((x: unknown): x is string => typeof x === "string" && (/^https:\/\//.test(x) || x.startsWith("data:image/"))).slice(0, 4);
   let images: string[];

@@ -953,6 +953,40 @@ async function fixTick(f: Film) {
   await updateJob(id, { status: "processing", progress: 96, error: `Shot ${s.i + 1} fixed — putting the film back together…` });
 }
 
+// Batalkan pembaikan yang sedang berjalan (tiada caj; klip asal kekal)
+export async function cancelFix(id: number, i: number): Promise<boolean> {
+  for (let k = 0; busy.has(id) && k < 50; k++) await new Promise((r) => setTimeout(r, 200));
+  busy.add(id);
+  try {
+    const f = await loadFilm(id);
+    const s = f?.scenes.find((x) => x.i === i && x.fix?.status === "submitted");
+    if (!f || !s || f.stage !== "fixing") return false;
+    s.fix!.status = "failed"; s.fix!.error = "cancelled";
+    await cleanNereoEdit(path.join(clipDir(id), `nefix-${i}`));
+    f.stage = "done"; await saveFilm(f);
+    await updateJob(id, { status: "completed", progress: 100, result_url: `/api/media/${id}`, error: `Fix for shot ${i + 1} was cancelled. The film was not changed.` });
+    return true;
+  } finally { busy.delete(id); }
+}
+// Guna tugasan Universe sedia ada (contoh: dihantar tetapi sambungan terputus) untuk babak ini
+export async function adoptUaiFix(id: number, i: number, task: string, o: FixOpts): Promise<boolean> {
+  for (let k = 0; busy.has(id) && k < 50; k++) await new Promise((r) => setTimeout(r, 200));
+  busy.add(id);
+  try {
+    const f = await loadFilm(id);
+    const s = f?.scenes.find((x) => x.i === i && x.status === "done");
+    if (!f || !s || (f.stage !== "done" && f.stage !== "fixing")) return false;
+    const clip = path.join(clipDir(id), `${i}.mp4`);
+    if (f.stage === "fixing") { const cur = f.scenes.find((x) => x.fix?.status === "submitted"); if (cur && cur.i !== i) return false; await cleanNereoEdit(path.join(clipDir(id), `nefix-${i}`)); }
+    const sec = await mediaDur(clip);
+    s.fix = { status: "submitted", via: "uai", call: task, uaiRp: uaiEstimateRp(sec, o.res, f.aspect), mode: o.mode, res: o.res, images: o.images, prompt: o.prompt, est: idrToCredits(uaiEstimateRp(sec, o.res, f.aspect)), since: Date.now(), backup: s.fix?.backup, tries: 1 };
+    f.stage = "fixing"; await saveFilm(f);
+    last.set(id, 0);
+    await updateJob(id, { status: "processing", progress: 94, error: `Smart-editing shot ${i + 1}…` });
+    return true;
+  } finally { busy.delete(id); }
+}
+
 // Kembalikan klip asal shot yang dibaiki, kemudian cantum semula (percuma)
 export async function undoFix(id: number, i: number): Promise<boolean> {
   for (let k = 0; busy.has(id) && k < 50; k++) await new Promise((r) => setTimeout(r, 200));
