@@ -192,6 +192,26 @@ export const stripDialog = (t: string) => t.replace(/\b\p{Lu}[\p{Lu} .'-]{0,24}:
 export const cleanPrevInPrompt = (p: string) => p
   .replace(/(ALREADY HAPPENED[^:]*:)([\s\S]*?)(\s+Scene action:)/, (_m, a, b, c) => `${a} ${stripDialog(b)}${c}`)
   .replace(/(continues directly from the previous scene[^:]*:)([\s\S]*?)(\s+Scene action:)/, (_m, a, b, c) => `${a} ${stripDialog(b)}${c}`);
+// Prompt untuk model yang ada had panjang: buang ringkasan babak lalu (jika panjang) dan pecahkan kepada baris
+// supaya pemendekan memotong ayat penerangan yang panjang — bukan "Scene action" / dialog di hujung.
+export function compactForModel(p: string, max = 5000): string {
+  let out = p;
+  if (out.length > max) out = out.replace(/ALREADY HAPPENED[^:]*:[\s\S]*?(?=\s+Scene action:)/, "This scene continues the story — do NOT replay any earlier events.")
+    .replace(/This scene continues directly from the previous scene[^:]*:[\s\S]*?(?=\s+Scene action:)/, "This scene continues the story — do NOT replay any earlier events.");
+  const lines = out.replace(/\s+(Scene action:|Spoken audio|Timeline:|NO REPETITION|Only [A-Z][A-Z ]+ speak|Recurring characters|IMPORTANT:|\(Descriptions)/g, "\n$1").split("\n");
+  // Baris dilindungi (kandungan babak ini) — pendekkan baris lain dahulu (gaya, watak, arahan umum)
+  const keep = (l: string) => /^(Scene action:|Spoken audio|Only [A-Z]|IMPORTANT:|This scene continues)/.test(l);
+  for (let guard = 0; guard < 40 && lines.join("\n").length > max; guard++) {
+    const over = lines.join("\n").length - max;
+    let k = -1; lines.forEach((l, i) => { if (!keep(l) && l.length > 120 && (k < 0 || l.length > lines[k].length)) k = i; });
+    if (k < 0) break;
+    const target = Math.max(100, lines[k].length - over - 2), cut = lines[k].slice(0, target);
+    const e = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("; "), cut.lastIndexOf(", "));
+    lines[k] = (e > target * 0.5 ? cut.slice(0, e + 1) : cut).trimEnd() + "…";
+  }
+  return lines.join("\n");
+}
+
 // Siapa yang bercakap dalam babak ini (NAMA: "…") → hanya mereka boleh bersuara (cth panggilan telefon: sebelah lagi tidak didengar)
 export function speakersRule(text: string): string {
   const who = [...new Set([...(text || "").matchAll(/\b(\p{Lu}[\p{Lu} .'-]{0,24}):\s*["“]/gu)].map((m) => m[1].trim()))];

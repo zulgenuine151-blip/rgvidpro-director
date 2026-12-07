@@ -10,7 +10,7 @@ import { generate, jobStatus, downloadResult, videoModels, audioRefParam, audioR
 import { publishAudio, publishVideo, lipsyncPrompt } from "./publicAudio";
 import { updateJob } from "./db";
 import { probe } from "./editing";
-import { SCENE_SEC, LONG_SCENE_SEC, scenePrompt, NO_REPEAT, cleanPrevInPrompt, speakersRule } from "./filmPlan";
+import { SCENE_SEC, LONG_SCENE_SEC, scenePrompt, NO_REPEAT, cleanPrevInPrompt, speakersRule, compactForModel } from "./filmPlan";
 import { audioPrompt, type Direction } from "./direction";
 import { estimateCredits } from "./cost";
 import { allocate, shotNote, beatPlan, screenSides, dramaticStage, presencePlan, sceneMusicPrompt, type Measured, type ShotKind } from "./dynPlan";
@@ -306,9 +306,9 @@ export async function filmTick(id: number) {
           const { jobId } = await generate({
             idempotencyKey: `rgvid-film-${id}-${s.i}-${s.tries}${lip ? "" : "-n"}${s.retry ? `-r${s.retry}` : ""}${s.safe ? "-s" : ""}${s.frame ? "-f" : ""}${s.rep ? `-rep${s.rep}` : ""}`, model: f.model,
             // Sama seperti SWD Cinema: tiada dialog babak lalu, hanya penutur babak ini, tiada ulangan
-            prompt: cleanPrevInPrompt(lip ? lipsyncPrompt(s.safe ? safePrompt(s.prompt) : s.prompt, !!s.line?.trim()) : s.safe ? safePrompt(s.prompt) : s.prompt)
+            prompt: compactForModel(cleanPrevInPrompt(lip ? lipsyncPrompt(s.safe ? safePrompt(s.prompt) : s.prompt, !!s.line?.trim()) : s.safe ? safePrompt(s.prompt) : s.prompt)
               + (s.prompt.includes("speak ONLY this scene") ? "" : ` ${NO_REPEAT}`) + ` ${speakersRule(`${s.text} ${s.line || ""}`)}`
-              + " IMPORTANT: show ONLY the events of 'Scene action' — do not replay the events of earlier scenes.",
+              + " IMPORTANT: show ONLY the events of 'Scene action' — do not replay the events of earlier scenes.", (await filmModels().catch(() => [])).find((x) => x.id === f.model)?.promptMax || 5000),
             duration: secOf(f, s), aspect_ratio: f.aspect, resolution: f.resolution, image_urls: imgs,
             extra: Object.keys(extra).length ? extra : undefined,
           });
