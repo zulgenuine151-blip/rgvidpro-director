@@ -41,6 +41,14 @@ export default function JobPage({ params }: { params: { id: string } }) {
   const [round, setRound] = useState(0);
   const [retrying, setRetrying] = useState(false);
   const [lipEst, setLipEst] = useState<{ scenes?: number; usd?: number | null; error?: string } | null>(null);
+  const [cap, setCap] = useState<{ has: boolean; on: boolean; srt: boolean; busy?: boolean; error?: string } | null>(null);
+  useEffect(() => { if (job?.status === "completed") fetch(`/api/media/${params.id}/captions`, { cache: "no-store" }).then((r) => r.json()).then((d) => d.error ? null : setCap(d)).catch(() => {}); }, [job?.status, job?.updated_at, params.id]);
+  async function toggleCaptions(on: boolean) {
+    setCap((c) => c && { ...c, busy: true, error: undefined });
+    const d = await (await fetch(`/api/media/${params.id}/captions`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on }) })).json().catch(() => ({ error: "Failed" }));
+    setCap((c) => d.error ? c && { ...c, busy: false, error: d.error } : { ...d, busy: false });
+    if (!d.error) setRound((x) => x + 1);
+  }
   async function lipCheck() {
     setRetrying(true);
     try { setLipEst(await (await fetch(`/api/film/${params.id}/lipsync`)).json()); } finally { setRetrying(false); }
@@ -107,7 +115,7 @@ export default function JobPage({ params }: { params: { id: string } }) {
               <span>{job.aspect}</span>
             </div>
             <div className="grid place-items-center bg-[radial-gradient(ellipse_at_center,rgba(139,92,246,.10),transparent_70%)] p-2 sm:p-4">
-              <video className={vertical ? "max-h-[78vh] w-auto max-w-full rounded-lg" : "w-full rounded-lg"} src={job.result_url} controls autoPlay loop playsInline />
+              <video className={vertical ? "max-h-[78vh] w-auto max-w-full rounded-lg" : "w-full rounded-lg"} src={`${job.result_url}?v=${encodeURIComponent(job.updated_at || "")}`} controls autoPlay loop playsInline />
             </div>
           </div>
 
@@ -123,9 +131,19 @@ export default function JobPage({ params }: { params: { id: string } }) {
               ) : null}
             </div>
             <div className="panel space-y-2 p-3">
-              <a className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-brand-3 via-brand to-brand-2 px-4 py-3 font-semibold text-white shadow-glow transition hover:brightness-110" href={job.result_url} target="_blank" rel="noreferrer" download>
+              <a className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-brand-3 via-brand to-brand-2 px-4 py-3 font-semibold text-white shadow-glow transition hover:brightness-110" href={`${job.result_url}?v=${encodeURIComponent(job.updated_at || "")}`} target="_blank" rel="noreferrer" download>
                 <Download className="h-4 w-4" /> Download
               </a>
+              {cap && (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[.07] bg-white/[.03] px-3 py-2 text-xs text-zinc-300">
+                  <span>💬 Captions {cap.has ? (cap.on ? "on" : "off") : "not added"}</span>
+                  <span className="flex items-center gap-2">
+                    {cap.srt && <a className="text-brand-2 underline" href={`/api/media/${job.id}/captions?srt=1`}>.srt</a>}
+                    <button disabled={cap.busy} onClick={() => toggleCaptions(!(cap.has && cap.on))} className="rounded-lg border border-white/15 px-2 py-1 hover:bg-white/5 disabled:opacity-40">{cap.busy ? "Working…" : cap.has && cap.on ? "Turn off" : cap.has ? "Turn on" : "Add captions"}</button>
+                  </span>
+                </div>
+              )}
+              {cap?.error && <p className="text-xs text-red-300">{cap.error}</p>}
               <Link className="btn-ghost w-full justify-start" href={`/edit?job=${job.id}`}><Scissors className="h-4 w-4 text-brand-2" /> Fix one part</Link>
               <Link className="btn-ghost w-full justify-start" href={`/edit?mode=cut&job=${job.id}`}><Trash2 className="h-4 w-4 text-brand-2" /> Remove / mute shots</Link>
               {job.template === "long-film" && (lipEst?.scenes ? (
