@@ -7,6 +7,7 @@ import { cinKey, fixStatus, downloadFix, cinToSwd, submitFix, RETRYABLE } from "
 import { chargeCredits } from "@/lib/swdbot";
 import { userKey } from "@/lib/userkey";
 import { notify } from "@/lib/notices";
+import { captionVideo } from "@/lib/captions";
 import { MEDIA_DIR } from "@/lib/media";
 import { writeFile, mkdir } from "fs/promises";
 import path from "path";
@@ -63,6 +64,7 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
           try { const uk = userKey(); if (uk) charged = (await chargeCredits(uk, cinToSwd(st.charged || Number(job.inputs?.est) || 0), `SWD Smart Edit · edit #${id}`, `rgvid-smart-${id}`)).charged; } catch {}
           let note = `SWD Smart Edit done${charged ? ` · ${charged} Swdbot credits` : ""}. Seconds ${job.inputs?.start}–${job.inputs?.end} were edited; the rest of the video and the original sound are unchanged.`;
           try { await finishEdit(id, job.inputs); } catch (e: any) { note = `Edited part is ready but failed to splice: ${e.message}`.slice(0, 500); }
+          if (job.inputs?.captions !== "off") { const c = await captionVideo(id, { userKey: userKey(), note: `edit #${id}` }); if (c.ok) note += " Captions added."; }
           await updateJob(id, { status: "completed", progress: 100, result_url: `/api/media/${id}`, error: note, ...(charged != null ? { credits: charged } : {}) });
         } else if (st.state === "failed") {
           const tries = Number(job.inputs?.tries || 1);
@@ -104,6 +106,11 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
           try { await finishEdit(id, job.inputs); }
           catch (e: any) { patch.error = `New clip is ready but failed to splice: ${e.message}`.slice(0, 500); }
         }
+      }
+      // Kapsyen automatik untuk video yang sudah siap (video dengan SWD Voice dikapsyen selepas bunyi digabung)
+      if (patch.status === "completed" && patch.result_url && job.inputs?.captions !== "off") {
+        const c = await captionVideo(id, { userKey: userKey(), note: `${job.template === "edit-slot" ? "edit" : "video"} #${id}` });
+        if (c.ok) patch.error = [patch.error, "Captions added."].filter(Boolean).join(" ");
       }
       if (s.error) patch.error = String(s.error).slice(0, 500);
       if (s.settled && s.charged != null) { patch.credits = s.charged; notify(job.owner, s.charged, `${job.template === "edit-slot" ? "Edit" : "Video"} #${id}`, `job:${id}`); }

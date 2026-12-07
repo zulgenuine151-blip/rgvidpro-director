@@ -24,6 +24,7 @@ import { credits as swdCredits, chargeCredits } from "./swdbot";
 import { cinKey, submitFix, fixStatus, downloadFix, NO_CIN, fixCredits, FIX_MIN, FIX_MAX, type FixMode, type FixRes, isCin, cinDraftModel, submitDraft, draftStatus, draftCredits, CIN_USD, RETRYABLE } from "./cinapi";
 import { usdToCredits, currentOwner } from "./userkey";
 import { notify } from "./notices";
+import { captionVideo } from "./captions";
 import { AUDIO_PER_SEC_USD, nereoKey, submitAudio, audioStatus, downloadAudio, NO_NEREO, submitLipsync, videoStatus, estimateLipsync, submitStems } from "./nereo";
 
 const run = promisify(execFile);
@@ -64,6 +65,7 @@ export interface Film {
   edit?: { decisions: EditDecision[]; notes: string[]; length: number };
   // Caj kredit Swdbot untuk ciri yang guna kunci pentadbir (SWD Cinema, Smart Edit, Music, Voice): idem → kredit
   house?: Record<string, number>; houseErr?: string;
+  captions?: boolean; // kapsyen automatik (lalai: hidup)
   // Muzik latar ikut babak (satu cue SWD Voice bagi setiap babak, disambung dengan crossfade)
   // Asingkan muzik yang dijana model video daripada dialog & kesan bunyi (supaya hanya muzik latar SWD Voice digunakan)
   iso?: { status: "submitted" | "done" | "failed"; statusUrl?: string; error?: string; since?: number; via?: "el" };
@@ -497,13 +499,19 @@ async function finishClassic(f: Film, _ok: boolean) {
       await chargeHouse(f, (c.sec / 60) * (c.via === "el" ? MUSIC_USD_MIN : 60 * AUDIO_PER_SEC_USD), `SWD Music · film #${id}`, `rgvid-music-${id}-${c.scene}-${c.tries}-${c.via || "seed"}`);
     if (f.sound === "nereo") for (const s of f.scenes) if (s.status === "done" && s.aud?.status === "done")
       await chargeHouse(f, secOf(f, s) * AUDIO_PER_SEC_USD, `SWD Voice · film #${id} scene ${s.i + 1}`, `rgvid-voice-${id}-${s.i}-${s.retry || 0}-${s.aud.tries}`);
+    // Kapsyen automatik (boleh dimatikan di halaman projek)
+    let capNote = "";
+    if (f.captions !== false) {
+      const c = await captionVideo(id, { lang: isMalay(f.lang, f.scenes[0]?.text) ? "msa" : undefined, userKey: userKey(), note: `film #${id}` });
+      capNote = c.ok ? "Captions added." : c.error === "no speech heard" ? "" : `Captions could not be added (${c.error}).`;
+    }
     f.stage = "done"; await saveFilm(f);
     const bad = f.scenes.filter((s) => s.status === "failed").map((s) => s.i + 1);
     const noAud = f.sound === "nereo" ? f.scenes.filter((s) => s.status === "done" && s.aud?.status === "failed").map((s) => s.i + 1) : [];
     const lipBad = f.scenes.filter((s) => s.lip?.status === "failed").map((s) => s.i + 1);
     const off = f.scenes.filter((s) => s.drift).map((s) => s.i + 1);
     const elBed = f.iso?.via === "el" ? (f.iso.status === "done" ? "Dialogue kept from the video model; sound effects & ambience for every scene made by SWD Music." : `New sound effects could not be added (${(f.iso.error || "error").slice(0, 160)}), so the video model's own sound was kept.`) : "";
-    const notes = [elBed, music ? `Background music (${f.cues?.some((c) => c.via === "el" && c.status === "done") ? "SWD Music" : "SWD Voice"}) added${f.iso?.via === "el" ? "" : f.iso?.status === "done" ? "; the video model's own music was removed (dialogue & sound effects kept)" : f.iso?.status === "failed" ? "; the video model's own music could not be separated, so it is still underneath" : ""} — music is lowered when characters speak.` : f.cues?.length ? `Background music could not be generated${f.cues.find((c) => c.error)?.error ? ` (${f.cues.find((c) => c.error)!.error!.slice(0, 160)})` : ""}.` : "", bad.length ? `Scene ${bad.join(", ")} failed and was skipped.` : "", lipBad.length ? `Lip-sync failed for scene ${lipBad.join(", ")} (${f.scenes.find((s) => s.lip?.error)?.lip?.error || "error"}); the original clip was kept.` : "", off.length ? `Lips may not match the voice in scene ${off.join(", ")} — regenerate that scene from the storyboard below, or mute it.` : "", noAud.length ? `SWD Voice sound failed for scene ${noAud.join(", ")} (${f.scenes.find((s) => s.aud?.error)?.aud?.error || "error"}).` : "", cinNote(f)].filter(Boolean).join(" ");
+    const notes = [elBed, music ? `Background music (${f.cues?.some((c) => c.via === "el" && c.status === "done") ? "SWD Music" : "SWD Voice"}) added${f.iso?.via === "el" ? "" : f.iso?.status === "done" ? "; the video model's own music was removed (dialogue & sound effects kept)" : f.iso?.status === "failed" ? "; the video model's own music could not be separated, so it is still underneath" : ""} — music is lowered when characters speak.` : f.cues?.length ? `Background music could not be generated${f.cues.find((c) => c.error)?.error ? ` (${f.cues.find((c) => c.error)!.error!.slice(0, 160)})` : ""}.` : "", bad.length ? `Scene ${bad.join(", ")} failed and was skipped.` : "", lipBad.length ? `Lip-sync failed for scene ${lipBad.join(", ")} (${f.scenes.find((s) => s.lip?.error)?.lip?.error || "error"}); the original clip was kept.` : "", capNote, off.length ? `Lips may not match the voice in scene ${off.join(", ")} — regenerate that scene from the storyboard below, or mute it.` : "", noAud.length ? `SWD Voice sound failed for scene ${noAud.join(", ")} (${f.scenes.find((s) => s.aud?.error)?.aud?.error || "error"}).` : "", cinNote(f)].filter(Boolean).join(" ");
     await updateJob(id, { status: "completed", progress: 100, result_url: `/api/media/${id}`, error: notes || null });
   }
 }

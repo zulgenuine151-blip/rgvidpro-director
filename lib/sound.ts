@@ -12,6 +12,7 @@ import { updateJob } from "./db";
 import { nereoKey, submitAudio, audioStatus, downloadAudio, NO_NEREO, AUDIO_PER_SEC_USD } from "./nereo";
 import { userKey, usdToCredits } from "./userkey";
 import { chargeCredits } from "./swdbot";
+import { captionVideo } from "./captions";
 
 // SWD Voice guna kunci pentadbir → caj kredit Swdbot pengguna (kos + markup), idempoten
 async function chargeVoice(id: number, seconds: number, tag: string) {
@@ -96,6 +97,8 @@ const busy: Set<number> = g.__rgSoundBusy || (g.__rgSoundBusy = new Set());
 const last: Map<number, number> = g.__rgSoundLast || (g.__rgSoundLast = new Map());
 
 async function finish(id: number, note: string | null) {
+  const c = await captionVideo(id, { userKey: userKey(), note: `video #${id}` });
+  if (c.ok) note = [note, "Captions added."].filter(Boolean).join(" ");
   await updateJob(id, { status: "completed", progress: 100, result_url: `/api/media/${id}`, error: note });
 }
 

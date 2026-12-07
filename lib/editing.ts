@@ -73,7 +73,8 @@ export function pickAspect(m: VideoModel, w: number, h: number) {
 
 // Lokasi fail sumber: id nombor = video Projek Saya, "u…" = video yang dimuat naik
 export function sourcePath(id: string): string | null {
-  if (/^\d+$/.test(id)) return path.join(MEDIA_DIR, `${Number(id)}.mp4`);
+  // Video berkapsyen: edit dibuat pada salinan tanpa kapsyen (kapsyen dijana semula selepas edit)
+  if (/^\d+$/.test(id)) { const clean = path.join(MEDIA_DIR, `${Number(id)}.nocap.mp4`); return existsSync(clean) ? clean : path.join(MEDIA_DIR, `${Number(id)}.mp4`); }
   if (/^u\d+[a-z0-9]*$/.test(id)) return path.join(MEDIA_DIR, "uploads", `${id}.mp4`);
   return null;
 }
