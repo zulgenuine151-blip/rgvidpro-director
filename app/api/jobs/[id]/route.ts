@@ -3,7 +3,7 @@ import { getJob, updateJob } from "@/lib/db";
 import { jobStatus } from "@/lib/swdbot";
 import { saveVideo } from "@/lib/media";
 import { finishEdit } from "@/lib/editing";
-import { cinKey, fixStatus, downloadFix, cinToSwd } from "@/lib/cinapi";
+import { cinKey, fixStatus, downloadFix, cinToSwd, submitFix, RETRYABLE } from "@/lib/cinapi";
 import { chargeCredits } from "@/lib/swdbot";
 import { userKey } from "@/lib/userkey";
 import { notify } from "@/lib/notices";
@@ -65,7 +65,16 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
           try { await finishEdit(id, job.inputs); } catch (e: any) { note = `Edited part is ready but failed to splice: ${e.message}`.slice(0, 500); }
           await updateJob(id, { status: "completed", progress: 100, result_url: `/api/media/${id}`, error: note, ...(charged != null ? { credits: charged } : {}) });
         } else if (st.state === "failed") {
-          await updateJob(id, { status: "failed", error: `SWD Smart Edit failed: ${st.error}` });
+          const tries = Number(job.inputs?.tries || 1);
+          let again = false;
+          if (job.inputs?.video && RETRYABLE.test(st.error || "") && tries < 4) {
+            try {
+              const r = await submitFix(key, { video: job.inputs.video, images: JSON.parse(job.inputs.images || "[]"), prompt: job.prompt, mode: "smart_edit", res: job.inputs.res === "720p" ? "720p" : "480p" });
+              await updateJob(id, { provider_job_id: `cin:${r.id}`, inputs: { ...job.inputs, tries: String(tries + 1) }, progress: 5, error: `Retrying SWD Smart Edit (try ${tries + 1})…` });
+              again = true;
+            } catch {}
+          }
+          if (!again) await updateJob(id, { status: "failed", error: `SWD Smart Edit failed: ${st.error}` });
         } else {
           const min = Math.round((Date.now() - new Date(job.created_at || Date.now()).getTime()) / 60000);
           await updateJob(id, { progress: Math.min(90, 10 + min * 8) });
