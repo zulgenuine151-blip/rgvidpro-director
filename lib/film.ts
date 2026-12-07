@@ -25,6 +25,7 @@ import { cinKey, submitFix, fixStatus, downloadFix, NO_CIN, fixCredits, FIX_MIN,
 import { usdToCredits, currentOwner } from "./userkey";
 import { notify } from "./notices";
 import { captionVideo } from "./captions";
+import { nereoEditReady, startNereoEdit, tickNereoEdit, assembleNereoEdit, cleanNereoEdit, nereoEditUsd, nereoEditCost, type NereoEdit } from "./nereoEdit";
 import { AUDIO_PER_SEC_USD, nereoKey, submitAudio, audioStatus, downloadAudio, NO_NEREO, submitLipsync, videoStatus, estimateLipsync, submitStems } from "./nereo";
 
 const run = promisify(execFile);
@@ -41,7 +42,7 @@ const triesFor = (f: { model: string }) => (isCin(f.model) ? MAX_TRIES_CIN : MAX
 export interface SceneAudio { status: "pending" | "submitted" | "done" | "failed"; prompt: string; statusUrl?: string; tries: number; error?: string; url?: string; fit?: boolean; checked?: boolean }
 export interface Scene { i: number; text: string; via?: "cin"; cin?: number; at?: number; rep?: number; line?: string; dir?: Direction; aud?: SceneAudio; prompt: string; status: "pending" | "submitted" | "done" | "failed"; job?: string; charged?: number; tries: number; error?: string; noLip?: boolean; lipUsed?: boolean; retry?: number; mute?: boolean; drift?: boolean; sec?: number; from?: number; part?: number; parts?: number; kind?: ShotKind; frame?: string; safe?: boolean; cut?: boolean; flip?: boolean;
   // SWD Fix: shot siap dibina semula dengan watak/prop daripada gambar (klip asal disimpan untuk Undo)
-  fix?: { status: "submitted" | "done" | "failed"; call?: string; mode: FixMode; res: FixRes; images: string[]; prompt?: string; est: number; cinEst?: number; charged?: number; video?: string; tries?: number; error?: string; since?: number; backup?: boolean };
+  fix?: { status: "submitted" | "done" | "failed"; call?: string; mode: FixMode; res: FixRes; images: string[]; prompt?: string; est: number; cinEst?: number; charged?: number; video?: string; tries?: number; error?: string; since?: number; backup?: boolean; via?: "cin" | "nereo"; ne?: NereoEdit };
   // SWD Dub: betulkan sebutan suara model video, satu giliran bercakap pada satu masa (klip asal disimpan untuk Undo)
   dub?: { status?: "working" | "done" | "failed"; error?: string; since?: number; turns?: DubTurn[]; heardSec?: number; charged?: number; est?: number };
   lip?: { status: "pending" | "submitted" | "done" | "failed"; statusUrl?: string; tries: number; error?: string } }
@@ -717,9 +718,21 @@ export async function fixInfo(id: number, i: number) {
   return { sec, ok: sec >= FIX_MIN - 0.05 && sec <= FIX_MAX + 0.05 };
 }
 
+// Prompt untuk enjin sandaran (edit video sebenar): ikut mod pembaikan
+function backupPrompt(mode: FixMode, prompt?: string) {
+  const p = (prompt || "").trim();
+  if (mode === "object_swap") return `Replace the matching person, outfit or object in this video with the one shown in the reference image(s).${p ? " " + p : ""}`;
+  if (mode === "creative_remix") return p || "Refresh this shot so it matches the reference image(s).";
+  return p;
+}
+async function startBackupFix(f: Film, s: Scene, clip: string, o: { images: string[]; prompt?: string; mode: FixMode; res: FixRes }, need: number, why?: string) {
+  const ne = await startNereoEdit(clip, path.join(clipDir(f.id), `nefix-${s.i}`), f.origin || "https://director.rgvidpro.com", { prompt: backupPrompt(o.mode, o.prompt), images: o.images, aspect: f.aspect });
+  s.fix = { status: "submitted", via: "nereo", ne, mode: o.mode, res: o.res, images: o.images.slice(0, 4), prompt: o.prompt, est: need, since: Date.now(), backup: s.fix?.backup, tries: 1, error: why };
+}
+
 export async function startFix(id: number, i: number, o: { images: string[]; prompt?: string; mode: FixMode; res: FixRes }): Promise<{ ok: true; est: number } | { ok: false; error: string }> {
   const key = cinKey();
-  if (!key) return { ok: false, error: NO_CIN };
+  if (!key && !nereoEditReady()) return { ok: false, error: NO_CIN };
   for (let k = 0; busy.has(id) && k < 50; k++) await new Promise((r) => setTimeout(r, 200));
   busy.add(id);
   try {
@@ -733,13 +746,14 @@ export async function startFix(id: number, i: number, o: { images: string[]; pro
     if (o.mode === "smart_edit") { if (!o.prompt?.trim()) return { ok: false, error: "Describe what Smart Edit should change" }; }
     else if (!o.images.length) return { ok: false, error: "Choose at least one character or prop image" };
     const est = fixCredits(sec, o.mode, o.res);
-    const need = usdToCredits(est * (o.mode === "smart_edit" ? CIN_USD : CIN_USD * 2));
+    const need = Math.max(usdToCredits(est * (o.mode === "smart_edit" ? CIN_USD : CIN_USD * 2)), nereoEditReady() ? usdToCredits(nereoEditUsd(sec)) : 0);
     try { const bal = await swdCredits(); if (bal != null && bal < need) return { ok: false, error: `Not enough Swdbot credits — this needs about ${need} credits (balance ${bal}). Nothing was charged.` }; } catch {}
     const video = await publishVideo(clip, f.origin || "https://director.rgvidpro.com");
-    let r: { id: string; price?: number };
-    try { r = await submitFix(key, { video, images: o.images, prompt: o.prompt, mode: o.mode, res: o.res }); }
-    catch (e: any) { return { ok: false, error: e.message }; }
-    s.fix = { status: "submitted", call: r.id, mode: o.mode, res: o.res, images: o.images.slice(0, 4), prompt: o.prompt, est: need, cinEst: Math.max(r.price || 0, est), since: Date.now(), backup: s.fix?.backup, video, tries: 1 };
+    let r: { id: string; price?: number } | null = null, why = "";
+    if (key) { try { r = await submitFix(key, { video, images: o.images, prompt: o.prompt, mode: o.mode, res: o.res }); } catch (e: any) { why = e.message; } }
+    if (r) s.fix = { status: "submitted", via: "cin", call: r.id, mode: o.mode, res: o.res, images: o.images.slice(0, 4), prompt: o.prompt, est: need, cinEst: Math.max(r.price || 0, est), since: Date.now(), backup: s.fix?.backup, video, tries: 1 };
+    else if (nereoEditReady()) { try { await startBackupFix(f, s, clip, o, need, why); } catch (e: any) { return { ok: false, error: e.message || why }; } }
+    else return { ok: false, error: why || NO_CIN };
     f.stage = "fixing";
     await saveFilm(f);
     last.set(id, 0);
@@ -758,16 +772,62 @@ async function fixTick(f: Film) {
   };
   if (!s) return back("");
   const fx = s.fix!;
+  const label = fx.mode === "smart_edit" ? "SWD Smart Edit" : "Fix shot";
+  const dir0 = clipDir(id), clip0 = path.join(dir0, `${s.i}.mp4`), work = path.join(dir0, `nefix-${s.i}`);
+  // ── Enjin sandaran ──
+  if (fx.via === "nereo" && fx.ne) {
+    const r = await tickNereoEdit(fx.ne);
+    await saveFilm(f);
+    if (r.state === "running") {
+      const min = Math.round((Date.now() - (fx.since || Date.now())) / 60000);
+      const done = fx.ne.parts.filter((p) => p.done).length;
+      await updateJob(id, { status: "processing", progress: 94, error: `${fx.mode === "smart_edit" ? "Smart-editing" : "Fixing"} shot ${s.i + 1} with the backup engine… part ${done}/${fx.ne.parts.length} done, ${min} min so far.` });
+      return;
+    }
+    if (r.state === "failed") {
+      fx.status = "failed"; fx.error = `${r.error || "edit failed"} (credits refunded)`;
+      await cleanNereoEdit(work);
+      return back(`Shot ${s.i + 1} could not be fixed: ${fx.error}. The film was not changed.`);
+    }
+    try {
+      const keep = path.join(dir0, `${s.i}.prefix.mp4`), tmp = path.join(dir0, `${s.i}.fixtmp.mp4`);
+      await assembleNereoEdit(fx.ne, clip0, work, tmp);
+      if (!existsSync(keep)) await rename(clip0, keep);
+      await rename(tmp, clip0);
+      fx.status = "done"; fx.backup = true; fx.error = undefined;
+      fx.charged = await chargeHouse(f, nereoEditCost(fx.ne), `${label} · film #${id} shot ${s.i + 1}`, `rgvid-fixb-${id}-${s.i}-${fx.ne.since}`) || undefined;
+      await cleanNereoEdit(work);
+    } catch (e: any) {
+      fx.status = "failed"; fx.error = String(e.message || e).slice(0, 200);
+      return back(`Shot ${s.i + 1} could not be fixed: ${fx.error}. The film was not changed.`);
+    }
+    f.stage = "stitching"; f.edit = undefined;
+    await saveFilm(f);
+    last.set(id, 0);
+    await updateJob(id, { status: "processing", progress: 96, error: `Shot ${s.i + 1} fixed — putting the film back together…` });
+    return;
+  }
+  // Enjin utama: jika enjin sandaran ada, tunggu paling lama 15 min sebelum beralih
+  const limit = (nereoEditReady() ? 15 : 25) * 60000;
   let st: Awaited<ReturnType<typeof fixStatus>>;
   try { st = key ? await fixStatus(key, fx.call!) : { state: "failed", error: NO_CIN }; }
-  catch (e: any) { st = Date.now() - (fx.since || 0) > 25 * 60000 ? { state: "failed", error: e.message } : { state: "running" }; }
-  if (st.state === "running" && Date.now() - (fx.since || 0) < 25 * 60000) {
+  catch (e: any) { st = Date.now() - (fx.since || 0) > limit ? { state: "failed", error: e.message } : { state: "running" }; }
+  if (st.state === "running" && Date.now() - (fx.since || 0) < limit) {
     const min = Math.round((Date.now() - (fx.since || Date.now())) / 60000);
     await updateJob(id, { status: "processing", progress: 94, error: `${fx.mode === "smart_edit" ? "Smart-editing" : "Fixing"} shot ${s.i + 1}… ${min} min so far (usually 3–10 min).` });
     return;
   }
   if (st.state !== "done") {
     const err = st.state === "running" ? "the edit took too long" : st.error || "";
+    // Enjin utama gagal → terus guna enjin sandaran (edit video sebenar), bukan cuba semula berulang kali
+    if (nereoEditReady() && existsSync(clip0)) {
+      try {
+        await startBackupFix(f, s, clip0, { images: fx.images, prompt: fx.prompt, mode: fx.mode, res: fx.res }, fx.est, err);
+        await saveFilm(f);
+        await updateJob(id, { status: "processing", progress: 94, error: `Main engine busy — ${fx.mode === "smart_edit" ? "smart-editing" : "fixing"} shot ${s.i + 1} with the backup engine…` });
+        return;
+      } catch {}
+    }
     // "Regenerate sampai jadi": ralat sementara / hak cipta muzik → hantar semula (maks 4 percubaan, gagal dipulangkan)
     if (key && fx.video && RETRYABLE.test(err) && (fx.tries || 1) < 4) {
       try {

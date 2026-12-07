@@ -7,6 +7,9 @@ import { generate, uploadFile, uploadImage, videoModels } from "@/lib/swdbot";
 import { currentOwner, owns, NO_KEY } from "@/lib/userkey";
 import { getJob } from "@/lib/db";
 import { cinKey, submitFix, NO_CIN, fixCredits, cinToSwd, type FixRes } from "@/lib/cinapi";
+import { nereoEditReady, nereoEditUsd } from "@/lib/nereoEdit";
+import { startSlotBackup } from "@/lib/slotBackup";
+import { usdToCredits } from "@/lib/userkey";
 import { credits as swdCredits } from "@/lib/swdbot";
 import { publishVideo, publicOrigin } from "@/lib/publicAudio";
 import { editCandidates, FAMILIES, MAX_SLOT, MIN_SLOT, cutSegment, imageParam, pickAspect, pickDuration, pickResolution, probe, sourcePath, videoParam } from "@/lib/editing";
@@ -102,7 +105,7 @@ export async function POST(req: Request) {
 const SMART_MIN = 4, SMART_MAX = 30;
 async function smartEdit(b: any, src: string, info: { duration: number; width: number; height: number }, target: string, instruction: string, owner: string) {
   const key = cinKey();
-  if (!key) return NextResponse.json({ error: NO_CIN }, { status: 400 });
+  if (!key && !nereoEditReady()) return NextResponse.json({ error: NO_CIN }, { status: 400 });
   const start = Math.max(0, Math.round(Number(b.start) * 10) / 10);
   const end = Math.min(info.duration, Math.round(Number(b.end) * 10) / 10);
   const len = end - start;
@@ -117,7 +120,7 @@ async function smartEdit(b: any, src: string, info: { duration: number; width: n
   ].filter(Boolean).join(" ").slice(0, 2000);
   const aspect = info.width > info.height * 1.15 ? "16:9" : info.height > info.width * 1.15 ? "9:16" : "1:1";
   const est = fixCredits(len, "smart_edit", res);
-  const need = cinToSwd(est);
+  const need = Math.max(cinToSwd(est), nereoEditReady() ? usdToCredits(nereoEditUsd(len)) : 0);
   try { const bal = await swdCredits(); if (bal != null && bal < need) return NextResponse.json({ error: `Not enough Swdbot credits — this edit needs about ${need} credits (balance ${bal}). Nothing was charged.` }, { status: 402 }); } catch {}
   const job = await createJob({
     template: "edit-slot", model: "swd:smart-edit", prompt, aspect, owner,
@@ -132,7 +135,14 @@ async function smartEdit(b: any, src: string, info: { duration: number; width: n
     const refs: string[] = (Array.isArray(b.images) ? b.images : b.image ? [b.image] : [])
       .filter((x: unknown): x is string => typeof x === "string" && x.startsWith("data:image/")).slice(0, 4);
     const images = await Promise.all(refs.map((r, i) => uploadImage(r, `smart-ref-${job.id}-${i + 1}.jpg`)));
-    const r = await submitFix(key, { video, images, prompt, mode: "smart_edit", res });
+    let r: { id: string } | null = null, why = "";
+    if (key) { try { r = await submitFix(key, { video, images, prompt, mode: "smart_edit", res }); } catch (e: any) { why = e.message; } }
+    if (!r) {
+      // Enjin utama gagal / tiada → enjin sandaran
+      await updateJob(job.id, { inputs: { ...job.inputs, video, images: JSON.stringify(images), tries: "1" } });
+      if (await startSlotBackup(job.id, why)) return NextResponse.json({ id: job.id });
+      throw new Error(why || NO_CIN);
+    }
     await updateJob(job.id, { inputs: { ...job.inputs, video, images: JSON.stringify(images), tries: "1" }, provider_job_id: `cin:${r.id}`, status: "processing", progress: 5, error: `SWD Smart Edit is editing seconds ${start}–${end} (about ${need} Swdbot credits)… usually 3–10 min.` });
     return NextResponse.json({ id: job.id });
   } catch (e: any) {
