@@ -55,15 +55,61 @@ function toAss(cues: Cue[], w: number, h: number) {
   ].join("\n");
 }
 
+// Betulkan ejaan transkripsi menggunakan skrip dialog (penjajaran perkataan): perkataan yang sepadan
+// atau hampir sama di kedudukan sejajar diganti dengan ejaan skrip.
+const nrm = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+function lev(a: string, b: string) {
+  const d = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) { let p = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, p + (a[i - 1] === b[j - 1] ? 0 : 1)); p = t; } }
+  return d[b.length];
+}
+const sim = (a: string, b: string) => { const x = nrm(a), y = nrm(b); if (!x || !y) return 0; return 1 - lev(x, y) / Math.max(x.length, y.length); };
+export function fixWithScript(words: HeardWord[], script: string): HeardWord[] {
+  const S = script.split(/\s+/).filter((w) => nrm(w));
+  const T = words;
+  if (!S.length || !T.length || S.length * T.length > 400000) return words;
+  const n = T.length, m = S.length, G = -0.6;
+  const sc = (i: number, j: number) => { const v = sim(T[i].text, S[j]); return v === 1 ? 2 : v >= 0.45 ? v : -1; };
+  const D: Float64Array[] = Array.from({ length: n + 1 }, () => new Float64Array(m + 1));
+  for (let i = 1; i <= n; i++) D[i][0] = i * G;
+  for (let j = 1; j <= m; j++) D[0][j] = 0; // skrip boleh bermula di mana-mana (babak tanpa dialog dll.)
+  for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) D[i][j] = Math.max(D[i - 1][j - 1] + sc(i - 1, j - 1), D[i - 1][j] + G, D[i][j - 1] + (i === n ? 0 : G));
+  let j = 0; for (let k = 1; k <= m; k++) if (D[n][k] > D[n][j]) j = k;
+  const out = T.map((w) => ({ ...w }));
+  const pair: (number | null)[] = Array(n).fill(null);
+  let i = n;
+  while (i > 0 && j > 0) {
+    if (D[i][j] === D[i - 1][j - 1] + sc(i - 1, j - 1)) { pair[i - 1] = j - 1; i--; j--; }
+    else if (D[i][j] === D[i - 1][j] + G) i--;
+    else j--;
+  }
+  for (let k = 0; k < n; k++) {
+    const q = pair[k];
+    if (q == null) continue;
+    const v = sim(T[k].text, S[q]);
+    const nb = (pair[k - 1] != null && sim(T[k - 1].text, S[pair[k - 1]!]) === 1) && (pair[k + 1] != null && sim(T[k + 1].text, S[pair[k + 1]!]) === 1);
+    if (v >= 0.45 || nb) out[k].text = S[q].replace(/^["“(]+|["”)]+$/g, "");
+  }
+  // Perkataan lebihan (cth "seorang samsang" bagi "sorang-sorang"): tiada pasangan, jiran sudah berpasangan
+  // dengan perkataan skrip berturutan → gabung masa ke perkataan seterusnya dan buang
+  const drop = new Set<number>();
+  for (let k = 0; k < n; k++) {
+    if (pair[k] != null) continue;
+    const a = pair[k - 1], b = pair[k + 1];
+    if (b != null && (a == null || b === a + 1) && sim(T[k].text, S[b]) >= 0.45) { drop.add(k); out[k + 1].start = Math.min(out[k + 1].start, out[k].start); }
+  }
+  return out.filter((_, k) => !drop.has(k));
+}
+
 const FONTS = () => path.join(process.cwd(), "public", "fonts");
 
 // Dengar audio video → baris kapsyen. lang "msa" untuk Bahasa Melayu.
-export async function captionCues(video: string, lang?: string): Promise<Cue[]> {
+export async function captionCues(video: string, lang?: string, script?: string): Promise<Cue[]> {
   const key = elKey();
   if (!key || !existsSync(video)) return [];
   const mp3 = `${video}.cap.mp3`;
   await run("ffmpeg", ["-y", "-i", video, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "libmp3lame", "-b:a", "64k", mp3], { timeout: 120000 });
-  try { return buildCues((await transcribe(key, await readFile(mp3), lang)).words); }
+  try { const w = (await transcribe(key, await readFile(mp3), lang)).words; return buildCues(script?.trim() ? fixWithScript(w, script) : w); }
   finally { await rm(mp3, { force: true }); }
 }
 
@@ -103,11 +149,11 @@ export const captionState = (id: number) => ({
 });
 
 // Kapsyen untuk satu video (filem, template, edit): dengar → bakar → caj kredit Swdbot pengguna (kos + markup)
-export async function captionVideo(id: number, opt: { lang?: string; userKey?: string | null; note?: string } = {}): Promise<{ ok: boolean; lines: number; error?: string }> {
+export async function captionVideo(id: number, opt: { lang?: string; userKey?: string | null; note?: string; script?: string } = {}): Promise<{ ok: boolean; lines: number; error?: string }> {
   try {
     await rm(path.join(MEDIA_DIR, `${id}.cap.mp4`), { force: true }); // fail lama (jika kapsyen pernah dimatikan)
     const main = path.join(MEDIA_DIR, `${id}.mp4`);
-    const cues = await captionCues(main, opt.lang);
+    const cues = await captionCues(main, opt.lang, opt.script);
     if (!cues.length) return { ok: false, lines: 0, error: "no speech heard" };
     await burnCaptions(id, cues);
     if (opt.userKey) {

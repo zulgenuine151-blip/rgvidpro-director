@@ -33,7 +33,10 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const on = !!(await req.json().catch(() => ({}))).on;
   const st = captionState(id);
   let ok: boolean;
-  if (on && !st.has) ok = (await captionVideo(id, { userKey: userKey(), note: `video #${id}` })).ok;
+  let script = "";
+  if (job.template === "long-film") { const f = await loadFilm(id); script = (f?.scenes || []).filter((x) => x.status === "done" && !x.cut && !x.mute).map((x) => [...`${x.text} ${x.line || ""}`.matchAll(/["“]([^"”]+)["”]/g)].map((m) => m[1]).join(" ")).join(" "); }
+  const redo = new URL(req.url).searchParams.get("redo") === "1";
+  if ((on && !st.has) || (on && redo)) ok = (await captionVideo(id, { userKey: userKey(), note: `video #${id}`, script })).ok;
   else ok = st.on === on ? true : await setCaptions(id, on);
   // Ingat pilihan supaya cantuman semula / edit tidak mengubahnya
   if (job.template === "long-film") { const f = await loadFilm(id); if (f) { f.captions = on; await saveFilm(f); } }
