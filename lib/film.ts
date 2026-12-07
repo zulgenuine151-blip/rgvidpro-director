@@ -416,6 +416,14 @@ export async function filmTick(id: number) {
 }
 
 // Dialog berulang dalam klip: dengar klip (transkripsi SWD Music), cari rangkaian ≥5 perkataan yang muncul ≥2 kali
+export async function heardText(f: Film, s: Scene): Promise<string> {
+  const key = elKey(), clip = path.join(clipDir(f.id), `${s.i}.mp4`);
+  if (!key || !existsSync(clip)) return "";
+  const mp3 = path.join(clipDir(f.id), `${s.i}.dbg.mp3`);
+  await run("ffmpeg", ["-y", "-i", clip, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "libmp3lame", "-b:a", "64k", mp3], { timeout: 60000 });
+  try { return (await transcribe(key, await readFile(mp3), isMalay(f.lang, s.text) ? "msa" : undefined)).words.map((w) => w.text).join(" "); }
+  finally { await rm(mp3, { force: true }); }
+}
 async function repeatedSpeech(f: Film, s: Scene): Promise<string | null> {
   const key = elKey();
   const clip = path.join(clipDir(f.id), `${s.i}.mp4`);
