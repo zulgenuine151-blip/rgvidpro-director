@@ -49,7 +49,7 @@ async function call(path: string, key: string, body?: unknown, idem?: string, ti
 export async function submitUaiEdit(key: string, r: { video: string; prompt: string; images?: string[]; sec: number; res: "480p" | "720p"; aspect?: string; idem?: string }): Promise<{ id: string; costRp: number }> {
   const body: Record<string, unknown> = {
     model: modelFor(r.aspect), mode: "video-to-video", video: r.video, prompt: r.prompt.slice(0, 15000),
-    duration: uaiDuration(r.sec), resolution: r.res, aspect: r.aspect === "9:16" ? "9:16" : r.aspect && r.aspect !== "16:9" && modelFor(r.aspect) === PRO ? r.aspect : "16:9",
+    duration: String(uaiDuration(r.sec)), resolution: r.res, // API mahu rentetan ("15" / "30"); nombor diabaikan → lalai 15 s aspect: r.aspect === "9:16" ? "9:16" : r.aspect && r.aspect !== "16:9" && modelFor(r.aspect) === PRO ? r.aspect : "16:9",
   };
   const imgs = (r.images || []).filter((x) => /^https:\/\//.test(x)).slice(0, 10);
   if (imgs.length) body.images = imgs;
