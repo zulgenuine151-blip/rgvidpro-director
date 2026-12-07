@@ -264,7 +264,23 @@ export async function generateImage(o: { idempotencyKey: string; prompt: string;
 }
 
 // Caj perkhidmatan (cth Fix voice) daripada baki Swdbot pengguna — POST /charges, idempoten ikut kunci
+// Swdbot hadkan satu caj kepada 50 kredit: caj yang lebih besar dipecah kepada beberapa caj (idempotency-key berasingan)
+const CHARGE_MAX = 49;
 export async function chargeCredits(key: string, credits: number, note: string, idem: string): Promise<{ charged: number; balance: number }> {
+  const total = Math.round(credits * 1e4) / 1e4;
+  if (total <= CHARGE_MAX) return chargeOnce(key, total, note, idem, true);
+  const n = Math.ceil(total / CHARGE_MAX);
+  let charged = 0, balance = NaN;
+  for (let k = 0; k < n; k++) {
+    const part = k < n - 1 ? CHARGE_MAX : Math.round((total - CHARGE_MAX * (n - 1)) * 1e4) / 1e4;
+    const r = await chargeOnce(key, part, `${note} (${k + 1}/${n})`, `${idem}-p${k + 1}`, false);
+    charged += r.charged; balance = r.balance;
+  }
+  charged = Math.round(charged * 100) / 100;
+  try { notify(ownerOf(key), charged, note, `charge:${idem}`, balance); } catch {}
+  return { charged, balance };
+}
+async function chargeOnce(key: string, credits: number, note: string, idem: string, tell: boolean): Promise<{ charged: number; balance: number }> {
   const res = await fetch(BASE + "/charges", {
     method: "POST", cache: "no-store", signal: AbortSignal.timeout(30000),
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", Accept: "application/json", "User-Agent": UA, "Idempotency-Key": idem },
@@ -273,6 +289,6 @@ export async function chargeCredits(key: string, credits: number, note: string, 
   const d: any = await res.json().catch(() => ({}));
   if (!res.ok) { const e: any = new Error(res.status === 402 ? "Insufficient Swdbot credits" : `Swdbot charge failed (${res.status}${d?.error ? ": " + d.error : ""})`); e.status = res.status; throw e; }
   const out = { charged: Number(d.charged) || credits, balance: Number(d.credits) };
-  try { notify(ownerOf(key), out.charged, note, `charge:${idem}`, out.balance); } catch {}
+  if (tell) { try { notify(ownerOf(key), out.charged, note, `charge:${idem}`, out.balance); } catch {} }
   return out;
 }
