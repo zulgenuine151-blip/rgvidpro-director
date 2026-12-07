@@ -502,7 +502,9 @@ async function finishClassic(f: Film, _ok: boolean) {
     // Kapsyen automatik (boleh dimatikan di halaman projek)
     let capNote = "";
     if (f.captions !== false) {
-      const c = await captionVideo(id, { lang: isMalay(f.lang, f.scenes[0]?.text) ? "msa" : undefined, userKey: userKey(), note: `film #${id}` });
+      // Skrip dialog (petikan dalam babak + baris dialog) untuk membetulkan ejaan kapsyen
+      const script = f.scenes.filter((x) => x.status === "done" && !x.cut && !x.mute).map((x) => [...`${x.text} ${x.line || ""}`.matchAll(/["“]([^"”]+)["”]/g)].map((m) => m[1]).join(" ")).join(" ");
+      const c = await captionVideo(id, { lang: isMalay(f.lang, f.scenes[0]?.text) ? "msa" : undefined, userKey: userKey(), note: `film #${id}`, script });
       capNote = c.ok ? "Captions added." : c.error === "no speech heard" ? "" : `Captions could not be added (${c.error}).`;
     }
     f.stage = "done"; await saveFilm(f);
