@@ -1046,7 +1046,9 @@ export async function regenScene(id: number, i: number): Promise<boolean> {
     const f = await loadFilm(id);
     if (!f) return false;
     const stuck = f.stage === "scenes" && f.scenes.find((x) => x.i === i && x.status === "submitted" && x.via === "cin");
-    if (f.stage !== "done" && !stuck) return false;
+    // Babak lain boleh dimasukkan dalam giliran semasa filem masih menjana babak (cantuman dibuat sekali di akhir)
+    const queue = f.stage === "scenes" && f.scenes.some((x) => x.i === i && (x.status === "done" || x.status === "failed"));
+    if (f.stage !== "done" && !stuck && !queue) return false;
     const s = f.scenes.find((x) => x.i === i && (x.status === "done" || x.status === "failed" || (!!stuck && x === stuck)));
     if (!s) return false;
     s.status = "pending"; s.tries = 0; s.retry = (s.retry || 0) + 1; s.error = undefined; s.charged = undefined; s.cin = undefined;
