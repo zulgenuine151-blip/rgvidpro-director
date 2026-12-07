@@ -229,7 +229,7 @@ export async function filmTick(id: number) {
               // Tersangkut (tiada siap / gagal selepas 20 min) → jana semula automatik
               if (Date.now() - (s.at ?? Date.parse(f.created)) > CIN_STUCK_MS) {
                 s.status = s.tries >= triesFor(f) ? "failed" : "pending";
-                s.error = s.status === "failed" ? "Seedance took too long on every try" : undefined;
+                s.error = s.status === "failed" ? "SWD Cinema took too long on every try" : undefined;
               }
             }
           } catch (e: any) { s.error = e.message; }
