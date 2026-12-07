@@ -179,6 +179,15 @@ export function parseScenes(text: string): string[] {
   return out.filter(Boolean).slice(0, MAX_SCENES);
 }
 
+// Garis masa shot ikut senarai shot pengarah (cth "wide → medium → close-up") supaya 30 s diisi kandungan baharu, bukan ulangan
+export function shotTimeline(shots: string | undefined, sec: number): string {
+  const list = (shots || "").split(/→|->|;/).map((x) => x.trim()).filter(Boolean).slice(0, 6);
+  if (list.length < 2 || sec < 12) return "";
+  const step = sec / list.length;
+  return `Timeline: ${list.map((x, k) => `${Math.round(k * step)}–${Math.round((k + 1) * step)}s ${x}`).join("; ")}.`;
+}
+export const NO_REPEAT = "NO REPETITION: every spoken line is said exactly ONCE, in the order written — never repeat a line, a shot, a camera angle or an action. After the last line, fill the remaining time with NEW silent action, reactions and camera moves that move the story forward until the scene ends.";
+
 export function scenePrompt(o: { style: string; character: string; scenes: string[]; i: number; refs: number; roles?: Roles; prev?: string; title?: string; context?: string; line?: string; lang?: string; sec?: number; dir?: Partial<Direction>; audio?: boolean }) {
   const sec = o.sec || SCENE_SEC;
   const n = o.scenes.length;
@@ -195,6 +204,8 @@ export function scenePrompt(o: { style: string; character: string; scenes: strin
       : prev ? `This scene continues directly from the previous scene: ${prev.length > 500 ? prev.slice(0, 500) + "…" : prev}` : "This is the opening scene.",
     `Scene action: ${o.scenes[o.i].length > SCENE_PROMPT_TEXT_MAX ? fitTo(o.scenes[o.i], SCENE_PROMPT_TEXT_MAX) : o.scenes[o.i]}`,
     directionPrompt(o.dir, o.audio !== false),
+    sec >= 12 ? shotTimeline(o.dir?.shots, sec) : "",
+    sec >= 12 ? NO_REPEAT : "",
     o.line?.trim() ? `Spoken audio in ${o.lang || "the same language the lines are written in"} — say these lines exactly, natural voices, lips in sync for on-screen characters, a narrator line is an off-screen voice-over: ${o.line.trim()}` : "",
     `(Descriptions may be written in Malay.) ${o.dir?.shots?.trim() ? "Follow the shot list in order with motivated cuts and camera moves" : "Smooth continuous camera movement"}, consistent lighting, wardrobe and location continuity with the previous scene. No on-screen text, subtitles, logos or watermarks.`,
   ].filter(Boolean).join(" ");

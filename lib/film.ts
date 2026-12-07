@@ -10,7 +10,7 @@ import { generate, jobStatus, downloadResult, videoModels, audioRefParam, audioR
 import { publishAudio, publishVideo, lipsyncPrompt } from "./publicAudio";
 import { updateJob } from "./db";
 import { probe } from "./editing";
-import { SCENE_SEC, LONG_SCENE_SEC, scenePrompt } from "./filmPlan";
+import { SCENE_SEC, LONG_SCENE_SEC, scenePrompt, NO_REPEAT } from "./filmPlan";
 import { audioPrompt, type Direction } from "./direction";
 import { estimateCredits } from "./cost";
 import { allocate, shotNote, beatPlan, screenSides, dramaticStage, presencePlan, sceneMusicPrompt, type Measured, type ShotKind } from "./dynPlan";
@@ -38,7 +38,7 @@ const CIN_STUCK_MS = 20 * 60000;
 const triesFor = (f: { model: string }) => (isCin(f.model) ? MAX_TRIES_CIN : MAX_TRIES);
 
 export interface SceneAudio { status: "pending" | "submitted" | "done" | "failed"; prompt: string; statusUrl?: string; tries: number; error?: string; url?: string; fit?: boolean; checked?: boolean }
-export interface Scene { i: number; text: string; via?: "cin"; cin?: number; at?: number; line?: string; dir?: Direction; aud?: SceneAudio; prompt: string; status: "pending" | "submitted" | "done" | "failed"; job?: string; charged?: number; tries: number; error?: string; noLip?: boolean; lipUsed?: boolean; retry?: number; mute?: boolean; drift?: boolean; sec?: number; from?: number; part?: number; parts?: number; kind?: ShotKind; frame?: string; safe?: boolean; cut?: boolean; flip?: boolean;
+export interface Scene { i: number; text: string; via?: "cin"; cin?: number; at?: number; rep?: number; line?: string; dir?: Direction; aud?: SceneAudio; prompt: string; status: "pending" | "submitted" | "done" | "failed"; job?: string; charged?: number; tries: number; error?: string; noLip?: boolean; lipUsed?: boolean; retry?: number; mute?: boolean; drift?: boolean; sec?: number; from?: number; part?: number; parts?: number; kind?: ShotKind; frame?: string; safe?: boolean; cut?: boolean; flip?: boolean;
   // SWD Fix: shot siap dibina semula dengan watak/prop daripada gambar (klip asal disimpan untuk Undo)
   fix?: { status: "submitted" | "done" | "failed"; call?: string; mode: FixMode; res: FixRes; images: string[]; prompt?: string; est: number; cinEst?: number; charged?: number; video?: string; tries?: number; error?: string; since?: number; backup?: boolean };
   // SWD Dub: betulkan sebutan suara model video, satu giliran bercakap pada satu masa (klip asal disimpan untuk Undo)
@@ -218,6 +218,13 @@ export async function filmTick(id: number) {
             if (st.state === "done") {
               await mkdir(clipDir(id), { recursive: true });
               await writeFile(path.join(clipDir(id), `${s.i}.mp4`), await downloadFix(key, st.url!));
+              // Semak dialog berulang (model kadang-kadang mengulang ayat untuk mengisi 30 s) → jana semula (maks 2 kali)
+              const rep = (s.rep || 0) < 2 ? await repeatedSpeech(f, s).catch(() => null) : null;
+              if (rep) {
+                s.rep = (s.rep || 0) + 1; s.status = "pending"; s.tries = Math.max(0, s.tries - 1);
+                s.error = `Repeated dialogue ("${rep.slice(0, 60)}") — regenerating (${s.rep}/2)`;
+                continue;
+              }
               s.status = "done"; s.error = undefined; s.cin = st.charged;
               await chargeHouse(f, (st.charged || draftCredits(secOf(f, s))) * CIN_USD, `SWD Cinema · film #${id} scene ${s.i + 1}`, `rgvid-cin-${id}-${s.i}-${s.retry || 0}`);
             } else if (st.state === "failed") {
@@ -283,9 +290,11 @@ export async function filmTick(id: number) {
             const key = cinKey();
             if (!key) throw new Error(NO_CIN + " (401)");
             const { id: call } = await submitDraft(key, {
-              prompt: lip ? lipsyncPrompt(s.safe ? safePrompt(s.prompt) : s.prompt, !!s.line?.trim()) : s.safe ? safePrompt(s.prompt) : s.prompt,
+              prompt: (lip ? lipsyncPrompt(s.safe ? safePrompt(s.prompt) : s.prompt, !!s.line?.trim()) : s.safe ? safePrompt(s.prompt) : s.prompt)
+                + (s.prompt.includes("NO REPETITION") ? "" : ` ${NO_REPEAT}`)
+                + (s.rep ? " IMPORTANT: the previous take repeated the same dialogue several times — say each line ONLY ONCE and keep every shot different." : ""),
               images: imgs, audio: lip ? [s.aud!.url!] : [], duration: secOf(f, s), aspect: f.aspect,
-              idem: `rgvid-film-${id}-${s.i}-${s.retry || 0}-${s.tries}`,
+              idem: `rgvid-film-${id}-${s.i}-${s.retry || 0}-${s.tries}${s.rep ? `-rep${s.rep}` : ""}`,
             });
             s.job = call; s.via = "cin"; s.at = Date.now(); s.status = "submitted"; s.error = undefined; s.lipUsed = lip; active++;
             continue;
@@ -404,6 +413,28 @@ export async function filmTick(id: number) {
   } finally {
     busy.delete(id);
   }
+}
+
+// Dialog berulang dalam klip: dengar klip (transkripsi SWD Music), cari rangkaian ≥5 perkataan yang muncul ≥2 kali
+async function repeatedSpeech(f: Film, s: Scene): Promise<string | null> {
+  const key = elKey();
+  const clip = path.join(clipDir(f.id), `${s.i}.mp4`);
+  if (!key || !existsSync(clip)) return null;
+  const mp3 = path.join(clipDir(f.id), `${s.i}.rep.mp3`);
+  await run("ffmpeg", ["-y", "-i", clip, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "libmp3lame", "-b:a", "64k", mp3], { timeout: 60000 });
+  try {
+    const heard = await transcribe(key, await readFile(mp3), isMalay(f.lang, s.text) ? "msa" : undefined);
+    // (kos semakan sangat kecil ≈$0.003 sebabak — tidak dicaj kepada pengguna supaya tiada notis bising)
+    const w = heard.words.map((x) => x.text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "")).filter(Boolean);
+    const N = 5, seen = new Map<string, number>();
+    for (let k = 0; k + N <= w.length; k++) {
+      const g = w.slice(k, k + N).join(" ");
+      const at = seen.get(g);
+      if (at != null && k - at >= N) return g; // muncul semula (tidak bertindih)
+      if (at == null) seen.set(g, k);
+    }
+    return null;
+  } finally { await rm(mp3, { force: true }); }
 }
 
 // Caj kredit Swdbot pengguna untuk kos pembekal (kunci pentadbir) + markup. Idempoten ikut `idem`.
@@ -944,6 +975,30 @@ export async function dubUndo(id: number, i: number): Promise<boolean> {
     await saveFilm(f); last.set(id, 0);
     await updateJob(id, { status: "processing", progress: 96, error: `Putting back the original voice in shot ${i + 1}…` });
     return true;
+  } finally { busy.delete(id); }
+}
+
+// Semak semua babak yang siap untuk dialog berulang; jana semula babak yang berulang (hanya bila filem siap)
+export async function fixRepeats(id: number): Promise<{ ok: boolean; scenes: number[]; error?: string }> {
+  const f0 = await loadFilm(id);
+  if (!f0 || f0.stage !== "done") return { ok: false, scenes: [], error: "Wait until the film is finished, then try again" };
+  const bad: number[] = [];
+  for (const s of f0.scenes.filter((x) => x.status === "done" && !x.cut)) if (await repeatedSpeech(f0, s).catch(() => null)) bad.push(s.i);
+  if (!bad.length) return { ok: true, scenes: [] };
+  for (let k = 0; busy.has(id) && k < 50; k++) await new Promise((r) => setTimeout(r, 200));
+  busy.add(id);
+  try {
+    const f = await loadFilm(id);
+    if (!f || f.stage !== "done") return { ok: false, scenes: [], error: "The film changed — try again" };
+    for (const s of f.scenes.filter((x) => bad.includes(x.i))) {
+      s.status = "pending"; s.tries = 0; s.retry = (s.retry || 0) + 1; s.rep = 1; s.error = undefined; s.charged = undefined; s.cin = undefined;
+      s.noLip = false; s.lipUsed = undefined; s.job = undefined; s.lip = undefined; s.drift = false;
+      for (const x of ["orig", "prefix", "predub"]) await rm(path.join(clipDir(id), `${s.i}.${x}.mp4`), { force: true });
+      s.fix = undefined; s.dub = undefined;
+    }
+    f.stage = "scenes"; await saveFilm(f); last.set(id, 0);
+    await updateJob(id, { status: "processing", progress: 50, error: `Regenerating scene(s) ${bad.map((i) => i + 1).join(", ")} — the dialogue was repeated…` });
+    return { ok: true, scenes: bad };
   } finally { busy.delete(id); }
 }
 
