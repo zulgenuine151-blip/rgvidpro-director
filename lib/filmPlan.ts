@@ -186,7 +186,11 @@ export function shotTimeline(shots: string | undefined, sec: number): string {
   const step = sec / list.length;
   return `Timeline: ${list.map((x, k) => `${Math.round(k * step)}–${Math.round((k + 1) * step)}s ${x}`).join("; ")}.`;
 }
-export const NO_REPEAT = "NO REPETITION: every spoken line is said exactly ONCE, in the order written — never repeat a line, a shot, a camera angle or an action. After the last line, fill the remaining time with NEW silent action, reactions and camera moves that move the story forward until the scene ends.";
+// Buang dialog (petikan) daripada konteks babak sebelum — jika tidak, model video menyebutnya semula
+export const stripDialog = (t: string) => t.replace(/\b\p{Lu}[\p{Lu} .'-]{0,24}:\s*["“][^"”]*["”]/gu, "").replace(/["“][^"”]{2,}["”]/g, "").replace(/\s{2,}/g, " ").trim();
+// Untuk prompt yang sudah disimpan: bersihkan bahagian "ALREADY HAPPENED …" sebelum "Scene action:"
+export const cleanPrevInPrompt = (p: string) => p.replace(/(ALREADY HAPPENED[^:]*:)([\s\S]*?)(\s+Scene action:)/, (_m, a, b, c) => `${a} ${stripDialog(b)}${c}`);
+export const NO_REPEAT = "NO REPETITION: speak ONLY this scene's own lines (never any line from earlier scenes); every spoken line is said exactly ONCE, in the order written — never repeat a line, a shot, a camera angle or an action. After the last line, fill the remaining time with NEW silent action, reactions and camera moves that move the story forward until the scene ends.";
 
 export function scenePrompt(o: { style: string; character: string; scenes: string[]; i: number; refs: number; roles?: Roles; prev?: string; title?: string; context?: string; line?: string; lang?: string; sec?: number; dir?: Partial<Direction>; audio?: boolean }) {
   const sec = o.sec || SCENE_SEC;
@@ -200,8 +204,8 @@ export function scenePrompt(o: { style: string; character: string; scenes: strin
     o.roles && (o.roles.chars || o.roles.places) ? refRules(o.roles.chars, o.roles.places, false, o.roles.names, o.roles.placeNames) : o.refs ? "Match the people, products and places in the reference images exactly." : "",
     o.roles?.chars || o.character.trim() ? "Every character keeps the same face, outfit and accessories in this scene as in all other scenes." : "",
     o.prev != null
-      ? (o.prev.trim() ? `ALREADY HAPPENED (do NOT show these actions again — continue from where they left off): ${o.prev.length > 900 ? "…" + o.prev.slice(-900) : o.prev}` : "This is the opening of the film.")
-      : prev ? `This scene continues directly from the previous scene: ${prev.length > 500 ? prev.slice(0, 500) + "…" : prev}` : "This is the opening scene.",
+      ? (o.prev.trim() ? `ALREADY HAPPENED (do NOT show these actions again and do NOT speak any of their dialogue — continue from where they left off): ${(() => { const c = stripDialog(o.prev); return c.length > 900 ? "…" + c.slice(-900) : c; })()}` : "This is the opening of the film.")
+      : prev ? `This scene continues directly from the previous scene (do NOT speak its dialogue again): ${(() => { const c = stripDialog(prev); return c.length > 500 ? c.slice(0, 500) + "…" : c; })()}` : "This is the opening scene.",
     `Scene action: ${o.scenes[o.i].length > SCENE_PROMPT_TEXT_MAX ? fitTo(o.scenes[o.i], SCENE_PROMPT_TEXT_MAX) : o.scenes[o.i]}`,
     directionPrompt(o.dir, o.audio !== false),
     sec >= 12 ? shotTimeline(o.dir?.shots, sec) : "",

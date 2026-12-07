@@ -10,7 +10,7 @@ import { generate, jobStatus, downloadResult, videoModels, audioRefParam, audioR
 import { publishAudio, publishVideo, lipsyncPrompt } from "./publicAudio";
 import { updateJob } from "./db";
 import { probe } from "./editing";
-import { SCENE_SEC, LONG_SCENE_SEC, scenePrompt, NO_REPEAT } from "./filmPlan";
+import { SCENE_SEC, LONG_SCENE_SEC, scenePrompt, NO_REPEAT, cleanPrevInPrompt } from "./filmPlan";
 import { audioPrompt, type Direction } from "./direction";
 import { estimateCredits } from "./cost";
 import { allocate, shotNote, beatPlan, screenSides, dramaticStage, presencePlan, sceneMusicPrompt, type Measured, type ShotKind } from "./dynPlan";
@@ -290,8 +290,8 @@ export async function filmTick(id: number) {
             const key = cinKey();
             if (!key) throw new Error(NO_CIN + " (401)");
             const { id: call } = await submitDraft(key, {
-              prompt: (lip ? lipsyncPrompt(s.safe ? safePrompt(s.prompt) : s.prompt, !!s.line?.trim()) : s.safe ? safePrompt(s.prompt) : s.prompt)
-                + (s.prompt.includes("NO REPETITION") ? "" : ` ${NO_REPEAT}`)
+              prompt: cleanPrevInPrompt(lip ? lipsyncPrompt(s.safe ? safePrompt(s.prompt) : s.prompt, !!s.line?.trim()) : s.safe ? safePrompt(s.prompt) : s.prompt)
+                + (s.prompt.includes("speak ONLY this scene") ? "" : ` ${NO_REPEAT}`)
                 + (s.rep ? " IMPORTANT: the previous take repeated the same dialogue several times — say each line ONLY ONCE and keep every shot different." : ""),
               images: imgs, audio: lip ? [s.aud!.url!] : [], duration: secOf(f, s), aspect: f.aspect,
               idem: `rgvid-film-${id}-${s.i}-${s.retry || 0}-${s.tries}${s.rep ? `-rep${s.rep}` : ""}`,
@@ -433,7 +433,21 @@ async function repeatedSpeech(f: Film, s: Scene): Promise<string | null> {
   try {
     const heard = await transcribe(key, await readFile(mp3), isMalay(f.lang, s.text) ? "msa" : undefined);
     // (kos semakan sangat kecil ≈$0.003 sebabak — tidak dicaj kepada pengguna supaya tiada notis bising)
-    const w = heard.words.map((x) => x.text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "")).filter(Boolean);
+    const norm = (t: string) => t.toLowerCase().split(/\s+/).map((x) => x.replace(/[^\p{L}\p{N}]/gu, "")).filter(Boolean);
+    const w = heard.words.flatMap((x) => norm(x.text));
+    // (a) dialog babak LAIN disebut dalam babak ini
+    const lines = (t: string) => [...(t || "").matchAll(/["“]([^"”]{4,})["”]/g)].map((m) => norm(m[1]));
+    const own = new Set(lines(`${s.text} ${s.line || ""}`).flatMap((l) => l.map((_, k) => l.slice(k, k + 4).join(" ")).filter((g) => g.split(" ").length === 4)));
+    const heardGrams = new Set(w.map((_, k) => w.slice(k, k + 4).join(" ")).filter((g) => g.split(" ").length === 4));
+    for (const o of f.scenes) {
+      if (o.i === s.i) continue;
+      for (const l of lines(`${o.text} ${o.line || ""}`)) {
+        const grams = l.map((_, k) => l.slice(k, k + 4).join(" ")).filter((g) => g.split(" ").length === 4 && !own.has(g));
+        const hit = grams.filter((g) => heardGrams.has(g));
+        if (hit.length >= 2 || (hit.length && grams.length <= 2)) return `${hit[0]} (from scene ${o.i + 1})`;
+      }
+    }
+    // (b) ayat yang sama diulang dalam babak ini
     const N = 5, seen = new Map<string, number>();
     for (let k = 0; k + N <= w.length; k++) {
       const g = w.slice(k, k + N).join(" ");
