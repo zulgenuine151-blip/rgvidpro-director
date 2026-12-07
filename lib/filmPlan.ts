@@ -189,7 +189,14 @@ export function shotTimeline(shots: string | undefined, sec: number): string {
 // Buang dialog (petikan) daripada konteks babak sebelum — jika tidak, model video menyebutnya semula
 export const stripDialog = (t: string) => t.replace(/\b\p{Lu}[\p{Lu} .'-]{0,24}:\s*["“][^"”]*["”]/gu, "").replace(/["“][^"”]{2,}["”]/g, "").replace(/\s{2,}/g, " ").trim();
 // Untuk prompt yang sudah disimpan: bersihkan bahagian "ALREADY HAPPENED …" sebelum "Scene action:"
-export const cleanPrevInPrompt = (p: string) => p.replace(/(ALREADY HAPPENED[^:]*:)([\s\S]*?)(\s+Scene action:)/, (_m, a, b, c) => `${a} ${stripDialog(b)}${c}`);
+export const cleanPrevInPrompt = (p: string) => p
+  .replace(/(ALREADY HAPPENED[^:]*:)([\s\S]*?)(\s+Scene action:)/, (_m, a, b, c) => `${a} ${stripDialog(b)}${c}`)
+  .replace(/(continues directly from the previous scene[^:]*:)([\s\S]*?)(\s+Scene action:)/, (_m, a, b, c) => `${a} ${stripDialog(b)}${c}`);
+// Siapa yang bercakap dalam babak ini (NAMA: "…") → hanya mereka boleh bersuara (cth panggilan telefon: sebelah lagi tidak didengar)
+export function speakersRule(text: string): string {
+  const who = [...new Set([...(text || "").matchAll(/\b(\p{Lu}[\p{Lu} .'-]{0,24}):\s*["“]/gu)].map((m) => m[1].trim()))];
+  return who.length ? `Only ${who.join(" and ")} speak${who.length === 1 ? "s" : ""} in this scene — nobody else's voice is heard (on a phone call, the other side is NOT heard).` : "";
+}
 export const NO_REPEAT = "NO REPETITION: speak ONLY this scene's own lines (never any line from earlier scenes); every spoken line is said exactly ONCE, in the order written — never repeat a line, a shot, a camera angle or an action. After the last line, fill the remaining time with NEW silent action, reactions and camera moves that move the story forward until the scene ends.";
 
 export function scenePrompt(o: { style: string; character: string; scenes: string[]; i: number; refs: number; roles?: Roles; prev?: string; title?: string; context?: string; line?: string; lang?: string; sec?: number; dir?: Partial<Direction>; audio?: boolean }) {

@@ -10,7 +10,7 @@ import { generate, jobStatus, downloadResult, videoModels, audioRefParam, audioR
 import { publishAudio, publishVideo, lipsyncPrompt } from "./publicAudio";
 import { updateJob } from "./db";
 import { probe } from "./editing";
-import { SCENE_SEC, LONG_SCENE_SEC, scenePrompt, NO_REPEAT, cleanPrevInPrompt } from "./filmPlan";
+import { SCENE_SEC, LONG_SCENE_SEC, scenePrompt, NO_REPEAT, cleanPrevInPrompt, speakersRule } from "./filmPlan";
 import { audioPrompt, type Direction } from "./direction";
 import { estimateCredits } from "./cost";
 import { allocate, shotNote, beatPlan, screenSides, dramaticStage, presencePlan, sceneMusicPrompt, type Measured, type ShotKind } from "./dynPlan";
@@ -292,6 +292,7 @@ export async function filmTick(id: number) {
             const { id: call } = await submitDraft(key, {
               prompt: cleanPrevInPrompt(lip ? lipsyncPrompt(s.safe ? safePrompt(s.prompt) : s.prompt, !!s.line?.trim()) : s.safe ? safePrompt(s.prompt) : s.prompt)
                 + (s.prompt.includes("speak ONLY this scene") ? "" : ` ${NO_REPEAT}`)
+                + ` ${speakersRule(`${s.text} ${s.line || ""}`)}`
                 + (s.rep ? " IMPORTANT: the previous take repeated the same dialogue several times — say each line ONLY ONCE and keep every shot different." : ""),
               images: imgs, audio: lip ? [s.aud!.url!] : [], duration: secOf(f, s), aspect: f.aspect,
               idem: `rgvid-film-${id}-${s.i}-${s.retry || 0}-${s.tries}${s.rep ? `-rep${s.rep}` : ""}`,
@@ -1036,6 +1037,7 @@ export async function regenScene(id: number, i: number): Promise<boolean> {
     if (!s) return false;
     s.status = "pending"; s.tries = 0; s.retry = (s.retry || 0) + 1; s.error = undefined; s.charged = undefined; s.cin = undefined;
     s.noLip = false; s.lipUsed = undefined; s.job = undefined; s.lip = undefined; s.drift = false; s.mute = false;
+    s.rep = undefined; // semakan ulangan dijalankan semula untuk ambilan baharu
     await rm(path.join(clipDir(id), `${i}.orig.mp4`), { force: true });
     await rm(path.join(clipDir(id), `${i}.prefix.mp4`), { force: true }); s.fix = undefined;
     await rm(path.join(clipDir(id), `${i}.predub.mp4`), { force: true }); s.dub = undefined;
