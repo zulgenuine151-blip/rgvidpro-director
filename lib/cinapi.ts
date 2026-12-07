@@ -67,7 +67,12 @@ export async function checkCinKey(key: string) {
   if (status >= 500) throw new Error(cinError(status, d));
 }
 
+// Model edit menjana runut bunyi sendiri; muzik boleh gagal semakan hak cipta → minta bunyi suasana sahaja
+// (audio asal klip tetap digunakan semasa dicantum semula)
+const NO_MUSIC = " Ambient sound only, no music, no singing.";
+export const RETRYABLE = /temporarily|unavailable|busy|copyright|rate limit|timeout|took too long|try again/i;
 export async function submitFix(key: string, r: { video: string; images: string[]; prompt?: string; mode: FixMode; res: FixRes }): Promise<{ id: string; price?: number }> {
+  r = { ...r, prompt: `${(r.prompt || "").trim().slice(0, 1450)}${NO_MUSIC}` };
   let model = "recreate", input: Record<string, unknown>;
   if (r.mode === "smart_edit") {
     // Port input: video_urls (1 MP4, 4–30 s), prompt (wajib, ≤2000), image_urls (0–4, pilihan), resolution

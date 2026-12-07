@@ -21,7 +21,7 @@ import { isActionScene } from "./dynPlan";
 import { elKey, composeMusic, transcribe, cloneVoice, deleteVoice, speak, NO_EL, dubKey, dubCredits, isolateVoice, soundEffect } from "./elevenlabs";
 import { userKey } from "./userkey";
 import { credits as swdCredits, chargeCredits } from "./swdbot";
-import { cinKey, submitFix, fixStatus, downloadFix, NO_CIN, fixCredits, FIX_MIN, FIX_MAX, type FixMode, type FixRes, isCin, cinDraftModel, submitDraft, draftStatus, draftCredits, CIN_USD } from "./cinapi";
+import { cinKey, submitFix, fixStatus, downloadFix, NO_CIN, fixCredits, FIX_MIN, FIX_MAX, type FixMode, type FixRes, isCin, cinDraftModel, submitDraft, draftStatus, draftCredits, CIN_USD, RETRYABLE } from "./cinapi";
 import { usdToCredits, currentOwner } from "./userkey";
 import { notify } from "./notices";
 import { AUDIO_PER_SEC_USD, nereoKey, submitAudio, audioStatus, downloadAudio, NO_NEREO, submitLipsync, videoStatus, estimateLipsync, submitStems } from "./nereo";
@@ -40,7 +40,7 @@ const triesFor = (f: { model: string }) => (isCin(f.model) ? MAX_TRIES_CIN : MAX
 export interface SceneAudio { status: "pending" | "submitted" | "done" | "failed"; prompt: string; statusUrl?: string; tries: number; error?: string; url?: string; fit?: boolean; checked?: boolean }
 export interface Scene { i: number; text: string; via?: "cin"; cin?: number; at?: number; line?: string; dir?: Direction; aud?: SceneAudio; prompt: string; status: "pending" | "submitted" | "done" | "failed"; job?: string; charged?: number; tries: number; error?: string; noLip?: boolean; lipUsed?: boolean; retry?: number; mute?: boolean; drift?: boolean; sec?: number; from?: number; part?: number; parts?: number; kind?: ShotKind; frame?: string; safe?: boolean; cut?: boolean; flip?: boolean;
   // SWD Fix: shot siap dibina semula dengan watak/prop daripada gambar (klip asal disimpan untuk Undo)
-  fix?: { status: "submitted" | "done" | "failed"; call?: string; mode: FixMode; res: FixRes; images: string[]; prompt?: string; est: number; cinEst?: number; charged?: number; error?: string; since?: number; backup?: boolean };
+  fix?: { status: "submitted" | "done" | "failed"; call?: string; mode: FixMode; res: FixRes; images: string[]; prompt?: string; est: number; cinEst?: number; charged?: number; video?: string; tries?: number; error?: string; since?: number; backup?: boolean };
   // SWD Dub: betulkan sebutan suara model video, satu giliran bercakap pada satu masa (klip asal disimpan untuk Undo)
   dub?: { status?: "working" | "done" | "failed"; error?: string; since?: number; turns?: DubTurn[]; heardSec?: number; charged?: number; est?: number };
   lip?: { status: "pending" | "submitted" | "done" | "failed"; statusUrl?: string; tries: number; error?: string } }
@@ -671,7 +671,7 @@ export async function startFix(id: number, i: number, o: { images: string[]; pro
     let r: { id: string; price?: number };
     try { r = await submitFix(key, { video, images: o.images, prompt: o.prompt, mode: o.mode, res: o.res }); }
     catch (e: any) { return { ok: false, error: e.message }; }
-    s.fix = { status: "submitted", call: r.id, mode: o.mode, res: o.res, images: o.images.slice(0, 4), prompt: o.prompt, est: need, cinEst: Math.max(r.price || 0, est), since: Date.now(), backup: s.fix?.backup };
+    s.fix = { status: "submitted", call: r.id, mode: o.mode, res: o.res, images: o.images.slice(0, 4), prompt: o.prompt, est: need, cinEst: Math.max(r.price || 0, est), since: Date.now(), backup: s.fix?.backup, video, tries: 1 };
     f.stage = "fixing";
     await saveFilm(f);
     last.set(id, 0);
@@ -699,7 +699,17 @@ async function fixTick(f: Film) {
     return;
   }
   if (st.state !== "done") {
-    fx.status = "failed"; fx.error = st.state === "running" ? "the edit took too long" : st.error;
+    const err = st.state === "running" ? "the edit took too long" : st.error || "";
+    // "Regenerate sampai jadi": ralat sementara / hak cipta muzik → hantar semula (maks 4 percubaan, gagal dipulangkan)
+    if (key && fx.video && RETRYABLE.test(err) && (fx.tries || 1) < 4) {
+      try {
+        const r = await submitFix(key, { video: fx.video, images: fx.images, prompt: fx.prompt, mode: fx.mode, res: fx.res });
+        fx.call = r.id; fx.since = Date.now(); fx.tries = (fx.tries || 1) + 1; fx.error = undefined; await saveFilm(f);
+        await updateJob(id, { status: "processing", progress: 94, error: `Retrying shot ${s.i + 1} (try ${fx.tries})…` });
+        return;
+      } catch {}
+    }
+    fx.status = "failed"; fx.error = err;
     return back(`Shot ${s.i + 1} could not be fixed: ${fx.error}. The film was not changed.`);
   }
   try {

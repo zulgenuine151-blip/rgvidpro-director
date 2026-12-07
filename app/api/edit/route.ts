@@ -133,7 +133,7 @@ async function smartEdit(b: any, src: string, info: { duration: number; width: n
       .filter((x: unknown): x is string => typeof x === "string" && x.startsWith("data:image/")).slice(0, 4);
     const images = await Promise.all(refs.map((r, i) => uploadImage(r, `smart-ref-${job.id}-${i + 1}.jpg`)));
     const r = await submitFix(key, { video, images, prompt, mode: "smart_edit", res });
-    await updateJob(job.id, { provider_job_id: `cin:${r.id}`, status: "processing", progress: 5, error: `SWD Smart Edit is editing seconds ${start}–${end} (about ${need} Swdbot credits)… usually 3–10 min.` });
+    await updateJob(job.id, { inputs: { ...job.inputs, video, images: JSON.stringify(images), tries: "1" }, provider_job_id: `cin:${r.id}`, status: "processing", progress: 5, error: `SWD Smart Edit is editing seconds ${start}–${end} (about ${need} Swdbot credits)… usually 3–10 min.` });
     return NextResponse.json({ id: job.id });
   } catch (e: any) {
     await updateJob(job.id, { status: "failed", error: String(e.message || e).slice(0, 500) });
