@@ -20,18 +20,18 @@ const ERR: Record<string, string> = {
   GENERATION_FAILED: "SWD Voice failed to generate (charge refunded)",
   MEDIA_UNREADABLE: "Voice reference file could not be read",
 };
-function nereoError(status: number, d: any) {
+function nereoError(status: number, d: any, label = "SWD Voice") {
   const code = String(d?.error?.code || d?.code || d?.error || "");
-  if (status === 401 || status === 403) return "SWD Voice API key rejected — check it in the 🔑 API Key menu";
+  if (status === 401 || status === 403) return `${label} is not available right now — please contact the admin.`;
   const known = Object.keys(ERR).find((k) => code.includes(k) || JSON.stringify(d || {}).includes(k));
-  if (known) return ERR[known];
+  if (known) return ERR[known].replace(/SWD Voice/g, label);
   const msg = d?.error?.message || d?.message || (typeof d?.error === "string" ? d.error : "");
   // Jangan dedahkan nama enjin/pembekal sebenar dalam mesej ralat yang dilihat pengguna
-  const clean = String(msg).replace(/seed[\s_-]*audio[\s_-]*[\d.]*|byteplus|bytedance|doubao|volc\w*|nereo(\.io)?|https?:\/\/\S+/gi, "voice engine").slice(0, 160);
-  return `SWD Voice error (${status}${msg ? ": " + clean : ""})`;
+  const clean = String(msg).replace(/seed[\s_-]*audio[\s_-]*[\d.]*|byteplus|bytedance|doubao|volc\w*|nereo(\.io)?|kling[\w.\s-]*|gemini[\w.\s-]*|google|https?:\/\/\S+/gi, "engine").slice(0, 160);
+  return `${label} error (${status}${msg ? ": " + clean : ""})`;
 }
 
-async function call(path: string, key: string, body?: unknown) {
+async function call(path: string, key: string, body?: unknown, label?: string) {
   const res = await fetch(BASE + path, {
     method: body ? "POST" : "GET",
     cache: "no-store",
@@ -41,7 +41,7 @@ async function call(path: string, key: string, body?: unknown) {
   });
   const text = await res.text();
   let d: any; try { d = JSON.parse(text); } catch { d = { raw: text.slice(0, 200) }; }
-  if (!res.ok) throw new Error(nereoError(res.status, d));
+  if (!res.ok) throw new Error(nereoError(res.status, d, label));
   return d;
 }
 
@@ -143,4 +143,33 @@ export async function videoStatus(key: string, statusUrl: string): Promise<Audio
     return url ? { state: "completed", url: String(url) } : { state: "failed", error: "SWD Voice finished but returned no video" };
   }
   return { state: "failed", error: nereoError(200, d) };
+}
+
+// ===== SWD Smart Edit sandaran — edit video sebenar (gerakan & masa kekal), maks 15 s setiap permintaan =====
+// Docs: https://api.nereo.io/models/kling/kling-3.0-omni/image-to-video (video-edit)
+//       https://api.nereo.io/models/google/gemini-omni-flash-1.2/text-to-video (video-edit)
+export interface EditModel { id: string; usdPerSec: number; maxSec: number; minSec: number; maxImages: number; maxPrompt: number }
+export const EDIT_MODELS: EditModel[] = [
+  { id: "kling/kling-3.0-omni", usdPerSec: 0.114, maxSec: 15, minSec: 3, maxImages: 4, maxPrompt: 3000 },
+  { id: "google/gemini-omni-flash-1.2", usdPerSec: 0.0512, maxSec: 15, minSec: 1, maxImages: 5, maxPrompt: 20000 },
+];
+const EDIT_LABEL = "SWD Smart Edit";
+export async function submitVideoEdit(key: string, model: number, r: { video_url: string; prompt: string; images?: string[]; aspect?: string }): Promise<{ statusUrl: string }> {
+  const m = EDIT_MODELS[model];
+  if (!m) throw new Error(`${EDIT_LABEL}: no backup engine left`);
+  const imgs = (r.images || []).filter(Boolean).slice(0, m.maxImages);
+  const body: Record<string, unknown> = { prompt: r.prompt.slice(0, m.maxPrompt), video_url: r.video_url, resolution: "720p" };
+  // Tanpa gambar rujukan: nisbah ikut video asal; dengan gambar: nisbah tetap (syarat model)
+  body.aspect_ratio = imgs.length && model === 0 ? (["16:9", "9:16", "1:1"].includes(r.aspect || "") ? r.aspect : "16:9") : "auto";
+  if (imgs.length) body.reference_image_urls = imgs;
+  const d = await call(`/${m.id}/video-edit`, key, body, EDIT_LABEL);
+  let statusUrl = String(d?.status_url ?? "");
+  if (statusUrl && statusUrl.startsWith("/")) statusUrl = NEREO_ORIGIN + statusUrl;
+  if (!statusUrl && d?.request_id) statusUrl = `${BASE}/requests/${encodeURIComponent(String(d.request_id))}`;
+  if (!statusUrl) throw new Error(`${EDIT_LABEL} did not return a status`);
+  return { statusUrl };
+}
+export async function editStatus(key: string, statusUrl: string): Promise<AudioState> {
+  const st = await videoStatus(key, statusUrl);
+  return st.error ? { ...st, error: st.error.replace(/SWD Voice/g, EDIT_LABEL) } : st;
 }

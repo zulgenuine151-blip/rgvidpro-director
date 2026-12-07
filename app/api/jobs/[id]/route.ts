@@ -13,6 +13,7 @@ import { writeFile, mkdir } from "fs/promises";
 import path from "path";
 import { currentOwner, owns } from "@/lib/userkey";
 import { filmTick, filmCredits } from "@/lib/film";
+import { startSlotBackup, tickSlotBackup } from "@/lib/slotBackup";
 import { loadSound, soundActive, soundFirstWaiting, soundTick } from "@/lib/sound";
 
 export const runtime = "nodejs";
@@ -49,6 +50,16 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
     return NextResponse.json(publicJob(await getJob(id)));
   }
   const recently = Date.now() - (lastCheck.get(id) || 0) < 12000; // Swdbot syorkan poll 15–30s
+  // ✨ Smart Edit — enjin sandaran
+  if (job.provider_job_id?.startsWith("ne:")) {
+    if (pending && !recently && !busy.has(id)) {
+      busy.add(id); lastCheck.set(id, Date.now());
+      try { await tickSlotBackup(id); job = (await getJob(id))!; }
+      catch (e: any) { return NextResponse.json(publicJob({ ...job, warning: e.message })); }
+      finally { busy.delete(id); }
+    }
+    return NextResponse.json(publicJob(job));
+  }
   // ✨ Smart Edit (SWD Fix / cinAPI): muat turun bahagian yang disunting, kemudian cantum ke video asal
   if (job.provider_job_id?.startsWith("cin:")) {
     if (pending && !recently && !busy.has(id)) {
@@ -66,10 +77,13 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
           try { await finishEdit(id, job.inputs); } catch (e: any) { note = `Edited part is ready but failed to splice: ${e.message}`.slice(0, 500); }
           if (job.inputs?.captions !== "off") { const c = await captionVideo(id, { userKey: userKey(), note: `edit #${id}` }); if (c.ok) note += " Captions added."; }
           await updateJob(id, { status: "completed", progress: 100, result_url: `/api/media/${id}`, error: note, ...(charged != null ? { credits: charged } : {}) });
-        } else if (st.state === "failed") {
+        } else if (st.state === "failed" || (st.state === "running" && Date.now() - new Date(job.created_at || Date.now()).getTime() > 15 * 60000 && !job.inputs?.mainError)) {
           const tries = Number(job.inputs?.tries || 1);
           let again = false;
-          if (job.inputs?.video && RETRYABLE.test(st.error || "") && tries < 4) {
+          // Enjin utama gagal / terlalu lama → terus guna enjin sandaran
+          try { again = await startSlotBackup(id, st.error || "the edit took too long"); } catch {}
+          if (!again && st.state === "running") { job = (await getJob(id))!; return NextResponse.json(publicJob(job)); }
+          if (!again && job.inputs?.video && RETRYABLE.test(st.error || "") && tries < 4) {
             try {
               const r = await submitFix(key, { video: job.inputs.video, images: JSON.parse(job.inputs.images || "[]"), prompt: job.prompt, mode: "smart_edit", res: job.inputs.res === "720p" ? "720p" : "480p" });
               await updateJob(id, { provider_job_id: `cin:${r.id}`, inputs: { ...job.inputs, tries: String(tries + 1) }, progress: 5, error: `Retrying SWD Smart Edit (try ${tries + 1})…` });
