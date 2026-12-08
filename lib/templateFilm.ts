@@ -7,11 +7,12 @@ import { saveFilm, filmTick, audioCapable, musicCues, NO_MODEL_MUSIC, type Film 
 import { elKey } from "./elevenlabs";
 import { audioPrompt } from "./direction";
 import { refRules, arrangeRefs, NO_SWD_VOICE, type Roles } from "./refs";
+import { planStory, shotPart, storyField } from "./storyPlan";
 import { dialogLines, placeLines, shotBeat, splitDialogShots, splitNote, type ShotPlan } from "./shots";
 
 const NO_TEXT = "No on-screen text, subtitles, logos or watermarks.";
 
-function shotPrompt(o: { base: string; k: number; n: number; sec: number; total: number; refs: number; roles?: Roles; line: string; shotsMode: boolean; lang: string; beat: string; solo?: string }) {
+function shotPrompt(o: { base: string; k: number; n: number; sec: number; total: number; refs: number; roles?: Roles; line: string; shotsMode: boolean; lang: string; beat: string; solo?: string; phased?: boolean }) {
   const speaker = o.line.match(/^\s*([^:"“]{1,30})\s*:/)?.[1]?.trim();
   return [
     o.base,
@@ -20,7 +21,9 @@ function shotPrompt(o: { base: string; k: number; n: number; sec: number; total:
     o.solo || "",
     o.sec >= 20 ? `Within these ${o.sec} seconds use 2–3 consecutive camera set-ups with natural cuts so the shot never feels static.` : "",
     o.k > 0 ? "Continue smoothly from the previous shot." : "",
-    "Keep the same people (face, age, hair, clothing), products, place, lighting, colour grade and style in every shot.",
+    o.phased
+      ? "Keep the same person's identity (face, age, glasses) in every shot; her look, outfit, world and setting follow THIS part of the story only — do not show other parts of the story in this shot."
+      : "Keep the same people (face, age, hair, clothing), products, place, lighting, colour grade and style in every shot.",
     o.roles && (o.roles.chars || o.roles.places) ? refRules(o.roles.chars, o.roles.places, true, o.roles.names, o.roles.placeNames) : o.refs ? "Match the people, products and places in the reference images exactly." : "",
     o.line
       ? (o.shotsMode || o.solo) && speaker && !/NARRAT/i.test(speaker)
@@ -34,6 +37,8 @@ function shotPrompt(o: { base: string; k: number; n: number; sec: number; total:
 export async function startTemplateFilm(o: {
   owner: string; slug: string; name: string; prompt: string; inputs: Record<string, string>; images: string[]; places?: string[]; charNames?: string[]; placeNames?: string[];
   model: VideoModel; aspect: string; resolution: string; plan: ShotPlan; dialog: string; nereo: boolean; music?: boolean;
+  // Jana semula (pentadbir): guna semula gambar rujukan yang sudah dimuat naik
+  reuse?: { imageUrls: string[]; chars: number; places: number };
 }): Promise<{ id: number; error?: string }> {
   const { model: m, plan } = o;
   const lang = "the same language the lines are written in";
@@ -50,10 +55,14 @@ export async function startTemplateFilm(o: {
     inputs: { ...o.inputs, title, tpl: o.slug, scenes: String(subs.length) },
   });
   try {
-    const ar = arrangeRefs(o.images, o.places || [], Math.max(0, m.maxImages || 0));
-    const imageUrls = await Promise.all(ar.urls.map((img, i) => uploadImage(img, `tpl-${job.id}-ref-${i + 1}.jpg`)));
+    const ar = o.reuse ? { urls: o.reuse.imageUrls, chars: o.reuse.chars, places: o.reuse.places } : arrangeRefs(o.images, o.places || [], Math.max(0, m.maxImages || 0));
+    const imageUrls = o.reuse ? o.reuse.imageUrls : await Promise.all(ar.urls.map((img, i) => uploadImage(img, `tpl-${job.id}-ref-${i + 1}.jpg`)));
     const roles: Roles = { chars: ar.chars, places: ar.places, names: o.charNames?.slice(0, ar.chars), placeNames: o.placeNames?.slice(0, ar.places) };
     const n = subs.length, sec = plan.sec, N0 = plan.shots;
+    // Cerita berperingkat ("before the final chorus … on the chorus …"): setiap shot hanya dapat bahagiannya
+    const story = n >= 3 ? storyField(o.inputs, o.prompt) : null;
+    const sp = story ? planStory(story) : null;
+    const baseFor = (i: number) => (sp && story ? o.prompt.replace(story, () => shotPart(sp, i, n).text) : o.prompt);
     const film: Film = {
       id: job.id, model: m.id, aspect: o.aspect, resolution: o.resolution, duration: sec, imageUrls, refChars: ar.chars, refPlaces: ar.places, stage: "scenes", created: new Date().toISOString(),
       title, story: o.prompt.slice(0, 4000), character: "", style: "Cinematic", lang,
@@ -72,7 +81,7 @@ export async function startTemplateFilm(o: {
           aud: sound === "nereo" && (!shotsMode || line)
             ? { status: "pending" as const, tries: 0, prompt: audioPrompt({ sec: s2, text: `${o.prompt.slice(0, 600)} — ${text}`, line, lang, voices: [], voiceNotes: "", i, n }) }
             : undefined,
-          prompt: shotPrompt({ base: o.prompt, k: i, n, sec: s2, total, refs: imageUrls.length, roles, line, shotsMode, lang, beat, solo }),
+          prompt: shotPrompt({ base: baseFor(i), k: i, n, sec: s2, total, refs: imageUrls.length, roles, line, shotsMode, lang, beat, solo, phased: !!sp }),
         };
       }),
     };

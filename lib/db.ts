@@ -60,7 +60,7 @@ export function createJob(j: { template: string; model: string; prompt: string; 
   });
 }
 
-export function updateJob(id: number, f: Partial<Pick<Job, "provider_job_id" | "status" | "progress" | "result_url" | "error" | "credits" | "inputs">>) {
+export function updateJob(id: number, f: Partial<Pick<Job, "provider_job_id" | "status" | "progress" | "result_url" | "error" | "credits" | "inputs" | "owner">>) {
   return locked((s) => {
     const job = s.jobs.find((x) => x.id === id);
     if (job) Object.assign(job, f, { updated_at: new Date().toISOString() });
