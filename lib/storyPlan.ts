@@ -108,7 +108,7 @@ export function shotPart(p: StoryPlan, k: number, n: number): { text: string; ph
   const g = p.globals.length ? `${p.globals.join(" ")} ` : "";
   const text = transition
     ? `${g}THIS SHOT IS THE TRANSITION: it opens in this look — ${p.phases[phase - 1]} — and then, partway through the shot: ${p.phases[phase]} After the transition stay in the new look until the end of the shot.`
-    : `${g}THIS PART OF THE VIDEO ONLY: ${p.phases[phase]}`;
+    : `${g}THIS PART OF THE VIDEO ONLY: ${p.phases[phase]}${p.trans.includes(phase) ? " The change has ALREADY happened before this shot: she is in the new look for the whole shot — do not show the change again." : ""}`;
   return { text, phase, transition };
 }
 
