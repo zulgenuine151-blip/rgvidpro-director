@@ -6,7 +6,7 @@ import { publicOrigin } from "./publicAudio";
 import { saveFilm, filmTick, audioCapable, musicCues, NO_MODEL_MUSIC, type Film } from "./film";
 import { elKey } from "./elevenlabs";
 import { audioPrompt } from "./direction";
-import { refRules, arrangeRefs, NO_SWD_VOICE, type Roles } from "./refs";
+import { refRules, refRulesPhased, arrangeRefs, NO_SWD_VOICE, type Roles } from "./refs";
 import { planStory, shotPart, storyField } from "./storyPlan";
 import { dialogLines, placeLines, shotBeat, splitDialogShots, splitNote, type ShotPlan } from "./shots";
 
@@ -24,7 +24,8 @@ function shotPrompt(o: { base: string; k: number; n: number; sec: number; total:
     o.phased
       ? "Keep the same person's identity (face, age, glasses) in every shot; her look, outfit, world and setting follow THIS part of the story only — do not show other parts of the story in this shot."
       : "Keep the same people (face, age, hair, clothing), products, place, lighting, colour grade and style in every shot.",
-    o.roles && (o.roles.chars || o.roles.places) ? refRules(o.roles.chars, o.roles.places, true, o.roles.names, o.roles.placeNames) : o.refs ? "Match the people, products and places in the reference images exactly." : "",
+    o.phased && o.roles && (o.roles.chars || o.roles.places) ? refRulesPhased(o.roles.chars, o.roles.places, o.roles.names, o.roles.placeNames)
+    : o.roles && (o.roles.chars || o.roles.places) ? refRules(o.roles.chars, o.roles.places, true, o.roles.names, o.roles.placeNames) : o.refs ? "Match the people, products and places in the reference images exactly." : "",
     o.line
       ? (o.shotsMode || o.solo) && speaker && !/NARRAT/i.test(speaker)
         ? `${speaker} speaks on camera, face clearly visible, lips in sync, in ${o.lang}: ${o.line}. Nobody else talks.`
