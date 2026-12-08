@@ -23,7 +23,7 @@ export async function POST(req: Request) {
   if (b.transfer) {
     const to = job.inputs?.giftTo;
     if (!to) return NextResponse.json({ error: "Not a gifted regeneration" }, { status: 400 });
-    if (job.status !== "done") return NextResponse.json({ error: `Not finished yet (${job.status})` }, { status: 409 });
+    if (!["done", "completed"].includes(job.status)) return NextResponse.json({ error: `Not finished yet (${job.status})` }, { status: 409 });
     await updateJob(id, { owner: to, credits: 0 });
     return NextResponse.json({ ok: true, owner: to });
   }
