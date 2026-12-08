@@ -52,6 +52,20 @@ export function refRules(chars: number, places: number, mixed = false, names?: s
   return out.join(" ");
 }
 
+// Cerita berperingkat (contoh: anak patung → manusia sebenar): gambar watak mungkin rupa berbeza bagi watak yang sama,
+// jadi setiap shot guna HANYA rupa & lokasi yang sepadan dengan bahagian cerita shot itu
+export function refRulesPhased(chars: number, places: number, names?: string[], placeNames?: string[]) {
+  const out: string[] = [];
+  const map = castMap(chars, places, names, placeNames);
+  if (map) out.push(map);
+  if (chars) out.push(
+    `CHARACTER REFERENCES (reference ${span(1, chars)}): these images may show the main character in DIFFERENT LOOKS for different parts of the story (for example a toy/doll version and a real live-action version). In this shot show ONLY the look that matches THIS part of the story, copying that image's face, hijab or hairstyle, outfit and accessories exactly.` +
+    ` Never show two looks of the same character in one frame (except during a transition, one after the other), and keep her identity (face, glasses, age) recognisable across looks.`);
+  if (places) out.push(
+    `LOCATION REFERENCES (reference ${span(chars + 1, places)}): use only the location photo(s) that fit THIS part of the story (toy/miniature sets for the toy part, real places for the live-action part), matching the chosen photo's layout, decor and colours.`);
+  return out.join(" ");
+}
+
 // ── Senarai watak & lokasi daripada jawapan ChatGPT / Claude ──
 export interface CastItem { name: string; desc: string }
 const HEAD = /^\s*[*#>\-\s]*\**\s*(characters?|watak|cast|pelakon|locations?|lokasi|tempat|places?|settings?)\s*\**\s*[:\-–—]\s*(.*)$/i;
