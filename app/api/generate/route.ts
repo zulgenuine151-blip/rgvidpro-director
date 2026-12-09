@@ -9,7 +9,8 @@ import { currentOwner, NO_KEY } from "@/lib/userkey";
 import { saveSound } from "@/lib/sound";
 import { TEMPLATE_DURATIONS, templateLayout } from "@/lib/shots";
 import { arrangeRefs, refRules, MAX_PLACE_IMAGES, PLACE_REQUIRED, NO_PLACE_SLOT, NO_SWD_VOICE } from "@/lib/refs";
-import { startTemplateFilm } from "@/lib/templateFilm";
+import { startTemplateFilm, CHAINED } from "@/lib/templateFilm";
+import { saveSong } from "@/lib/song";
 import { isCin, cinDraftModel, cinKey, NO_CIN } from "@/lib/cinapi";
 
 export const runtime = "nodejs";
@@ -62,7 +63,14 @@ export async function POST(req: Request) {
     // Drama dengan muzik latar SWD Voice: guna enjin filem (walaupun satu shot) supaya muzik boleh dicampur
     // Template drama: dialog daripada model video, muzik & SFX daripada SWD Music sahaja (tiada SWD Voice)
     const music = NO_SWD_VOICE.has(t.slug) && body.music === true && !!elKey() && !!info;
-    if ((music || cin) && !plan.multi) plan = { ...plan, multi: true };
+    // Music Video: lagu rujukan pengguna (hanya template ini) — sentiasa melalui enjin filem supaya lagu dipotong ikut shot
+    // dan dipasang semula sebagai runut bunyi penuh selepas dicantum
+    let song: { file: string; dur: number } | undefined;
+    if (t.slug === "music-video" && typeof body.song === "string" && body.song.startsWith("data:audio/") && info) {
+      try { song = await saveSong(body.song); }
+      catch (e: any) { return NextResponse.json({ error: e.message || "Could not read the song file." }, { status: 400 }); }
+    }
+    if ((music || cin || song) && !plan.multi) plan = { ...plan, multi: true };
     if (!plan.multi || !info) duration = plan.sec;
     // Gambar tempat (lokasi tetap) dihantar berasingan; wajib untuk template cerita/drama
     const places = (Array.isArray(body.places) ? body.places : []).filter((x: unknown): x is string => typeof x === "string" && x.startsWith("data:image/") && x.length < 8_000_000).slice(0, MAX_PLACE_IMAGES);
@@ -77,7 +85,7 @@ export async function POST(req: Request) {
     // Satu shot: peraturan watak & tempat terus dalam prompt (berbilang shot: ditambah pada setiap shot oleh templateFilm)
     if (!(plan.multi && info) && ar.urls.length && t.slug !== "photo-animate") prompt += " " + refRules(ar.chars, ar.places, true, charNames?.slice(0, ar.chars), placeNames?.slice(0, ar.places));
     if (plan.multi && info) {
-      const r = await startTemplateFilm({ owner, slug: t.slug, name: t.name, prompt, inputs: textInputs, images, places: NO_PLACE_SLOT.has(t.slug) ? [] : places, charNames, placeNames, model: info, aspect, resolution, plan, dialog: dialogIn, nereo: nereoOn, music });
+      const r = await startTemplateFilm({ owner, slug: t.slug, name: t.name, prompt, inputs: textInputs, images, places: NO_PLACE_SLOT.has(t.slug) ? [] : places, charNames, placeNames, model: info, aspect, resolution, plan, dialog: dialogIn, nereo: nereoOn, music, song });
       return NextResponse.json(r, { status: r.error ? 502 : 200 });
     }
     const job = await createJob({ template: t.slug, model, prompt, inputs: textInputs, aspect, owner });
