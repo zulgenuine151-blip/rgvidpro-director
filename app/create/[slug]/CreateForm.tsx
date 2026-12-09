@@ -240,7 +240,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
                   <CastPlaceRefs chars={images} setChars={setImages} places={places} setPlaces={(v) => { setPlaces(v); if (v.length) setPlaceMiss(false); }}
                     showPlace={placeSlot} placeRequired={placeReq} maxImages={modelMax || undefined} missingPlace={placeMiss}
                     charLabel="Characters & product" charHint={modelMax === 1 ? "this model only uses the first image (start frame)" : "full-body photo per character, plus product photos"}
-                    charDesc={vals.character || vals.who || vals.wearer || vals.talent || ""} placeDesc={vals.location || vals.setting || vals.place || ""} />
+                    charDesc={vals.character || vals.who || vals.wearer || vals.talent || ""} placeDesc={vals.location || vals.setting || vals.place || ""} style={vals.style || ""} />
                   )}
                 </div>
                 )
