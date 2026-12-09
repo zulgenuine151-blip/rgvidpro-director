@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { fmtRM, voiceRM, usdToRM } from "@/lib/voicePrice";
-import { voiceCredits, musicCredits, sfxCredits } from "@/lib/swdPrice";
+import { musicCredits, sfxCredits } from "@/lib/swdPrice";
 import { estimateCredits } from "@/lib/cost";
 import { setLivePrices, type Price } from "@/lib/prices";
 import { useRouter } from "next/navigation";
@@ -113,23 +113,13 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
   const resChoices = (cur?.resolutions || []).filter((r) => r === "480p" || r === "720p");
 
   const set = (k: string, v: string) => setVals((p) => ({ ...p, [k]: v }));
-  // Bunyi SWD Voice: automatik jika kunci SWD Voice disambung
-  const [nereoOn, setNereoOn] = useState<boolean | null>(null);
-  const [sound, setSound] = useState(true);
-  const [dialog, setDialog] = useState("");
-  // Dialog dengan SWD Voice: tukar ke enjin termurah yang boleh lip-sync
-  useEffect(() => {
-    if (!nereoOn || !sound || !dialog.trim() || lipOk) return;
-    const est = (m: (typeof models)[number]) => estimateCredits(m, duration, resFor(m)) ?? 9e9;
-    const best = models.filter((m) => m.lipsync).sort((a, b) => est(a) - est(b))[0];
-    if (best) setModel(best.id);
-  }, [nereoOn, sound, dialog, lipOk]);
+  // SWD Voice audio-dahulu telah dibuang: suara & bunyi daripada model video sendiri
+  const nereoOn = false, sound = false, dialog = "";
   // Template drama/filem: suara daripada model video sendiri (tiada SWD Voice)
   const noVoice = NO_SWD_VOICE.has(tpl.slug);
   const [music, setMusic] = useState(false);
   const [elOn, setElOn] = useState<boolean | null>(null);
   useEffect(() => { fetch("/api/key/music", { cache: "no-store" }).then((r) => r.json()).then((d) => { setElOn(!!d.connected); if (d.connected) setMusic(true); }).catch(() => setElOn(false)); }, []);
-  useEffect(() => { fetch("/api/key/nereo", { cache: "no-store" }).then((r) => r.json()).then((d) => setNereoOn(!!d.connected)).catch(() => setNereoOn(false)); }, []);
 
   // Durasi lebih panjang daripada had model → beberapa shot dicantum
   const durs = cur?.durations?.length ? cur.durations : model.startsWith("veo-") ? [8] : [5, 10];
@@ -250,7 +240,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
             <select className="input [color-scheme:dark]" value={model} onChange={(e) => setModel(e.target.value)}>
               {Array.from(new Set(models.map((m) => m.group || "Model"))).map((g) => (
                 <optgroup key={g} label={g}>
-                  {models.filter((m) => (m.group || "Model") === g).map((m) => <option key={m.id} value={m.id}>{m.label}{nereoOn && m.lipsync ? " 👄" : ""}{(() => { const r = resFor(m); const c = creditsFor(m, r); return c != null ? ` · ≈${m.wallet ? Math.ceil(c) : Number(c.toFixed(2))} ${m.wallet ? m.wallet + " " : ""}credits${r ? ` @ ${r}` : ""}` : ""; })()}</option>)}
+                  {models.filter((m) => (m.group || "Model") === g).map((m) => <option key={m.id} value={m.id}>{m.label}{(() => { const r = resFor(m); const c = creditsFor(m, r); return c != null ? ` · ≈${m.wallet ? Math.ceil(c) : Number(c.toFixed(2))} ${m.wallet ? m.wallet + " " : ""}credits${r ? ` @ ${r}` : ""}` : ""; })()}</option>)}
                 </optgroup>
               ))}
             </select>
@@ -267,25 +257,6 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
                 <p className="text-xs text-zinc-500">🎵 Background music is not available right now.</p>
               ) : null}
             </div>
-          ) : nereoOn ? (
-            <div className="space-y-2 rounded-2xl border border-brand/20 bg-brand/[.05] p-3">
-              <label className="flex items-center gap-2 text-sm font-semibold">
-                <input type="checkbox" checked={sound} onChange={(e) => setSound(e.target.checked)} />
-                🔊 SWD Voice sound — SFX, ambience &amp; music (≈{voiceCredits(layout.total)} Swdbot credits)
-              </label>
-              {sound && (
-                <textarea rows={plan.multi ? 4 : 2} maxLength={1500} className="input text-sm" value={dialog} onChange={(e) => setDialog(e.target.value)}
-                  placeholder={'Dialogue / voice-over (optional) — e.g. WOMAN: "This hijab never wrinkles!" ; NARRATOR: "Try it today."'} />
-              )}
-              {sound && plan.multi && (
-                <p className="text-[11px] text-zinc-400">Separate lines with ; or a new line. Longer videos: each line gets its own shot so the lips match.</p>
-              )}
-              {lipOk
-                ? <p className="text-[11px] text-emerald-300">👄 Lip-sync: SWD Voice is generated first, then the video is generated from that audio so lips and actions match it.</p>
-                : <p className="text-[11px] text-amber-200">⚠️ This engine can't follow audio, so lips won't match. Pick an engine marked 👄 (e.g. Seedance) for lip-sync.</p>}
-            </div>
-          ) : nereoOn === false ? (
-            <p className="text-xs text-zinc-500">🔊 SWD Voice sound is not available right now.</p>
           ) : null}
           {err && <p className="rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-300">{err}</p>}
           <ShimmerButton disabled={busy}>{busy ? "Sending…" : "🎬 Generate Video"}</ShimmerButton>

@@ -8,11 +8,16 @@ export type Choice = { id: string; label: string; group: string; credits: number
 const SKIP = /motion|avatar|swap|omnihuman|lipsync|lip-sync/;
 const norm = (id: string) => id.toLowerCase().replace(/\./g, "-");
 
-// Kumpulan paparan: Seedance 2.5 dahulu, kemudian Seedance lain, kemudian keluarga lain
+// Kumpulan paparan: HappyWan dahulu, kemudian Seedance 2.5, kemudian Seedance lain, kemudian keluarga lain
 export const DRAFT_GROUP = "SWD Cinema";
+// HappyWan (Swdbot) — model lalai untuk semua template & Long Film
+export const HAPPYWAN_GROUP = "HappyWan";
+export const DEFAULT_MODEL = "happywan-pe";
+export const isHappyWan = (id: string) => norm(id).startsWith("happywan");
 export function groupOf(id: string): string {
   if (isCin(id)) return DRAFT_GROUP;
   const n = norm(id);
+  if (n.startsWith("happywan")) return HAPPYWAN_GROUP;
   if (n.startsWith("seedance-2-5")) return "Seedance 2.5";
   if (n.startsWith("seedance-2")) return "Seedance 2.0";
   if (n.startsWith("seedance")) return "Seedance (older)";
@@ -23,7 +28,7 @@ export function groupOf(id: string): string {
   if (n.startsWith("grok")) return "Grok Imagine";
   return "Others";
 }
-const ORDER = [DRAFT_GROUP, "Seedance 2.5", "Seedance 2.0", "Seedance (older)", "Kling", "Google Veo / Gemini", "MiniMax / Hailuo", "Wan", "Grok Imagine", "Others"];
+const ORDER = [HAPPYWAN_GROUP, DRAFT_GROUP, "Seedance 2.5", "Seedance 2.0", "Seedance (older)", "Kling", "Google Veo / Gemini", "MiniMax / Hailuo", "Wan", "Grok Imagine", "Others"];
 
 export function sortModels<T extends { id: string; credits: number | null }>(list: T[]): T[] {
   return list.slice().sort((a, b) => ORDER.indexOf(groupOf(a.id)) - ORDER.indexOf(groupOf(b.id)) || (a.credits ?? 9e9) - (b.credits ?? 9e9));
