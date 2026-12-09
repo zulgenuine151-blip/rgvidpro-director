@@ -94,6 +94,31 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
   });
   const [aspect, setAspect] = useState(tpl.defaults.aspect);
   const [duration, setDuration] = useState(tpl.defaults.duration);
+  // Music Video sahaja: lagu rujukan (dipotong ikut shot sebagai @Audio1, kemudian jadi runut bunyi penuh)
+  const songOn = tpl.slug === "music-video";
+  const [song, setSong] = useState<{ data: string; name: string; dur: number } | null>(null);
+  const [songErr, setSongErr] = useState("");
+  function pickSong(file?: File | null) {
+    setSongErr("");
+    if (!file) return;
+    if (!file.type.startsWith("audio/")) { setSongErr("Please choose an audio file (MP3, WAV, M4A)."); return; }
+    if (file.size > 20 * 1024 * 1024) { setSongErr("The song file is too large (max 20 MB)."); return; }
+    const url = URL.createObjectURL(file), a = new Audio();
+    a.preload = "metadata";
+    a.onloadedmetadata = () => {
+      const dur = a.duration; URL.revokeObjectURL(url);
+      const r = new FileReader();
+      r.onload = () => {
+        setSong({ data: String(r.result), name: file.name, dur });
+        // Panjang video: pilihan terpanjang yang tidak melebihi panjang lagu
+        const opts = (tpl.durations || TEMPLATE_DURATIONS).filter((d) => d <= dur + 0.5);
+        if (opts.length) setDuration(opts[opts.length - 1]);
+      };
+      r.readAsDataURL(file);
+    };
+    a.onerror = () => { URL.revokeObjectURL(url); setSongErr("Could not read this audio file."); };
+    a.src = url;
+  }
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [copied, setCopied] = useState(false);
@@ -145,7 +170,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
       const r = await fetch("/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ template: tpl.slug, inputs: vals, ...(noVoice ? { images: cast.map((x) => x.img), places: locs.map((x) => x.img), charNames: cast.map((x) => x.name.trim()), placeNames: locs.map((x) => x.name.trim()) } : { images, places: placeSlot ? places : [] }), model, aspect, duration, resolution: genRes, sound: !noVoice && !!nereoOn && sound, dialog: !noVoice && sound ? dialog : "", music: noVoice && music && !!(nereoOn || elOn) }),
+        body: JSON.stringify({ template: tpl.slug, inputs: vals, ...(noVoice ? { images: cast.map((x) => x.img), places: locs.map((x) => x.img), charNames: cast.map((x) => x.name.trim()), placeNames: locs.map((x) => x.name.trim()) } : { images, places: placeSlot ? places : [] }), model, aspect, duration, resolution: genRes, sound: !noVoice && !!nereoOn && sound, dialog: !noVoice && sound ? dialog : "", music: noVoice && music && !!(nereoOn || elOn), ...(songOn && song ? { song: song.data } : {}) }),
       });
       const d = await r.json();
       if (d.id) router.push(`/projects/${d.id}`);
@@ -206,6 +231,25 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
               )}
             </div>
           ))}
+          {songOn && (
+            <div>
+              <label className="field-label">Song (audio reference) <span className="text-zinc-500">· optional</span></label>
+              <div className="rounded-2xl border border-dashed border-brand/25 bg-brand/[.03] p-4 text-sm">
+                {song ? (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="truncate font-medium">🎵 {song.name}</span>
+                    <span className="text-zinc-400">{Math.floor(song.dur / 60)}:{String(Math.round(song.dur % 60)).padStart(2, "0")}</span>
+                    <audio controls src={song.data} className="h-8 max-w-full" />
+                    <button type="button" className="text-zinc-400 underline" onClick={() => setSong(null)}>Remove</button>
+                  </div>
+                ) : (
+                  <input type="file" accept="audio/*" onChange={(e) => pickSong(e.target.files?.[0])} className="block w-full text-zinc-300 file:mr-3 file:rounded-lg file:border-0 file:bg-brand/20 file:px-3 file:py-1.5 file:text-white" />
+                )}
+                <p className="mt-2 text-zinc-400">Upload your song (MP3, WAV or M4A, max 20 MB). Each shot is generated to its own part of the song — cuts, movement and the singer&apos;s lips follow the beat — and the original song becomes the soundtrack of the finished video.{song && song.dur + 0.5 < duration ? ` The song is shorter than the video (${Math.round(song.dur)}s) — the end will be silent.` : ""}</p>
+                {songErr && <p className="mt-1 text-red-400">{songErr}</p>}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

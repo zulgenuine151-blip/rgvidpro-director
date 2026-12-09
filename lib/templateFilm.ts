@@ -2,7 +2,16 @@
 // menggunakan enjin filem (lib/film.ts) — termasuk SWD Voice, lip-sync dan penyelarasan bibir automatik.
 import { createJob, updateJob } from "./db";
 import { uploadImage, audioRefParam, type VideoModel } from "./swdbot";
-import { publicOrigin } from "./publicAudio";
+import { publicOrigin, publishAudio } from "./publicAudio";
+import { execFile } from "child_process";
+import { promisify } from "util";
+import { mkdir } from "fs/promises";
+import path from "path";
+import { MEDIA_DIR } from "./media";
+const run = promisify(execFile);
+
+// Music Video: setiap shot disambung frame ke frame dengan shot sebelumnya
+export const CHAINED = new Set(["music-video"]);
 import { saveFilm, filmTick, audioCapable, musicCues, NO_MODEL_MUSIC, type Film } from "./film";
 import { elKey } from "./elevenlabs";
 import { audioPrompt } from "./direction";
@@ -40,6 +49,8 @@ export async function startTemplateFilm(o: {
   model: VideoModel; aspect: string; resolution: string; plan: ShotPlan; dialog: string; nereo: boolean; music?: boolean;
   // Jana semula (pentadbir): guna semula gambar rujukan yang sudah dimuat naik
   reuse?: { imageUrls: string[]; chars: number; places: number };
+  // Music Video: lagu pengguna (fail mp3 tempatan + panjang dalam saat)
+  song?: { file: string; dur: number };
 }): Promise<{ id: number; error?: string }> {
   const { model: m, plan } = o;
   const lang = "the same language the lines are written in";
@@ -64,11 +75,13 @@ export async function startTemplateFilm(o: {
     const story = n >= 3 ? storyField(o.inputs, o.prompt) : null;
     const sp = story ? planStory(story) : null;
     const baseFor = (i: number) => (sp && story ? o.prompt.replace(story, () => shotPart(sp, i, n).text) : o.prompt);
+    const chain = CHAINED.has(o.slug);
     const film: Film = {
       id: job.id, model: m.id, aspect: o.aspect, resolution: o.resolution, duration: sec, imageUrls, refChars: ar.chars, refPlaces: ar.places, stage: "scenes", created: new Date().toISOString(),
       title, story: o.prompt.slice(0, 4000), character: "", style: "Cinematic", lang,
       audio: sound === "video" && audioCapable(m), sound, voices: [], voiceNotes: "",
-      lipsync: sound === "nereo" ? audioRefParam(m) || undefined : undefined, origin: publicOrigin(), mode: shotsMode ? "shots" : undefined,
+      lipsync: sound === "nereo" || o.song ? audioRefParam(m) || undefined : undefined, origin: publicOrigin(), mode: shotsMode ? "shots" : undefined,
+      song: o.song?.file,
       // Drama (suara model video): kesan bunyi & suasana baharu oleh SWD Music (ElevenLabs) jika kunci disambung
       elSfx: sound === "video" && !!elKey() && NO_SWD_VOICE.has(o.slug),
       scenes: subs.map((x, i) => {
@@ -77,7 +90,7 @@ export async function startTemplateFilm(o: {
         const beat = x.part > 0 ? "Continue the same moment, cut to the next speaker." : shotBeat(x.src, N0) || "The whole video in one shot.";
         const text = `${beat}${solo ? ` ${solo}` : ""}${!line && shotsMode ? " No dialogue in this shot: nobody speaks, mouths stay closed." : ""}`;
         return {
-          i, text, line: line || undefined, tries: 0, status: "pending" as const, sec: x.sec,
+          i, text, line: line || undefined, tries: 0, status: "pending" as const, sec: x.sec, ...(chain && i > 0 ? { chain: true } : {}),
           ...(x.parts > 1 ? { from: x.src, part: x.part, parts: x.parts } : {}),
           aud: sound === "nereo" && (!shotsMode || line)
             ? { status: "pending" as const, tries: 0, prompt: audioPrompt({ sec: s2, text: `${o.prompt.slice(0, 600)} — ${text}`, line, lang, voices: [], voiceNotes: "", i, n }) }
@@ -86,6 +99,22 @@ export async function startTemplateFilm(o: {
         };
       }),
     };
+    // Music Video: potong lagu ikut masa setiap shot → @Audio1 (rujukan audio) bagi shot itu
+    if (o.song && film.lipsync) {
+      const dir = path.join(MEDIA_DIR, "songs", String(job.id));
+      await mkdir(dir, { recursive: true });
+      let t0 = 0;
+      for (const sc of film.scenes) {
+        const len = sc.sec || sec;
+        if (t0 < o.song.dur - 0.5) {
+          const part = path.join(dir, `${sc.i}.mp3`);
+          await run("ffmpeg", ["-y", "-ss", t0.toFixed(2), "-t", String(len), "-i", o.song.file, "-vn", "-ac", "2", "-ar", "44100", "-c:a", "libmp3lame", "-b:a", "192k", part], { timeout: 120000 });
+          const url = await publishAudio(part, film.origin || publicOrigin(), len);
+          sc.aud = { status: "done", prompt: "", tries: 0, url, fit: true, checked: true };
+        }
+        t0 += len;
+      }
+    }
     // Pilihan: satu lagu latar SWD Voice untuk keseluruhan video (drama dengan suara model)
     if (o.music) for (const sc of film.scenes) sc.prompt = `${sc.prompt}\n${NO_MODEL_MUSIC}`;
     if (o.music) film.cues = musicCues({ texts: [o.prompt.slice(0, 600)], secs: [total], whole: true });

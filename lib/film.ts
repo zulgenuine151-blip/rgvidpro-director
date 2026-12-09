@@ -42,7 +42,7 @@ const CIN_STUCK_MS = 20 * 60000;
 const triesFor = (f: { model: string }) => (isCin(f.model) ? MAX_TRIES_CIN : MAX_TRIES);
 
 export interface SceneAudio { status: "pending" | "submitted" | "done" | "failed"; prompt: string; statusUrl?: string; tries: number; error?: string; url?: string; fit?: boolean; checked?: boolean }
-export interface Scene { i: number; text: string; via?: "cin"; cin?: number; at?: number; rep?: number; line?: string; dir?: Direction; aud?: SceneAudio; prompt: string; status: "pending" | "submitted" | "done" | "failed"; job?: string; charged?: number; tries: number; error?: string; noLip?: boolean; lipUsed?: boolean; retry?: number; mute?: boolean; drift?: boolean; sec?: number; from?: number; part?: number; parts?: number; kind?: ShotKind; frame?: string; safe?: boolean; cut?: boolean; flip?: boolean;
+export interface Scene { i: number; text: string; chain?: boolean; via?: "cin"; cin?: number; at?: number; rep?: number; line?: string; dir?: Direction; aud?: SceneAudio; prompt: string; status: "pending" | "submitted" | "done" | "failed"; job?: string; charged?: number; tries: number; error?: string; noLip?: boolean; lipUsed?: boolean; retry?: number; mute?: boolean; drift?: boolean; sec?: number; from?: number; part?: number; parts?: number; kind?: ShotKind; frame?: string; safe?: boolean; cut?: boolean; flip?: boolean;
   // SWD Fix: shot siap dibina semula dengan watak/prop daripada gambar (klip asal disimpan untuk Undo)
   fix?: { status: "submitted" | "done" | "failed"; call?: string; mode: FixMode; res: FixRes; images: string[]; prompt?: string; est: number; cinEst?: number; charged?: number; video?: string; tries?: number; error?: string; since?: number; backup?: boolean; via?: "uai" | "cin" | "nereo"; ne?: NereoEdit; uaiRp?: number };
   // SWD Dub: betulkan sebutan suara model video, satu giliran bercakap pada satu masa (klip asal disimpan untuk Undo)
@@ -56,6 +56,8 @@ export interface Film {
   id: number; model: string; aspect: string; resolution?: string; duration: number;
   imageUrls: string[]; refChars?: number; refPlaces?: number; refNames?: string[]; placeNames?: string[]; scenes: Scene[]; stage: "voice" | "scenes" | "lipsync" | "stitching" | "isolating" | "fixing" | "dubbing" | "done" | "failed"; created: string;
   title?: string; story?: string; character?: string; style?: string; lang?: string; audio?: boolean;
+  // Music Video: lagu yang dimuat naik pengguna (fail tempatan) — dipotong ikut shot sebagai @Audio1 dan dipasang semula selepas cantum
+  song?: string;
   sound?: "video" | "nereo"; voices?: { name: string; url: string }[]; voiceNotes?: string; // bunyi oleh SWD Voice
   // Lip-sync: audio SWD Voice dijana DAHULU, kemudian dihantar sebagai rujukan audio (@Audio1) kepada model video
   lipsync?: string; origin?: string;
@@ -276,12 +278,15 @@ export async function filmTick(id: number) {
         if (active >= CONCURRENT) break;
         // Klip sambungan: tunggu klip sebelumnya siap, kemudian guna bingkai terakhirnya sebagai rujukan (kesinambungan visual)
         let imgs = f.imageUrls;
-        if (s.kind === "cont") {
+        if (s.kind === "cont" || s.chain) {
           const prev = f.scenes[s.i - 1];
           if (prev && (prev.status === "pending" || prev.status === "submitted")) continue;
           if (prev?.status === "done" && !s.frame) s.frame = await lastFrame(f, prev.i).catch(() => undefined);
           if (s.frame) imgs = [...f.imageUrls.slice(0, 8), s.frame];
         }
+        // Sambungan frame ke frame (Music Video): shot ini mesti bermula tepat pada frame terakhir shot sebelumnya
+        const chainNote = s.chain && s.frame ? ` ${CHAIN_NOTE(imgs.length)}` : "";
+        const syncP = (p: string) => (f.song ? songSyncPrompt(p) : lipsyncPrompt(p, !!s.line?.trim()));
         const lip = !!(f.lipsync && s.aud?.url && !s.noLip && audioRefOk(f.model, secOf(f, s), f.imageUrls.length));
         try {
           // Audio lama (sebelum had 30 saat dikuatkuasa): terbit semula versi yang dipotong
@@ -297,7 +302,7 @@ export async function filmTick(id: number) {
             const key = cinKey();
             if (!key) throw new Error(NO_CIN + " (401)");
             const { id: call } = await submitDraft(key, {
-              prompt: cleanPrevInPrompt(lip ? lipsyncPrompt(s.safe ? safePrompt(s.prompt) : s.prompt, !!s.line?.trim()) : s.safe ? safePrompt(s.prompt) : s.prompt)
+              prompt: cleanPrevInPrompt(lip ? syncP(s.safe ? safePrompt(s.prompt) : s.prompt) : s.safe ? safePrompt(s.prompt) : s.prompt) + chainNote
                 + (s.prompt.includes("speak ONLY this scene") ? "" : ` ${NO_REPEAT}`)
                 + ` ${speakersRule(`${s.text} ${s.line || ""}`)}`
                 + (s.rep ? " IMPORTANT: the previous take repeated the same dialogue several times — say each line ONLY ONCE and keep every shot different." : ""),
@@ -310,7 +315,7 @@ export async function filmTick(id: number) {
           const { jobId } = await generate({
             idempotencyKey: `rgvid-film-${id}-${s.i}-${s.tries}${lip ? "" : "-n"}${s.retry ? `-r${s.retry}` : ""}${s.safe ? "-s" : ""}${s.frame ? "-f" : ""}${s.rep ? `-rep${s.rep}` : ""}`, model: f.model,
             // Sama seperti SWD Cinema: tiada dialog babak lalu, hanya penutur babak ini, tiada ulangan
-            prompt: compactForModel(cleanPrevInPrompt(lip ? lipsyncPrompt(s.safe ? safePrompt(s.prompt) : s.prompt, !!s.line?.trim()) : s.safe ? safePrompt(s.prompt) : s.prompt)
+            prompt: compactForModel(cleanPrevInPrompt(lip ? syncP(s.safe ? safePrompt(s.prompt) : s.prompt) : s.safe ? safePrompt(s.prompt) : s.prompt) + chainNote
               + (s.prompt.includes("speak ONLY this scene") ? "" : ` ${NO_REPEAT}`) + ` ${speakersRule(`${s.text} ${s.line || ""}`)}`
               + " IMPORTANT: show ONLY the events of 'Scene action' — do not replay the events of earlier scenes.", (await filmModels().catch(() => [])).find((x) => x.id === f.model)?.promptMax || 5000),
             duration: secOf(f, s), aspect_ratio: f.aspect, resolution: f.resolution, image_urls: imgs,
@@ -387,6 +392,8 @@ export async function filmTick(id: number) {
       .filter((c) => existsSync(c.video))
       .map((c) => ({ i: c.i, video: c.video, mute: c.mute, keep: c.keep, audio: f.sound === "nereo" && existsSync(c.audio) ? c.audio : undefined }));
     const drift = await stitch(clips, path.join(MEDIA_DIR, `${id}.mp4`), path.join(clipDir(id), "norm"));
+    // Music Video: lagu asal pengguna menjadi runut bunyi penuh (tiada putus di sempadan shot)
+    if (f.song && existsSync(f.song)) await muxSong(path.join(MEDIA_DIR, `${id}.mp4`), f.song).catch(() => {});
     // Babak yang bibirnya mungkin tak sepadan dengan suara → pengguna diberi pilihan jana semula babak itu sahaja
     for (const s of f.scenes) s.drift = s.status === "done" && !s.mute && !!s.line?.trim() && drift.has(s.i);
     // SWD Music (ElevenLabs): asingkan dialog sahaja, kemudian tambah kesan bunyi & suasana baharu bagi setiap babak
@@ -1310,6 +1317,22 @@ async function speechSpan(file: string): Promise<{ end: number; pauses: [number,
 }
 
 // Bingkai terakhir klip sebelumnya → gambar rujukan klip sambungan
+// Frame terakhir shot sebelumnya dihantar sebagai gambar rujukan TERAKHIR
+const CHAIN_NOTE = (n: number) => `FRAME CONTINUITY: reference image ${n} is the exact last frame of the previous shot. The FIRST frame of this shot must be identical to it — same people, pose, position, camera angle, framing, lighting and colour — then continue the movement smoothly from there with no cut, jump or reset at the start.`;
+// Music Video: @Audio1 ialah bahagian lagu untuk shot ini
+function songSyncPrompt(prompt: string) {
+  return `MUSIC SYNC: @Audio1 is the exact section of the song that plays during this shot (starting at 0:00). Time every movement, camera move and cut to its beat and rhythm. If the singer or artist is on screen and @Audio1 has vocals, their lips must sing those lyrics in perfect sync; when the section is instrumental, nobody sings.\n${prompt}`;
+}
+// Gantikan audio video yang dicantum dengan lagu asal (dipotong ikut panjang video, fade-out 1.5 s)
+async function muxSong(video: string, song: string) {
+  const dur = (await probe(video).catch(() => null))?.duration || 0;
+  if (!dur) return;
+  const tmp = video.replace(/\.mp4$/, ".song.mp4");
+  const fade = Math.max(0, dur - 1.5).toFixed(2);
+  await run("ffmpeg", ["-y", "-i", video, "-i", song, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy",
+    "-af", `apad,atrim=0:${dur.toFixed(2)},afade=t=out:st=${fade}:d=1.5`, "-c:a", "aac", "-b:a", "192k", "-t", dur.toFixed(2), "-movflags", "+faststart", tmp], { timeout: 300000 });
+  await rename(tmp, video);
+}
 async function lastFrame(f: Film, i: number): Promise<string> {
   const jpg = path.join(clipDir(f.id), `${i}.last.jpg`);
   await run("ffmpeg", ["-y", "-sseof", "-0.08", "-i", path.join(clipDir(f.id), `${i}.mp4`), "-frames:v", "1", "-q:v", "3", jpg], { timeout: 60000 });
