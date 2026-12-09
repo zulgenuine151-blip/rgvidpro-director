@@ -102,9 +102,9 @@ export async function filmModels() {
   // (paparan dikumpul ikut keluarga di route plan; susunan di sini termurah dahulu)
 }
 
-// Model yang boleh hasilkan suara: ada pilihan generate_audio, atau keluarga yang menjana audio sendiri (Seedance 2.x, Veo)
+// Model yang boleh hasilkan suara: ada pilihan generate_audio / audio (cth HappyWan), atau keluarga yang menjana audio sendiri (Seedance 2.x, Veo)
 export function audioCapable(m: VideoModel) {
-  return m.params.includes("generate_audio") || /^seedance-2/.test(m.id) || /^veo/.test(m.id) || isCin(m.id);
+  return m.params.includes("generate_audio") || m.params.includes("audio") || /^seedance-2/.test(m.id) || /^veo/.test(m.id) || isCin(m.id);
 }
 
 // Panjang babak: ikut pilihan pengguna (15/30) jika model sokong, jika tidak yang terpanjang ≤ pilihan
@@ -289,7 +289,8 @@ export async function filmTick(id: number) {
           if (lip && !s.aud!.fit && existsSync(mp3)) { s.aud!.url = await publishAudio(mp3, f.origin || "https://director.rgvidpro.com", secOf(f, s)); s.aud!.fit = true; }
           s.tries++;
           const extra: Record<string, unknown> = {};
-          if (f.audio || lip) extra.generate_audio = true;
+          // generate_audio (kebanyakan model) atau audio (HappyWan) — generate() hanya hantar yang ada dalam skema model
+          if (f.audio || lip) { extra.generate_audio = true; extra.audio = true; }
           if (lip) extra[f.lipsync!] = f.lipsync === "audio_url" ? s.aud!.url : [s.aud!.url];
           if (isCin(f.model)) {
             // Seedance 2.5 Draft: menjana suara sendiri; rujukan audio (lip-sync) dihantar sebagai audio_urls

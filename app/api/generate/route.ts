@@ -86,7 +86,9 @@ export async function POST(req: Request) {
       const image_urls = await Promise.all(ar.urls.map((img, i) => uploadImage(img, `ref-${job.id}-${i + 1}.jpg`)));
 
       const gen = { model, prompt, duration, aspect_ratio: aspect, resolution, image_urls,
-        negative_prompt: "blurry, distorted face, extra fingers, watermark, text, logo artifacts, low quality" };
+        negative_prompt: "blurry, distorted face, extra fingers, watermark, text, logo artifacts, low quality",
+        // HappyWan: suara & bunyi daripada model sendiri (parameter "audio"; ditapis jika model tiada parameter ini)
+        extra: { audio: true } as Record<string, unknown> };
       // Bunyi SWD Voice automatik jika kunci SWD Voice disambung (boleh dimatikan dengan sound:false)
       if (nereoOn) {
         const dialog = dialogIn.slice(0, 600);
