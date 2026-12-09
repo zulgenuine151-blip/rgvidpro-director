@@ -222,9 +222,9 @@ export function fitPrompt(prompt: string, max: number): string {
 }
 
 // ── Gambar rujukan watak / lokasi: POST /images (kredit Swdbot pengguna ditolak oleh Swdbot sendiri) ──
-export interface ImageModel { id: string; name: string; params: string[]; credits: number | null; aspects: string[]; resolutions: string[] }
-// Murah & konsisten untuk foto rujukan (≈0.48 kredit); model lain sebagai sandaran
-const IMG_PREF = ["nano-banana-2-1", "seedream-5-0-flash", "nano-banana-2-1-plus", "seedream-4-5", "qwen-image-3"];
+export interface ImageModel { id: string; name: string; params: string[]; credits: number | null; aspects: string[]; resolutions: string[]; qualities?: string[]; formats?: string[] }
+// Create photo: GPT Image Sunburst (ChatGPT) dahulu, kemudian model lain sebagai sandaran
+const IMG_PREF = ["gpt-image-2-6-sunburst", "gpt-image-2-5-sunburst-plus", "nano-banana-2-1", "seedream-5-0-flash", "nano-banana-2-1-plus", "seedream-4-5", "qwen-image-3"];
 export async function imageModel(): Promise<ImageModel | null> {
   const d = await call("/models");
   const list: ImageModel[] = (Array.isArray(d?.models) ? d.models : [])
@@ -237,9 +237,9 @@ export async function imageModel(): Promise<ImageModel | null> {
       const pr: [string, number][] = m?.pricing && typeof m.pricing === "object" ? Object.entries<any>(m.pricing).map(([k, v]) => [k, Number(typeof v === "object" ? v?.credits ?? v?.price : v)] as [string, number]).filter(([, v]) => Number.isFinite(v)) : [];
       const low = pr.filter(([k]) => /1k|low|per|job|default/i.test(k)).map(([, v]) => v);
       const cheap = low.length ? Math.min(...low) : pr.length ? Math.min(...pr.map(([, v]) => v)) : NaN;
-      const fallback: Record<string, number> = { "nano-banana-2-1": 0.478, "nano-banana-2-1-plus": 0.478, "seedream-5-0-flash": 0.478, "seedream-4-5": 0.598, "qwen-image-3": 0.598 };
+      const fallback: Record<string, number> = { "gpt-image-2-6-sunburst": 0.12, "gpt-image-2-5-sunburst-plus": 0.239, "nano-banana-2-1": 0.478, "nano-banana-2-1-plus": 0.478, "seedream-5-0-flash": 0.478, "seedream-4-5": 0.598, "qwen-image-3": 0.598 };
       const credits = fallback[String(m.id)] ?? (Number.isFinite(cheap) ? cheap : Number.isFinite(rc) ? rc : null); // harga 1K yang diterbitkan Swdbot
-      return { id: String(m.id), name: String(m.name || m.id), params: Object.keys(props), credits, aspects: en("aspect_ratio"), resolutions: en("resolution") };
+      return { id: String(m.id), name: String(m.name || m.id), params: Object.keys(props), credits, aspects: en("aspect_ratio"), resolutions: en("resolution"), qualities: en("quality"), formats: en("output_format") };
     })
     .filter((m: ImageModel) => m.params.includes("prompt"));
   return IMG_PREF.map((id) => list.find((m) => m.id === id)).find(Boolean) || list.sort((a, b) => (a.credits ?? 99) - (b.credits ?? 99))[0] || null;
@@ -251,7 +251,9 @@ export async function generateImage(o: { idempotencyKey: string; prompt: string;
   const parameters: Record<string, unknown> = { prompt: o.prompt.slice(0, 3000) };
   if (m.params.includes("aspect_ratio")) parameters.aspect_ratio = !m.aspects.length || m.aspects.includes(o.aspect) ? o.aspect : m.aspects.find((a) => a === (o.aspect === "9:16" ? "2:3" : "3:2")) || m.aspects[0];
   if (m.params.includes("resolution") && m.resolutions.length) parameters.resolution = m.resolutions.find((r) => /^1k$/i.test(r)) || m.resolutions[0];
-  if (m.params.includes("quality")) parameters.quality = "low";
+  // quality: "low" (GPT Image 2.5) atau resolusi terendah bila quality ialah senarai resolusi (GPT Image 2.6 Sunburst: 1080p…)
+  if (m.params.includes("quality")) parameters.quality = !m.qualities?.length || m.qualities.includes("low") ? "low" : m.qualities[0];
+  if (m.params.includes("output_format") && m.formats?.includes("jpeg")) parameters.output_format = "jpeg";
   if (m.params.includes("num_images")) parameters.num_images = 1;
   const data = await call("/images", {
     method: "POST",

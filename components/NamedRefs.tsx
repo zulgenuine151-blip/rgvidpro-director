@@ -12,8 +12,6 @@ export type Slot = { name: string; desc: string; img?: string };
 export const slotsReady = (a: Slot[]) => a.length > 0 && a.every((x) => x.img && x.name.trim());
 export const MAX_CAST = 8;
 
-const askChar = (s: Slot) => `Create a photorealistic FULL-BODY reference photo (head to toe) of this film character: ${s.name}${s.desc ? ` — ${s.desc}` : ""}. Standing straight facing the camera, whole body and shoes visible, hands empty, plain light-grey background, soft even light, only this one person, no text. Portrait 9:16.`;
-const askPlace = (s: Slot) => `Create a photorealistic wide reference photo of this film location with NO people in it: ${s.name}${s.desc ? ` — ${s.desc}` : ""}. Eye-level wide shot showing the whole space with its furniture and props clearly, natural light, no text. Landscape 16:9.`;
 
 function Row({ s, kind, style, price, onChange, onRemove }: { s: Slot; kind: "char" | "place"; style: string; price: number | null; onChange: (s: Slot) => void; onRemove: () => void }) {
   const [gen, setGen] = useState<{ job?: string; err?: string; busy?: boolean }>({});
@@ -39,7 +37,6 @@ function Row({ s, kind, style, price, onChange, onRemove }: { s: Slot; kind: "ch
     const r = await fetch("/api/refimg", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, name: s.name, desc: s.desc, style }) }).then((x) => x.json()).catch(() => ({ error: "Network error" }));
     if (r.job) setGen({ job: r.job, busy: true }); else setGen({ err: r.error || "Could not start" });
   }
-  const q = encodeURIComponent(kind === "char" ? askChar(s) : askPlace(s));
   const missing = !s.img;
   return (
     <div className={cn("flex gap-3 rounded-xl border p-2.5", missing ? "border-amber-400/40 bg-amber-400/[.04]" : "border-emerald-400/30 bg-emerald-400/[.04]")}>
@@ -64,7 +61,6 @@ function Row({ s, kind, style, price, onChange, onRemove }: { s: Slot; kind: "ch
           <button type="button" onClick={generate} disabled={!!gen.busy} className="inline-flex items-center gap-1 rounded-lg bg-brand px-2 py-1 font-semibold text-white disabled:opacity-50">
             <Wand2 className="h-3 w-3" /> {gen.busy ? "Creating…" : s.img ? "Create again" : "Create photo"} <span className="font-normal opacity-80">≈{price != null ? price.toFixed(2) : "0.5"} cr</span>
           </button>
-          <a href={`https://chatgpt.com/?q=${q}`} target="_blank" rel="noreferrer" className="rounded-lg border border-white/15 px-2 py-1 text-zinc-300 hover:bg-white/10">ChatGPT ↗</a>
         </div>
         {gen.err && <p className="text-[11px] text-red-300">{gen.err}</p>}
       </div>

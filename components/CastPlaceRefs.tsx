@@ -1,5 +1,6 @@
 "use client";
-import { AlertTriangle, MapPin, UserRound, Sparkles } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { AlertTriangle, MapPin, UserRound, Sparkles, Wand2 } from "lucide-react";
 import RefImages, { MAX_REFS } from "@/components/RefImages";
 import { MAX_PLACE_IMAGES } from "@/lib/refs";
 import { cn } from "@/lib/cn";
@@ -57,35 +58,55 @@ export function FullBodyGuide() {
   );
 }
 
-// Tiada gambar rujukan? Minta ChatGPT / Claude binakan di ruangan chat (arahan siap diisi)
-const charPrompt = (desc?: string) =>
-  `Create a photorealistic FULL-BODY reference photo (head to toe) of this character for an AI video: ${desc?.trim() || "[describe the character: age, gender, face, hair or hijab, outfit, shoes, accessories]"}. ` +
-  `Standing straight and facing the camera, the whole body and shoes visible, hands empty (not holding anything), plain light-grey background, soft even lighting, no text. Portrait 9:16. ` +
-  `If there are several characters, make one separate image per character.`;
-const placePrompt = (desc?: string) =>
-  `Create a photorealistic wide reference photo of this location for an AI video, with NO people in it: ${desc?.trim() || "[describe the place: type of room or place, furniture, props, colours, time of day]"}. ` +
-  `Eye-level wide shot showing the whole space with its furniture and props clearly, natural lighting, no text. ` +
-  `Then make a few more photos of the same place from other angles (and any other rooms the story uses), keeping everything identical.`;
-
-function AskAI({ prompt, what }: { prompt: string; what: string }) {
-  const q = encodeURIComponent(prompt);
+// Tiada gambar rujukan? Jana terus dengan Swdbot (GPT Image Sunburst) — kredit Swdbot pengguna sendiri
+function CreatePhoto({ kind, desc, style, onImage }: { kind: "char" | "place"; desc?: string; style?: string; onImage: (img: string) => void }) {
+  const [text, setText] = useState(desc || "");
+  const [gen, setGen] = useState<{ job?: string; err?: string; busy?: boolean }>({});
+  const [price, setPrice] = useState<number | null>(null);
+  const edited = useRef(false);
+  useEffect(() => { if (!edited.current) setText(desc || ""); }, [desc]);
+  useEffect(() => { fetch("/api/refimg", { cache: "no-store" }).then((r) => r.json()).then((d) => setPrice(typeof d.credits === "number" ? d.credits : null)).catch(() => {}); }, []);
+  useEffect(() => {
+    if (!gen.job) return;
+    let stop = false;
+    const poll = async () => {
+      const d = await fetch(`/api/refimg?job=${encodeURIComponent(gen.job!)}`, { cache: "no-store" }).then((r) => r.json()).catch(() => ({ state: "running" }));
+      if (stop) return;
+      if (d.state === "done") { onImage(d.image); setGen({}); }
+      else if (d.state === "failed") setGen({ err: d.error || "Image generation failed (credits refunded)" });
+      else setTimeout(poll, 4000);
+    };
+    const t = setTimeout(poll, 5000);
+    return () => { stop = true; clearTimeout(t); };
+  }, [gen.job]); // eslint-disable-line react-hooks/exhaustive-deps
+  async function create() {
+    if (!text.trim()) { setGen({ err: kind === "char" ? "Describe the character first" : "Describe the place first" }); return; }
+    setGen({ busy: true });
+    const r = await fetch("/api/refimg", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind, name: kind === "char" ? "Main character" : "Location", desc: text, style: style || "" }) }).then((x) => x.json()).catch(() => ({ error: "Network error" }));
+    if (r.job) setGen({ job: r.job, busy: true }); else setGen({ err: r.error || "Could not start" });
+  }
   return (
-    <div className="rounded-xl border border-sky-400/25 bg-sky-400/[.06] p-3 text-[11px] leading-relaxed text-sky-100">
-      <p className="flex gap-1.5"><Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0" /><span><b>No {what} photo?</b> Ask ChatGPT to create a realistic one for you in the chat (Claude can help with illustrations), download it, then upload it here. The request is filled in for you:</span></p>
-      <div className="mt-2 flex flex-wrap gap-2">
-        <a href={`https://chatgpt.com/?q=${q}`} target="_blank" rel="noreferrer" className="rounded-lg bg-brand px-2.5 py-1 font-semibold text-white hover:brightness-110">Create with ChatGPT ↗ <span className="ml-1 rounded bg-white/20 px-1 text-[9px] uppercase tracking-wide">Recommended</span></a>
-        <a href={`https://claude.ai/new?q=${q}`} target="_blank" rel="noreferrer" title="Claude is better at illustrations than realistic photos" className="rounded-lg border border-white/15 px-2.5 py-1 text-zinc-300 hover:bg-white/10">Claude ↗ <span className="text-[10px] text-zinc-500">(illustration)</span></a>
-        <button type="button" onClick={() => navigator.clipboard?.writeText(prompt)} className="rounded-lg border border-white/15 px-2.5 py-1 text-zinc-300 hover:bg-white/10">Copy request</button>
+    <div className="space-y-2 rounded-xl border border-brand/25 bg-brand/[.05] p-3 text-[11px] leading-relaxed text-zinc-300">
+      <p className="flex gap-1.5"><Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-2" /><span><b className="text-zinc-100">No {kind === "char" ? "character" : "location"} photo?</b> Describe it and we&apos;ll create a realistic {kind === "char" ? "full-body photo" : "wide photo with no people"} for you.</span></p>
+      <textarea value={text} onChange={(e) => { edited.current = true; setText(e.target.value.slice(0, 600)); }} rows={2} className="input !py-1 text-[11px]"
+        placeholder={kind === "char" ? "Age, face, hair/hijab, outfit, shoes, accessories" : "Type of place, furniture, props, colours, time of day"} />
+      <div className="flex items-center gap-2">
+        <button type="button" onClick={create} disabled={!!gen.busy} className="inline-flex items-center gap-1 rounded-lg bg-brand px-2.5 py-1 font-semibold text-white disabled:opacity-50">
+          <Wand2 className="h-3 w-3" /> {gen.busy ? "Creating…" : "Create photo"} <span className="font-normal opacity-80">≈{price != null ? price.toFixed(2) : "0.12"} cr</span>
+        </button>
+        {gen.busy && <span className="animate-pulse text-zinc-400">Usually 20–60 seconds…</span>}
       </div>
+      {gen.err && <p className="text-red-300">{gen.err}</p>}
     </div>
   );
 }
 
 // Slot gambar watak + slot gambar tempat (tempat boleh diwajibkan)
-export default function CastPlaceRefs({ chars, setChars, places, setPlaces, placeRequired, showPlace = true, maxImages, charLabel = "Characters", charHint, compact, missingPlace, charDesc, placeDesc }: {
+export default function CastPlaceRefs({ chars, setChars, places, setPlaces, placeRequired, showPlace = true, maxImages, charLabel = "Characters", charHint, compact, missingPlace, charDesc, placeDesc, style }: {
   chars: string[]; setChars: (v: string[]) => void; places: string[]; setPlaces: (v: string[]) => void;
   placeRequired?: boolean; showPlace?: boolean; maxImages?: number; charLabel?: string; charHint?: string; compact?: boolean; missingPlace?: boolean;
-  charDesc?: string; placeDesc?: string;
+  charDesc?: string; placeDesc?: string; style?: string;
 }) {
   const placeMax = showPlace ? MAX_PLACE_IMAGES : 0;
   // Watak diutamakan: sekurang-kurangnya satu slot disimpan untuk gambar tempat
@@ -96,7 +117,7 @@ export default function CastPlaceRefs({ chars, setChars, places, setPlaces, plac
         <p className="flex items-center gap-2 text-sm font-semibold"><UserRound className="h-4 w-4 text-brand-2" />{charLabel}</p>
         <RefImages value={chars} onChange={setChars} max={charMax} compact={compact} hint={charHint || "one full-body photo per character"} />
         <FullBodyGuide />
-        {!chars.length && <AskAI what="character" prompt={charPrompt(charDesc)} />}
+        {chars.length < charMax && <CreatePhoto kind="char" desc={charDesc} style={style} onImage={(img) => setChars([...chars, img].slice(0, charMax))} />}
       </div>
       {showPlace && (
         <div className={cn("space-y-3 rounded-2xl border p-4", missingPlace ? "border-red-400/50 bg-red-500/[.06]" : "border-white/[.08] bg-white/[.02]")}>
@@ -108,7 +129,7 @@ export default function CastPlaceRefs({ chars, setChars, places, setPlaces, plac
           <p className="text-[11px] leading-relaxed text-zinc-400">
             Upload a photo of the place (e.g. the living room, shop or office) with the props you want in it. <b className="text-zinc-200">Every scene is filmed in this place</b> — same layout, furniture and props in the same position — so the location doesn&apos;t change from scene to scene. Add up to 6 photos: other angles, or other rooms the story uses (e.g. living room, kitchen, bedroom).
           </p>
-          {!places.length && <AskAI what="location" prompt={placePrompt(placeDesc)} />}
+          {places.length < placeMax && <CreatePhoto kind="place" desc={placeDesc} style={style} onImage={(img) => setPlaces([...places, img].slice(0, placeMax))} />}
           {missingPlace && <p className="text-xs font-semibold text-red-300">Please upload a location photo before generating.</p>}
         </div>
       )}
