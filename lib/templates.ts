@@ -1,3 +1,4 @@
+import { GENRES, genreBy, genreImg } from "./genres";
 // Template asli SWD Vid Pro. User hanya isi borang ringkas;
 // prompt penuh dibina automatik oleh buildPrompt().
 
@@ -10,6 +11,8 @@ export interface Field {
   placeholder?: string;
   options?: string[];
   required?: boolean;
+  // Pilihan bergambar (cth genre Music Video): label → { img, tags }
+  cards?: Record<string, { img: string; tags?: string }>;
 }
 
 export interface Template {
@@ -181,13 +184,14 @@ export const TEMPLATES: Template[] = [
     defaults: { model: "happywan-pe", aspect: "16:9", duration: 10, resolution: "720p" },
     durations: [5, 10, 15, 20, 30, 45, 60, 90, 120, 150, 180],
     fields: [
-      { key: "vibe", label: "Song genre", type: "select", options: ["Pop", "Rock", "Ballad", "Hip-hop", "Nasheed", "Lo-fi", "EDM"] },
+      { key: "vibe", label: "Music video genre", type: "select", options: GENRES.map((g) => g.label),
+        cards: Object.fromEntries(GENRES.map((g) => [g.label, { img: genreImg(g), tags: g.tags }])) },
       { key: "visual", label: "Visual you imagine", type: "textarea", placeholder: "e.g. a female singer on a KL rooftop at dusk", required: true },
       styleField,
       imageField("Artist & character images (optional)"),
     ],
     buildPrompt: (v) =>
-      `Music video shot for a ${v.vibe || "pop"} song: ${v.visual}. Rhythmic camera movement synced to an implied beat, ` +
+      `Music video shot — ${genreBy(v.vibe)?.visual || `${v.vibe || "pop"} style`}. Scene: ${v.visual}. Rhythmic camera movement synced to the beat, ` +
       `expressive performance, atmospheric lights and haze, stylish framing. ${s(v)}. ${QUALITY}`,
   },
   {

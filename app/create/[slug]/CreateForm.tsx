@@ -207,7 +207,23 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
               <label className="field-label">{f.type === "image" && tpl.slug !== "photo-animate" ? (placeSlot ? "Character, product & location photos" : "Character & product photos") : f.label}{f.required && <span className="text-brand"> *</span>}</label>
               {f.type === "text" && <input className="input" value={vals[f.key]} placeholder={f.placeholder} onChange={(e) => set(f.key, e.target.value)} maxLength={200} />}
               {f.type === "textarea" && <textarea className="input min-h-[110px]" rows={f.key === "prompt" ? 8 : 3} value={vals[f.key]} placeholder={f.placeholder} onChange={(e) => set(f.key, e.target.value)} maxLength={f.key === "prompt" ? 4000 : 500} />}
-              {f.type === "select" && chips(f.options!.map((o) => [o, o]), vals[f.key], (v) => set(f.key, v))}
+              {f.type === "select" && !f.cards && chips(f.options!.map((o) => [o, o]), vals[f.key], (v) => set(f.key, v))}
+              {f.type === "select" && f.cards && (
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  {f.options!.map((o) => (
+                    <button type="button" key={o} onClick={() => set(f.key, o)}
+                      className={cn("group overflow-hidden rounded-2xl border text-left transition", vals[f.key] === o ? "border-brand ring-2 ring-brand/60" : "border-white/10 hover:border-white/30")}>
+                      <div className="aspect-video overflow-hidden bg-white/5">
+                        <img src={f.cards![o]?.img} alt={o} loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
+                      </div>
+                      <div className="px-3 py-2">
+                        <div className={cn("text-sm font-medium", vals[f.key] === o ? "text-white" : "text-zinc-200")}>{o}</div>
+                        {f.cards![o]?.tags && <div className="truncate text-xs text-zinc-500">{f.cards![o].tags}</div>}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
               {f.type === "image" && (
                 tpl.slug === "photo-animate" ? (
                 <div className="rounded-2xl border border-dashed border-brand/25 bg-brand/[.03] p-4">
