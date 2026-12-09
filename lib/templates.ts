@@ -1,3 +1,4 @@
+import { UGC_STYLES, ugcStyle } from "./ugcStyles";
 import { GENRES, genreBy, genreImg } from "./genres";
 // Template asli SWD Vid Pro. User hanya isi borang ringkas;
 // prompt penuh dibina automatik oleh buildPrompt().
@@ -81,17 +82,19 @@ export const TEMPLATES: Template[] = [
     defaults: { model: "happywan-pe", aspect: "9:16", duration: 10, resolution: "720p" },
     fields: [
       { key: "product", label: "Product", type: "text", placeholder: "e.g. Wrinkle-free instant hijab", required: true },
+      { key: "ugcStyle", label: "Video style", type: "select", options: UGC_STYLES.map((x) => x.label) },
       { key: "person", label: "Character", type: "select", options: ["Malay woman in her 20s wearing a hijab", "Malay man in his 30s", "Young mother", "University student", "Friendly man in his 50s"] },
       { key: "place", label: "Location", type: "select", options: ["Inside a car", "Bedroom", "Home kitchen", "Cafe", "By the window"] },
       { key: "details", label: "Product details (features, benefits, price/promo)", type: "textarea", placeholder: "e.g. Lightweight sneakers, soft cushioned sole, breathable mesh, comfortable all day, RM89 promo" },
       imageField("Product & character images (recommended)"),
     ],
-    buildPrompt: (v) =>
-      `Authentic UGC-style vertical video. A ${v.person || "young Malaysian woman"} films herself/himself ${v.place ? `in ${v.place.toLowerCase()}` : "at home"}, ` +
-      `holding the phone at arm's length, excitedly showing "${v.product}" to camera. ${opt(v.details, "Product details: ")}` +
-      `${v.details?.trim() ? "Naturally demonstrate these features with the real product (close-ups of the key features, using or trying it on), the way a real customer would. " : ""}` +
-      `Natural gestures, genuine smile, small handheld shakes, quick reaction, then holds product close to lens. ` +
-      `${STYLES["Phone Realistic"]}. ${QUALITY}`,
+    buildPrompt: (v) => {
+      const st = ugcStyle(v.ugcStyle);
+      return `UGC-style product video for "${v.product}". Video style — ${st.how}. ` +
+        `Main character: ${v.person || "young Malaysian woman"}; location: ${v.place ? v.place.toLowerCase() : "at home"}. ${opt(v.details, "Product details: ")}` +
+        `${v.details?.trim() ? "Naturally show these features with the real product (close-ups of the key features, using or trying it on). " : ""}` +
+        `Keep the product's real shape, colour and label exactly. ${st.look || `${STYLES["Phone Realistic"]}, authentic social-media feel`}. ${QUALITY}`;
+    },
   },
   {
     slug: "real-estate",
