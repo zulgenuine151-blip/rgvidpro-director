@@ -6,7 +6,6 @@ import { publicOrigin } from "@/lib/publicAudio";
 import { createJob, updateJob } from "@/lib/db";
 import { allowedChoices, resolveModel } from "@/lib/models";
 import { currentOwner, NO_KEY } from "@/lib/userkey";
-import { nereoKey } from "@/lib/nereo";
 import { saveSound } from "@/lib/sound";
 import { TEMPLATE_DURATIONS, templateLayout } from "@/lib/shots";
 import { arrangeRefs, refRules, MAX_PLACE_IMAGES, PLACE_REQUIRED, NO_PLACE_SLOT, NO_SWD_VOICE } from "@/lib/refs";
@@ -55,7 +54,8 @@ export async function POST(req: Request) {
       resolution = info.resolutions.includes("720p") ? "720p" : info.resolutions[0];
     const durs = info?.durations.length ? info.durations : model.startsWith("veo-") ? [8] : [5, 10];
     const dialogIn = typeof body.dialog === "string" ? body.dialog.trim().slice(0, 1500) : "";
-    const nereoOn = body.sound !== false && !!nereoKey() && !NO_SWD_VOICE.has(t.slug);
+    // SWD Voice audio-dahulu (lip-sync ke audio SWD Voice) telah dibuang: suara daripada model video sendiri
+    const nereoOn = false;
     // Lebih panjang daripada had model (atau dialog lip-sync Seedance > 15 s): pecah kepada beberapa shot dan cantum
     // Dua watak bercakap + lip-sync: sentiasa dipecah kepada shot (satu penutur satu shot) walaupun video pendek
     let { plan } = templateLayout(model, durs, want, !!(info && nereoOn && audioRefParam(info)), dialogIn);

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { fmtRM, voiceRM, usdToRM } from "@/lib/voicePrice";
-import { musicCredits, sfxCredits, voiceCredits } from "@/lib/swdPrice";
+import { musicCredits, sfxCredits } from "@/lib/swdPrice";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/cn";
 import NamedRefs, { slotsReady, type Slot } from "@/components/NamedRefs";
@@ -34,26 +34,14 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
   const [scenes, setScenesRaw] = useState<string[]>([]);
   const [lines, setLines] = useState<string[]>([]);
   const [dirs, setDirs] = useState<Direction[]>([]); // arahan pengarah setiap babak
-  // Sumber bunyi: model video, atau SWD Voice dengan suara watak yang konsisten
-  const [sound, setSound] = useState<"video" | "nereo">("video");
-  const [nereoOn, setNereoOn] = useState<boolean | null>(null);
+  // Sumber bunyi: sentiasa model video (SWD Voice audio-dahulu telah dibuang)
+  const sound = "video" as "video" | "nereo";
   const [elOn, setElOn] = useState<boolean | null>(null);
   useEffect(() => { fetch("/api/key/music", { cache: "no-store" }).then((r) => r.json()).then((d) => { setElOn(!!d.connected); if (d.connected) setMusic(true); }).catch(() => setElOn(false)); }, []);
   const musicOn = !!elOn; // Long Film: muzik SWD Music sahaja
   const [music, setMusic] = useState(false);
   const [voices, setVoices] = useState<{ name: string; url?: string; seconds?: number; busy?: boolean; error?: string }[]>([{ name: "" }]);
   const [voiceNotes, setVoiceNotes] = useState("");
-  useEffect(() => { fetch("/api/key/nereo", { cache: "no-store" }).then((r) => r.json()).then((d) => { setNereoOn(!!d.connected); }).catch(() => setNereoOn(false)); }, []);
-  const setVoice = (k: number, v: Partial<{ name: string; url?: string; seconds?: number; busy?: boolean; error?: string }>) => setVoices((p) => p.map((x, j) => (j === k ? { ...x, ...v } : x)));
-  async function uploadVoice(k: number, file?: File) {
-    if (!file) return;
-    if (file.size > 8 * 1024 * 1024) { setVoice(k, { error: "File is larger than 8 MB" }); return; }
-    setVoice(k, { busy: true, error: undefined });
-    const data = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = no; r.readAsDataURL(file); });
-    const res = await fetch("/api/voice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ data }) });
-    const d = await res.json().catch(() => ({}));
-    setVoice(k, res.ok ? { busy: false, url: d.url, seconds: d.seconds } : { busy: false, error: d.error || "Upload failed" });
-  }
   const [openDir, setOpenDir] = useState<number | null>(null);
   // Babak, dialog & arahan pengarah sentiasa sejajar
   const setScenes = (s: string[], l?: string[], d?: Direction[]) => {
@@ -278,7 +266,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
                 return <button key={v} type="button" disabled={!ok} className={cn(chip(sec === v), !ok && "opacity-40")} onClick={() => { setSec(v); setScenes([]); setAgree(false); }}>{v} sec{v === 30 ? " (recommended)" : ""}</button>;
               })}
             </div>
-            <p className="mt-1 text-xs text-zinc-500">{sec === 30 ? "30-second scenes: fewer cuts, a smoother story. Only engines that support 30 seconds (e.g. SWD Cinema) are shown." : "15-second scenes: more models to choose from."}</p>
+            <p className="mt-1 text-xs text-zinc-500">{sec === 30 ? "30-second scenes: fewer cuts, a smoother story. Only engines that support 30 seconds (e.g. HappyWan) are shown." : "15-second scenes: more models to choose from."}</p>
           </div>
           <div>
             <p className="field-label">Format</p>
@@ -441,29 +429,6 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
               ) : elOn === false ? (
                 <p className="text-xs text-zinc-500">🎵 Background music is not available right now.</p>
               ) : null}
-              {sound === "nereo" && (nereoOn === false ? (
-                <p className="rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-sm text-amber-200">SWD Voice is not available right now — please contact the admin.</p>
-              ) : (
-                <>
-                  <p className="text-xs text-zinc-400">Each scene: SWD Voice generates the dialogue, SFX and music <b>first</b>, then the video is generated <b>from that audio</b> (@Audio1) so lips, actions and cuts match it, and the same audio becomes the clip's soundtrack. Sound estimate: <b className="text-zinc-200">≈{voiceCredits((scenes.length || n) * sec)} Swdbot credits</b>.</p>
-                  {chosen && !chosen.lipsync
-                    ? <p className="rounded-lg border border-amber-400/40 bg-amber-400/10 p-2 text-xs text-amber-200">⚠️ {chosen.name} can't take audio as a reference, so lips will NOT match the dialogue. Pick a model marked 👄 (e.g. Seedance 2.x / 2.5, Wan 3.0) for real lip-sync.</p>
-                    : chosen && <p className="text-xs text-emerald-300">👄 Lip-sync on: {chosen.name} animates the characters' mouths to the SWD Voice audio.</p>}
-                  <p className="text-xs font-semibold text-zinc-300">Character voice samples (optional, max 6 · MP3/WAV 2–30 sec) — names must match the dialogue (e.g. AMIR, NARRATOR)</p>
-                  {voices.map((v, k) => (
-                    <div key={k} className="flex flex-wrap items-center gap-2">
-                      <input className="input w-36" placeholder="Character name" value={v.name} maxLength={30} onChange={(e) => setVoice(k, { name: e.target.value })} />
-                      <input type="file" accept="audio/*" className="text-xs text-zinc-400" onChange={(e) => uploadVoice(k, e.target.files?.[0])} />
-                      <span className="text-xs">{v.busy ? "Uploading…" : v.url ? <span className="text-emerald-300">✓ @audio{k + 1} · {v.seconds}s</span> : v.error ? <span className="text-red-300">{v.error}</span> : null}</span>
-                      {voices.length > 1 && <button type="button" onClick={() => setVoices(voices.filter((_, j) => j !== k))} className="text-xs text-zinc-500 hover:text-red-300">✕</button>}
-                    </div>
-                  ))}
-                  {voices.length < 6 && <button type="button" onClick={() => setVoices([...voices, { name: "" }])} className="text-xs text-brand">+ Add character voice</button>}
-                  <textarea rows={2} maxLength={400} className="input text-xs" value={voiceNotes} onChange={(e) => setVoiceNotes(e.target.value)}
-                    placeholder="Voice descriptions if you have no samples — e.g. AMIR: man, 28, deep & calm voice; AINA: woman, 26, soft; NARRATOR: adult man, warm" />
-                  <p className="text-[11px] text-zinc-500">Only use voices you have permission to use.</p>
-                </>
-              ))}
             </div>
             {dialogOn && sound === "video" && (
               <p className={cn("rounded-xl border p-3 text-sm", chosen?.audio ? "border-sky-400/30 bg-sky-400/5 text-sky-200" : "border-amber-400/40 bg-amber-400/10 text-amber-200")}>
@@ -487,7 +452,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
               <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-1" />
               I have reviewed every scene and agree to credits being deducted for this film.
             </label>
-            <button type="button" disabled={!agree || !filled || busy || short || !chosen || (sound === "nereo" && (nereoOn === false || voices.some((v) => v.busy)))} onClick={submit}
+            <button type="button" disabled={!agree || !filled || busy || short || !chosen} onClick={submit}
               className="w-full rounded-xl bg-gradient-to-r from-brand-3 via-brand to-brand-2 px-5 py-3.5 font-bold text-white shadow-glow transition hover:brightness-110 disabled:opacity-40 disabled:shadow-none">
               {busy ? "Starting…" : `🎬 Generate ${Math.round((scenes.length * sec) / 6) / 10}-minute film${total != null ? ` (≈${cr(total)} ${crLabel}${resolution ? ` @ ${resolution}` : ""})` : ""}`}
             </button>

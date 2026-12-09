@@ -23,7 +23,7 @@ export default function FixForm() {
     <div className="glass space-y-4 rounded-3xl p-6">
       <div>
         <h2 className="font-display text-lg font-bold">🛠️ SWD Fix API Key — optional</h2>
-        <p className="mt-1 text-sm text-muted">Turns on the <b className="text-zinc-200">Fix shot</b> button in your films: rebuild one finished shot with the right character, outfit or prop from a photo, without regenerating the whole scene. Billed from your SWD Fix balance (about 23 credits ≈ $0.23 per second of shot at 480p). The same key also unlocks <b className="text-zinc-200">Seedance 2.5 Draft</b> for Drama templates and Long Film: fast 480p scenes up to 30 sec with the model&apos;s own voices (≈8.18 SWD Fix credits per second), chosen automatically when this key is connected.</p>
+        <p className="mt-1 text-sm text-muted">Turns on the <b className="text-zinc-200">Fix shot</b> button in your films: rebuild one finished shot with the right character, outfit or prop from a photo, without regenerating the whole scene. Billed from your SWD Fix balance (about 23 credits ≈ $0.23 per second of shot at 480p). The same key also unlocks <b className="text-zinc-200">Seedance 2.5 Draft</b> for Drama templates and Long Film: fast 480p scenes up to 30 sec with the model&apos;s own voices (≈8.18 SWD Fix credits per second) — available to pick in the model list (HappyWan is the default).</p>
       </div>
       {st.connected ? (
         <div className="rounded-2xl border border-emerald-400/30 bg-emerald-400/5 p-4">
