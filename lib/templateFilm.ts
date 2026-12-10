@@ -1,3 +1,5 @@
+import { saveFilmKey } from "./filmKeys";
+import { userKey } from "./userkey";
 // Template dengan durasi lebih panjang daripada had model: dijana sebagai beberapa shot lalu dicantum,
 // menggunakan enjin filem (lib/film.ts) — termasuk SWD Voice, lip-sync dan penyelarasan bibir automatik.
 import { createJob, updateJob } from "./db";
@@ -120,6 +122,7 @@ export async function startTemplateFilm(o: {
     if (o.music) film.cues = musicCues({ texts: [o.prompt.slice(0, 600)], secs: [total], whole: true });
     await saveFilm(film);
     await updateJob(job.id, { status: "processing", progress: 1, error: `Shot 0/${n} done · ${n} shots will be stitched into one ${total}s video${n > N0 ? ` (two characters talk: each speaker gets their own shot)` : ""}…` });
+    await saveFilmKey(job.id, userKey() || "").catch(() => {});
     await filmTick(job.id);
     return { id: job.id };
   } catch (e: any) {

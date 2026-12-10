@@ -1,3 +1,4 @@
+import { saveFilmKey } from "@/lib/filmKeys";
 import { elKey } from "@/lib/elevenlabs";
 import { NextResponse } from "next/server";
 import { createJob, updateJob } from "@/lib/db";
@@ -6,7 +7,7 @@ import { isCin, cinToSwd, draftCredits } from "@/lib/cinapi";
 import { publicOrigin } from "@/lib/publicAudio";
 import { audioCapable, filmModels, sceneDuration, saveFilm, filmTick, type Film } from "@/lib/film";
 import { FILM_STYLES, MAX_SCENES, SCENE_TEXT_MAX, STORY_MAX_CHARS, scenePrompt, extractDialog } from "@/lib/filmPlan";
-import { currentOwner, NO_KEY } from "@/lib/userkey";
+import { currentOwner, NO_KEY, userKey } from "@/lib/userkey";
 import { audioPrompt, cleanDir } from "@/lib/direction";
 import { nereoKey, NO_NEREO } from "@/lib/nereo";
 import { splitDialogShots, splitNote, speakerTurns } from "@/lib/shots";
@@ -119,6 +120,7 @@ export async function POST(req: Request) {
         sec: voiceRequestSec(t.line), from: t.scene, kind: "line" as const, aud: { status: "pending" as const, tries: 0, prompt: "" } }));
       await saveFilm(film);
       await updateJob(job.id, { status: "processing", progress: 1, error: `Step 1/3 · Recording the dialogue first with SWD Voice (${turns.length} lines). Scene and shot lengths are then planned from the real length of each line.` });
+      await saveFilmKey(job.id, userKey() || "").catch(() => {});
       await filmTick(job.id);
       return NextResponse.json({ id: job.id });
     }
@@ -133,6 +135,7 @@ export async function POST(req: Request) {
     if (musicOn) film.cues = musicCues({ texts: film.scenes.map((x) => x.text), secs: film.scenes.map((x) => x.sec || sec), context, musics: film.scenes.map((x) => x.dir?.music) });
     await saveFilm(film);
     await updateJob(job.id, { status: "processing", progress: 1, error: `Scene 0/${S.length} done · starting…${S.length > scenes.length ? ` (${S.length - scenes.length} extra shot(s): scenes where two characters talk were split so each speaker gets their own shot)` : ""}` });
+    await saveFilmKey(job.id, userKey() || "").catch(() => {});
     await filmTick(job.id); // hantar 3 babak pertama terus
     return NextResponse.json({ id: job.id });
   } catch (e: any) {
