@@ -4,8 +4,9 @@ import { cn } from "@/lib/cn";
 import Icon3D from "@/components/Icon3D";
 
 // Video contoh yang bergerak (main bila kelihatan); jika belum ada, tunjuk latar gradien + emoji
-export default function SampleVideo({ slug, emoji, className }: { slug: string; emoji: string; className?: string }) {
-  const [failed, setFailed] = useState(false);
+export default function SampleVideo({ slug, emoji, className, cover }: { slug: string; emoji: string; className?: string; cover?: string }) {
+  // Template iklan tambahan: gambar contoh (tiada video contoh)
+  const [failed, setFailed] = useState(!!cover);
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const v = ref.current;
@@ -29,7 +30,8 @@ export default function SampleVideo({ slug, emoji, className }: { slug: string; 
           className="h-full w-full object-cover transition duration-700 group-hover:scale-110"
         />
       )}
-      {failed && <span className="absolute inset-0 grid place-items-center"><Icon3D slug={slug} emoji={emoji} className="h-20 w-20 text-5xl" /></span>}
+      {failed && cover && <img src={cover} alt="" loading="lazy" className="h-full w-full object-cover transition duration-700 group-hover:scale-110" />}
+      {failed && !cover && <span className="absolute inset-0 grid place-items-center"><Icon3D slug={slug} emoji={emoji} className="h-20 w-20 text-5xl" /></span>}
     </div>
   );
 }

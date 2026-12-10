@@ -1,3 +1,4 @@
+import { AD_TEMPLATES } from "./adTemplates";
 import { UGC_STYLES, ugcStyle } from "./ugcStyles";
 import { GENRES, genreBy, genreImg } from "./genres";
 // Template asli SWD Vid Pro. User hanya isi borang ringkas;
@@ -26,6 +27,9 @@ export interface Template {
   durations?: number[]; // pilihan tempoh (lalai TEMPLATE_DURATIONS, 5 s – 1 minit)
   fields: Field[];
   buildPrompt: (v: Record<string, string>) => string;
+  // Template iklan tambahan: kumpulan paparan & gambar contoh (tiada video contoh)
+  group?: string;
+  cover?: string;
 }
 
 // Gaya visual yang boleh dipilih untuk semua template
@@ -53,7 +57,7 @@ const opt = (txt: string | undefined, pre = "") => (txt && txt.trim() ? `${pre}$
 
 const QUALITY = "Smooth natural motion, coherent anatomy, stable consistent subject, high detail, no text artifacts, no watermark.";
 
-export const TEMPLATES: Template[] = [
+const ORIGINALS: Template[] = [
   {
     slug: "product-ad",
     name: "Product Ad",
@@ -450,6 +454,9 @@ export const TEMPLATES: Template[] = [
   },
 ];
 
+// 23 template asal + template iklan tambahan (lib/adTemplates.ts)
+export const TEMPLATES: Template[] = [...ORIGINALS, ...AD_TEMPLATES];
+export const ORIGINAL_TEMPLATES = ORIGINALS;
 export const getTemplate = (slug: string) => TEMPLATES.find((t) => t.slug === slug);
 
 // Map option values (old Malay values kept for saved projects) to precise English phrasing for the AI model
