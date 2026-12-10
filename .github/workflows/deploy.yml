@@ -28,7 +28,8 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           mkdir -p public
-          npm run build
+          # next/font kadang-kadang gagal memuat turun Google Fonts (ralat sementara) — cuba semula sehingga 3 kali
+          for i in 1 2 3; do npm run build && exit 0; echo "Build failed (attempt $i) — retrying in 20 s"; sleep 20; done; exit 1
       - name: Package standalone app
         run: |
           mkdir -p out/.next
