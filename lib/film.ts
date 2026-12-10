@@ -42,7 +42,7 @@ const CIN_STUCK_MS = 20 * 60000;
 const triesFor = (f: { model: string }) => (isCin(f.model) ? MAX_TRIES_CIN : MAX_TRIES);
 
 export interface SceneAudio { status: "pending" | "submitted" | "done" | "failed"; prompt: string; statusUrl?: string; tries: number; error?: string; url?: string; fit?: boolean; checked?: boolean }
-export interface Scene { i: number; text: string; chain?: boolean; via?: "cin"; cin?: number; at?: number; rep?: number; line?: string; dir?: Direction; aud?: SceneAudio; prompt: string; status: "pending" | "submitted" | "done" | "failed"; job?: string; charged?: number; tries: number; error?: string; noLip?: boolean; lipUsed?: boolean; retry?: number; mute?: boolean; drift?: boolean; sec?: number; from?: number; part?: number; parts?: number; kind?: ShotKind; frame?: string; safe?: boolean; cut?: boolean; flip?: boolean;
+export interface Scene { i: number; text: string; chain?: boolean; link?: boolean; via?: "cin"; cin?: number; at?: number; rep?: number; line?: string; dir?: Direction; aud?: SceneAudio; prompt: string; status: "pending" | "submitted" | "done" | "failed"; job?: string; charged?: number; tries: number; error?: string; noLip?: boolean; lipUsed?: boolean; retry?: number; mute?: boolean; drift?: boolean; sec?: number; from?: number; part?: number; parts?: number; kind?: ShotKind; frame?: string; safe?: boolean; cut?: boolean; flip?: boolean;
   // SWD Fix: shot siap dibina semula dengan watak/prop daripada gambar (klip asal disimpan untuk Undo)
   fix?: { status: "submitted" | "done" | "failed"; call?: string; mode: FixMode; res: FixRes; images: string[]; prompt?: string; est: number; cinEst?: number; charged?: number; video?: string; tries?: number; error?: string; since?: number; backup?: boolean; via?: "uai" | "cin" | "nereo"; ne?: NereoEdit; uaiRp?: number };
   // SWD Dub: betulkan sebutan suara model video, satu giliran bercakap pada satu masa (klip asal disimpan untuk Undo)
@@ -280,14 +280,18 @@ export async function filmTick(id: number) {
         if (active >= CONCURRENT) break;
         // Klip sambungan: tunggu klip sebelumnya siap, kemudian guna bingkai terakhirnya sebagai rujukan (kesinambungan visual)
         let imgs = f.imageUrls;
-        if (s.kind === "cont" || s.chain) {
+        if (s.kind === "cont" || s.chain || s.link) {
           const prev = f.scenes[s.i - 1];
           if (prev && (prev.status === "pending" || prev.status === "submitted")) continue;
           if (prev?.status === "done" && !s.frame) s.frame = await lastFrame(f, prev.i).catch(() => undefined);
-          if (s.frame) imgs = [...f.imageUrls.slice(0, 8), s.frame];
+          if (s.frame) {
+            // Had gambar rujukan model: beri ruang untuk bingkai (gambar tempat terakhir digugurkan dahulu)
+            const max = (await filmModels().catch(() => [])).find((x) => x.id === f.model)?.maxImages ?? 9;
+            if (max >= 1) imgs = [...f.imageUrls.slice(0, Math.max(0, Math.min(8, max - 1))), s.frame];
+          }
         }
         // Sambungan frame ke frame (Music Video): shot ini mesti bermula tepat pada frame terakhir shot sebelumnya
-        const chainNote = s.chain && s.frame ? `${CHAIN_NOTE(imgs.length)}\n` : "";
+        const chainNote = s.chain && s.frame ? `${CHAIN_NOTE(imgs.length)}\n` : s.link && s.frame ? `${LINK_NOTE(imgs.length)}\n` : "";
         const syncP = (p: string) => (f.song ? songSyncPrompt(p, !!f.songVocals) : lipsyncPrompt(p, !!s.line?.trim()));
         const lip = !!(f.lipsync && s.aud?.url && !s.noLip && audioRefOk(f.model, secOf(f, s), f.imageUrls.length));
         try {
@@ -1321,6 +1325,8 @@ async function speechSpan(file: string): Promise<{ end: number; pauses: [number,
 // Bingkai terakhir klip sebelumnya → gambar rujukan klip sambungan
 // Frame terakhir shot sebelumnya dihantar sebagai gambar rujukan TERAKHIR
 const CHAIN_NOTE = (n: number) => `FRAME CONTINUITY (most important): reference image ${n} is the exact last frame of the previous shot. The very FIRST frame of this shot must be identical to it — same people, pose, position, camera angle, framing, lighting and colour — and the first second continues that exact movement with NO cut, jump or reset. If this shot's scene takes place somewhere else, do not jump there: move from that frame into the new place with one smooth, continuous camera transition during the first 1–2 seconds (e.g. the camera pushes through or past something in the frame, a whip pan, a slow tilt to the sky and back down, a light flare or a soft dissolve), so the two shots read as one flowing take.`;
+// Long Film: bingkai terakhir babak sebelumnya (lokasi sama) = rujukan kesinambungan pakaian, prop & cahaya — bukan frame permulaan yang mesti sama
+const LINK_NOTE = (n: number) => `CONTINUITY REFERENCE (most important): reference image ${n} is the last frame of the previous scene, which takes place in the same location. Use it ONLY for continuity: every character wears exactly the same clothes, hair and accessories as in that frame (unless this scene's action clearly says they changed), each person keeps the same role, and the set, props, lighting and time of day stay the same. This scene may open on a new camera angle. Never show that image itself, as a still, an inset or a split screen.`;
 // Music Video: @Audio1 ialah bahagian lagu untuk shot ini
 function songSyncPrompt(prompt: string, vocalsOnly = false) {
   if (vocalsOnly) return `LIP-SYNC TO SINGING: @Audio1 is the isolated lead VOCAL of the song for exactly this shot (starting at 0:00, music removed). The lead singer must be clearly visible with the face toward the camera, and their mouth must open, close and shape every sung word in perfect sync with @Audio1 — same start, same pauses, same held notes. When @Audio1 is silent, the singer's mouth stays closed (no singing, no mouthing). Nobody else sings. Move and dance with the rhythm as one continuous flowing take — no hard cuts.\n${prompt}`;
@@ -1344,7 +1350,7 @@ async function lastFrame(f: Film, i: number): Promise<string> {
 
 // Penapis teks model video menolak sesetengah prompt sebagai "sensitive information" (cth senarai ciri fizikal yang panjang).
 // Versi selamat: buang konteks babak sebelumnya & ringkaskan kunci watak/tempat kepada ayat pendek.
-export const SENSITIVE_ERROR = /sensitive information|sensitive content|re-enter/i;
+export const SENSITIVE_ERROR = /sensitive information|sensitive content|re-enter|policy violation|content policy|flagged by|moderation/i;
 export function safePrompt(p: string): string {
   return p
     .replace(/CHARACTER LOCK[^]*?(?=LOCATION LOCK|Any product|This scene continues|This is the opening scene|Scene action:|$)/, "Keep every character exactly as in the reference images, with the same outfit and accessories in every shot. ")
@@ -1353,7 +1359,9 @@ export function safePrompt(p: string): string {
     .replace(/This scene continues directly from the previous scene:[^]*?(?=Scene action:)/, "")
     .replace(/ALREADY HAPPENED[^]*?(?=Scene action:)/, "")
     .replace(/SCREEN DIRECTION[^\n]*/, "")
-    .replace(/Every character keeps the same face, outfit and accessories in this scene as in all other scenes\. ?/, "");
+    .replace(/Every character keeps the same face, outfit and accessories in this scene as in all other scenes\. ?/, "")
+    // Ditolak oleh penapis kandungan: kekalkan cerita, tetapi nada lebih lembut & tidak grafik
+    + " Keep this scene suitable for a general TV audience: tense but non-graphic — no weapons aimed at people, no blood, no injuries, no detailed instructions; show conflict through acting, looks and dialogue.";
 }
 
 const KIND_LABEL: Record<ShotKind, string> = { est: "Opening shot", line: "Dialogue", cont: "Dialogue (continues)", react: "Reaction", action: "Action" };
