@@ -21,7 +21,7 @@ function MotionCard({ t }: { t: MotionTemplate }) {
     <Link href={`/motion?t=${t.slug}`}
       className="group relative block h-full overflow-hidden rounded-2xl border border-white/[.08] bg-panel shadow-card transition duration-300 hover:border-brand/40">
       <div className="relative aspect-video overflow-hidden">
-        <SampleVideo slug={t.slug} emoji={t.emoji} cover={t.cover} />
+        <SampleVideo slug={t.slug} emoji={t.emoji} cover={t.cover} video />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent" />
         <Badge variant="new" className="absolute left-3 top-3">{t.mode === "style" ? "Style" : "Video → Video"}</Badge>
         <div className="absolute inset-x-0 bottom-0 p-3.5">

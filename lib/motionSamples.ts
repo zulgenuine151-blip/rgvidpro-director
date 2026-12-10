@@ -1,0 +1,22 @@
+// Video contoh 5 s (HappyWan menggerakkan gambar contoh) untuk kad Sawaddi Motion Transfer. Nilai = kunci fail swdbot.io/media/<kunci>.mp4
+export const MOTION_SAMPLES: Record<string, string> = {
+  "mt-motion": "cmxha98pz01wclj0fxg8byu9f_1796890777750_900fe542",
+  "mt-swap": "cmxha9d2001wglj0fesvehh4v_1796890875889_442753b5",
+  "mt-vinyl-toy": "cmxha9guc01wklj0fq1pvxc1e_1796890837571_330f0dcc",
+  "mt-felt-puppet": "cmxha9jue01wolj0fc58zlief_1796890827852_38639b04",
+  "mt-street-doll": "cmxha9oam01wslj0f9lbyi4ra_1796890741868_4a71efd4",
+  "mt-soft-3d": "cmxhaa09k01wwlj0f2v7er987_1796890907040_6d01684b",
+  "mt-graphic-cel": "cmxhafus601zklj0fhuzha5d8_1796890989556_f9060e5d",
+  "mt-gouache": "cmxhaa74v01x4lj0fieg0yzlz_1796890935728_85042a3f",
+  "mt-sculpted": "cmxhaaa8c01xclj0fuyv2onzs_1796890940951_d022f940",
+  "mt-low-poly": "cmxhaae1r01xklj0fqo7u7qze_1796890913887_09efcb0a",
+  "mt-cg-anime": "cmxhab03q01xolj0fmrh0o11v_1796891030658_164a6b47",
+  "mt-painted-3d": "cmxhab3cl01xslj0fsoege4zv_1796891037477_e8d25de9",
+  "mt-flat-cel": "cmxhab6fa01xwlj0f8oifhsnt_1796891041547_8bd5870a",
+  "mt-oil-paint": "cmxhafz9j01zolj0fh0bn4ss3_1796891132295_9ac34fa8",
+  "mt-neon-graphic": "cmxhabchs01y8lj0free62y6x_1796891049984_dec9a2bc",
+  "mt-rough-gouache": "cmxhabg7601yclj0f3no1vf0p_1796890958191_24a01f1e",
+  "mt-comic-3d": "cmxhabj0l01yglj0fkhfti8ld_1796890965215_8582c4cc",
+  "mt-retro-game": "cmxhabmbg01yklj0f1wxu2mw4_1796890971136_d413f86d",
+  "mt-pixel-anime": "cmxhabp5o01yolj0f2739rux4_1796890978680_7f45a4cd",
+};

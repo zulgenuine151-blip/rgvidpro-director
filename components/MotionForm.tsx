@@ -88,7 +88,7 @@ export default function MotionForm({ initial }: { initial: string }) {
       <div className="space-y-6">
         <div className="panel overflow-hidden">
           <div className="relative aspect-[21/9]">
-            <img src={t.cover} alt="" className="absolute inset-0 h-full w-full object-cover" />
+            <video key={t.slug} src={`/api/samples/${t.slug}`} poster={t.cover} muted autoPlay loop playsInline className="absolute inset-0 h-full w-full object-cover" />
             <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent" />
             <div className="absolute inset-x-0 bottom-0 p-5">
               <p className="font-display text-2xl font-bold text-white">{t.emoji} {t.name}</p>
