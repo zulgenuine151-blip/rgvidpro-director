@@ -13,8 +13,13 @@ function pickMime() {
   return opts.find((m) => typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(m)) || "";
 }
 
+// Modul ESM rasmi dimuat terus dari CDN pada masa jalan (versi yang dibundel oleh Next tidak merakam bingkai
+// dalam ujian sebenar, manakala modul CDN yang sama berfungsi). Jenis TypeScript tetap dari pakej npm.
+type Vision = typeof import("@mediapipe/tasks-vision");
+const loadVision = (): Promise<Vision> => import(/* webpackIgnore: true */ `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}/vision_bundle.mjs`);
+
 export async function meshVideo(src: string, faces: number, onProgress: (p: number) => void): Promise<MeshResult> {
-  const { FilesetResolver, FaceLandmarker, DrawingUtils } = await import("@mediapipe/tasks-vision");
+  const { FilesetResolver, FaceLandmarker, DrawingUtils } = await loadVision();
   const fileset = await FilesetResolver.forVisionTasks(WASM);
   const make = (delegate: "GPU" | "CPU") => FaceLandmarker.createFromOptions(fileset, {
     baseOptions: { modelAssetPath: MODEL, delegate }, runningMode: "VIDEO", numFaces: Math.max(1, Math.min(2, faces)),
@@ -69,6 +74,6 @@ export async function meshVideo(src: string, faces: number, onProgress: (p: numb
   lm.close();
   onProgress(1);
   const blob = new Blob(chunks, { type: mime.split(";")[0] });
-  if (frames < 10 || blob.size < 20000) throw new Error("No video frames were recorded — keep this tab visible while the mesh is prepared, then try again");
+  if (frames < 10 || blob.size < 20000) throw new Error(`No video frames were recorded (${frames} frames, ${Math.round(blob.size / 1024)} KB) — keep this tab visible while the mesh is prepared, then try again`);
   return { blob, frames, withFace, missedStreak, mime };
 }
