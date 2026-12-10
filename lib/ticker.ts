@@ -1,0 +1,34 @@
+// Pemasa latar: gerakkan filem yang sedang berjalan (hantar shot seterusnya, cantum, dsb.) walaupun tiada halaman dibuka.
+// Guna kunci Swdbot sementara (lib/filmKeys) dalam konteks permintaan tiruan (withKey). filmTick sendiri mengelak larian berganda.
+import { filmTick } from "./film";
+import { getJob } from "./db";
+import { filmKeyIds, loadFilmKey, dropFilmKey } from "./filmKeys";
+import { withKey, ownerOf } from "./userkey";
+
+const EVERY_MS = 20000;
+let running = false;
+
+async function sweep() {
+  if (running) return;
+  running = true;
+  try {
+    for (const id of await filmKeyIds()) {
+      const job = await getJob(id).catch(() => null);
+      const live = job && job.template === "long-film" && (job.status === "queued" || job.status === "processing");
+      if (!live) { await dropFilmKey(id); continue; }
+      const key = await loadFilmKey(id);
+      if (!key || (job.owner && job.owner !== ownerOf(key))) { await dropFilmKey(id); continue; }
+      // Tidak ditunggu: filem yang sedang dicantum (ffmpeg) tidak menghalang filem lain
+      void withKey(key, () => filmTick(id)).catch((e) => console.log(`[ticker] film ${id}: ${e?.message || e}`));
+    }
+  } catch (e: any) { console.log(`[ticker] ${e?.message || e}`); }
+  finally { running = false; }
+}
+
+export function startTicker() {
+  const g = globalThis as any;
+  if (g.__rgTicker) return;
+  g.__rgTicker = setInterval(sweep, EVERY_MS);
+  setTimeout(sweep, 5000);
+  console.log("[ticker] film background ticker started");
+}

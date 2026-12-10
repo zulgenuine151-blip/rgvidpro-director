@@ -1,3 +1,4 @@
+import { saveFilmKey } from "@/lib/filmKeys";
 import { NextResponse } from "next/server";
 import { getJob, updateJob } from "@/lib/db";
 import { jobStatus } from "@/lib/swdbot";
@@ -35,7 +36,8 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
   if (job.template === "edit-cut") return NextResponse.json(publicJob(job));
   // Filem panjang: enjin babak sendiri
   if (job.template === "long-film") {
-    if (pending) { await filmTick(id); job = (await getJob(id))!; }
+    // Filem yang sedang berjalan: simpan kunci (disulitkan) supaya pelayan teruskan walaupun halaman ditutup
+    if (pending) { await saveFilmKey(id, userKey() || "").catch(() => {}); await filmTick(id); job = (await getJob(id))!; }
     else if (job.status === "completed" && job.credits == null) { await filmCredits(id).catch(() => null); job = (await getJob(id))!; }
     return NextResponse.json(publicJob(job));
   }

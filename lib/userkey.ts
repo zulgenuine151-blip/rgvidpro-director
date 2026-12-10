@@ -1,12 +1,19 @@
 // Kunci API Swdbot milik pengguna: disimpan dalam cookie httpOnly di pelayar pengguna sahaja (tidak disimpan di pelayan).
 import { cookies } from "next/headers";
 import { createHash } from "crypto";
+import { AsyncLocalStorage } from "async_hooks";
+
+// Kerja latar (pemasa filem) tiada cookie: kunci diberi melalui konteks ini
+const keyCtx: AsyncLocalStorage<string> = (globalThis as any).__rgKeyCtx || ((globalThis as any).__rgKeyCtx = new AsyncLocalStorage<string>());
+export const withKey = <T>(key: string, fn: () => Promise<T>) => keyCtx.run(key, fn);
 
 export const KEY_COOKIE = "swd_key";
 export const cleanKey = (k: string) => k.replace(/[^\x21-\x7E]/g, "");
 export const ownerOf = (k: string) => createHash("sha256").update(k).digest("hex").slice(0, 24);
 
 export function userKey(): string | null {
+  const bg = keyCtx.getStore();
+  if (bg) return bg;
   try {
     const v = cookies().get(KEY_COOKIE)?.value;
     return v ? cleanKey(decodeURIComponent(v)) || null : null;

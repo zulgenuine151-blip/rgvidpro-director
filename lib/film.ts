@@ -285,7 +285,7 @@ export async function filmTick(id: number) {
           if (s.frame) imgs = [...f.imageUrls.slice(0, 8), s.frame];
         }
         // Sambungan frame ke frame (Music Video): shot ini mesti bermula tepat pada frame terakhir shot sebelumnya
-        const chainNote = s.chain && s.frame ? ` ${CHAIN_NOTE(imgs.length)}` : "";
+        const chainNote = s.chain && s.frame ? `${CHAIN_NOTE(imgs.length)}\n` : "";
         const syncP = (p: string) => (f.song ? songSyncPrompt(p) : lipsyncPrompt(p, !!s.line?.trim()));
         const lip = !!(f.lipsync && s.aud?.url && !s.noLip && audioRefOk(f.model, secOf(f, s), f.imageUrls.length));
         try {
@@ -302,7 +302,7 @@ export async function filmTick(id: number) {
             const key = cinKey();
             if (!key) throw new Error(NO_CIN + " (401)");
             const { id: call } = await submitDraft(key, {
-              prompt: cleanPrevInPrompt(lip ? syncP(s.safe ? safePrompt(s.prompt) : s.prompt) : s.safe ? safePrompt(s.prompt) : s.prompt) + chainNote
+              prompt: chainNote + cleanPrevInPrompt(lip ? syncP(s.safe ? safePrompt(s.prompt) : s.prompt) : s.safe ? safePrompt(s.prompt) : s.prompt)
                 + (s.prompt.includes("speak ONLY this scene") ? "" : ` ${NO_REPEAT}`)
                 + ` ${speakersRule(`${s.text} ${s.line || ""}`)}`
                 + (s.rep ? " IMPORTANT: the previous take repeated the same dialogue several times — say each line ONLY ONCE and keep every shot different." : ""),
@@ -315,7 +315,7 @@ export async function filmTick(id: number) {
           const { jobId } = await generate({
             idempotencyKey: `rgvid-film-${id}-${s.i}-${s.tries}${lip ? "" : "-n"}${s.retry ? `-r${s.retry}` : ""}${s.safe ? "-s" : ""}${s.frame ? "-f" : ""}${s.rep ? `-rep${s.rep}` : ""}`, model: f.model,
             // Sama seperti SWD Cinema: tiada dialog babak lalu, hanya penutur babak ini, tiada ulangan
-            prompt: compactForModel(cleanPrevInPrompt(lip ? syncP(s.safe ? safePrompt(s.prompt) : s.prompt) : s.safe ? safePrompt(s.prompt) : s.prompt) + chainNote
+            prompt: chainNote + compactForModel(cleanPrevInPrompt(lip ? syncP(s.safe ? safePrompt(s.prompt) : s.prompt) : s.safe ? safePrompt(s.prompt) : s.prompt)
               + (s.prompt.includes("speak ONLY this scene") ? "" : ` ${NO_REPEAT}`) + ` ${speakersRule(`${s.text} ${s.line || ""}`)}`
               + " IMPORTANT: show ONLY the events of 'Scene action' — do not replay the events of earlier scenes.", (await filmModels().catch(() => [])).find((x) => x.id === f.model)?.promptMax || 5000),
             duration: secOf(f, s), aspect_ratio: f.aspect, resolution: f.resolution, image_urls: imgs,
@@ -1318,10 +1318,10 @@ async function speechSpan(file: string): Promise<{ end: number; pauses: [number,
 
 // Bingkai terakhir klip sebelumnya → gambar rujukan klip sambungan
 // Frame terakhir shot sebelumnya dihantar sebagai gambar rujukan TERAKHIR
-const CHAIN_NOTE = (n: number) => `FRAME CONTINUITY: reference image ${n} is the exact last frame of the previous shot. The FIRST frame of this shot must be identical to it — same people, pose, position, camera angle, framing, lighting and colour — then continue the movement smoothly from there with no cut, jump or reset at the start.`;
+const CHAIN_NOTE = (n: number) => `FRAME CONTINUITY (most important): reference image ${n} is the exact last frame of the previous shot. The very FIRST frame of this shot must be identical to it — same people, pose, position, camera angle, framing, lighting and colour — and the first second continues that exact movement with NO cut, jump or reset. If this shot's scene takes place somewhere else, do not jump there: move from that frame into the new place with one smooth, continuous camera transition during the first 1–2 seconds (e.g. the camera pushes through or past something in the frame, a whip pan, a slow tilt to the sky and back down, a light flare or a soft dissolve), so the two shots read as one flowing take.`;
 // Music Video: @Audio1 ialah bahagian lagu untuk shot ini
 function songSyncPrompt(prompt: string) {
-  return `MUSIC SYNC: @Audio1 is the exact section of the song that plays during this shot (starting at 0:00). Time every movement, camera move and cut to its beat and rhythm. If the singer or artist is on screen and @Audio1 has vocals, their lips must sing those lyrics in perfect sync; when the section is instrumental, nobody sings.\n${prompt}`;
+  return `MUSIC SYNC: @Audio1 is the exact section of the song that plays during this shot (starting at 0:00). Time every movement and camera move to its beat and rhythm, as one continuous flowing take — no hard cuts. If the singer or artist is on screen and @Audio1 has vocals, their lips must sing those lyrics in perfect sync; when the section is instrumental, nobody sings.\n${prompt}`;
 }
 // Gantikan audio video yang dicantum dengan lagu asal (dipotong ikut panjang video, fade-out 1.5 s)
 async function muxSong(video: string, song: string) {
