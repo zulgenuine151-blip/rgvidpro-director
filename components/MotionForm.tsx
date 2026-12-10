@@ -18,6 +18,9 @@ export default function MotionForm({ initial }: { initial: string }) {
   const [slug, setSlug] = useState(initial);
   const t = MOTION_TEMPLATES.find((x) => x.slug === slug) as MotionTemplate;
   const [src, setSrc] = useState<Src | null>(null);
+  // Recreate This: klip gerakan template digunakan sebagai video sumber (pengguna boleh tukar ke video sendiri)
+  const clipSrc = (x?: MotionTemplate): Src | null => x?.clip ? { source: `t:${x.slug}`, url: `/api/samples/${x.slug}`, duration: 10, width: 720, height: 1280 } : null;
+  useEffect(() => { setSrc((cur) => (!cur || cur.source.startsWith("t:")) ? clipSrc(MOTION_TEMPLATES.find((x) => x.slug === slug)) : cur); }, [slug]);
   const [upPct, setUpPct] = useState<number | null>(null);
   const [images, setImages] = useState<string[]>([]);
   const [prompt, setPrompt] = useState("");
@@ -130,13 +133,14 @@ export default function MotionForm({ initial }: { initial: string }) {
         </div>
 
         <section className="panel p-5">
-          <p className="field-label">1 · Your source video (4–30 seconds)</p>
+          <p className="field-label">1 · {src?.source.startsWith("t:") ? "Motion clip from this template" : "Your source video (4–30 seconds)"}</p>
           {src ? (
             <div className="space-y-2">
               <video src={src.url} controls className="max-h-80 w-full rounded-xl bg-black" />
               <p className="text-xs text-zinc-400">{Math.round(src.duration * 10) / 10} s · {src.width}×{src.height}
                 {eng && src.duration > eng.maxSec ? ` · only the first ${eng.maxSec} s are used by ${eng.label}` : ""}
-                <button type="button" className="ml-3 text-brand-2 hover:underline" onClick={() => setSrc(null)}>Change video</button></p>
+                <button type="button" className="ml-3 text-brand-2 hover:underline" onClick={() => setSrc(null)}>{src.source.startsWith("t:") ? "Use my own video instead" : "Change video"}</button>
+                {t.clip && !src.source.startsWith("t:") && <button type="button" className="ml-3 text-brand-2 hover:underline" onClick={() => setSrc(clipSrc(t))}>Use the template clip</button>}</p>
             </div>
           ) : (
             <label className="grid cursor-pointer place-items-center rounded-xl border border-dashed border-white/20 bg-white/[.03] px-4 py-10 text-center text-sm text-zinc-400 transition hover:border-brand/60 hover:text-white">
@@ -144,7 +148,8 @@ export default function MotionForm({ initial }: { initial: string }) {
               <input type="file" accept="video/*" className="hidden" disabled={upPct != null} onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ""; }} />
             </label>
           )}
-          <p className="mt-2 text-xs text-zinc-500">Use a video you filmed yourself or have the rights to — not clips from films, TV or other creators.</p>
+          <p className="mt-2 text-xs text-zinc-500">Use a video you filmed yourself or have the rights to — not clips from films, TV or other creators.
+            {t.clip && !src && <button type="button" className="ml-2 text-brand-2 hover:underline" onClick={() => setSrc(clipSrc(t))}>Use the template clip</button>}</p>
         </section>
 
         {t.mesh && (

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowRight, Film, Scissors, LayoutGrid, Sparkles, Clapperboard, Wand2, KeyRound, Move3d } from "lucide-react";
 import { TEMPLATES, ORIGINAL_TEMPLATES } from "@/lib/templates";
 import { AD_GROUPS } from "@/lib/adTemplates";
-import { MOTION_TEMPLATES, MOTION_GROUP, type MotionTemplate } from "@/lib/motionTemplates";
+import { MOTION_TEMPLATES, MOTION_GROUP, RECREATE_GROUP, RECREATE_TAGS, type MotionTemplate } from "@/lib/motionTemplates";
 import PromptBox from "@/components/PromptBox";
 import SampleVideo from "@/components/SampleVideo";
 import Icon3D from "@/components/Icon3D";
@@ -20,10 +20,10 @@ function MotionCard({ t }: { t: MotionTemplate }) {
   return (
     <Link href={`/motion?t=${t.slug}`}
       className="group relative block h-full overflow-hidden rounded-2xl border border-white/[.08] bg-panel shadow-card transition duration-300 hover:border-brand/40">
-      <div className="relative aspect-video overflow-hidden">
+      <div className={cn("relative overflow-hidden", t.clip ? "aspect-[3/4]" : "aspect-video")}>
         <SampleVideo slug={t.slug} emoji={t.emoji} cover={t.cover} video />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent" />
-        <Badge variant="new" className="absolute left-3 top-3">{t.mode === "style" ? "Style" : "Video → Video"}</Badge>
+        <Badge variant="new" className="absolute left-3 top-3">{t.clip ? "Recreate" : t.mode === "style" ? "Style" : "Video → Video"}</Badge>
         <div className="absolute inset-x-0 bottom-0 p-3.5">
           <p className="flex items-center gap-2 font-display text-[15px] font-semibold text-white"><span>{t.emoji}</span><span className="truncate">{t.name}</span></p>
         </div>
@@ -174,7 +174,20 @@ export default function Home({ searchParams }: { searchParams: { tab?: string } 
           <section id="sawaddi-motion-transfer">
             <h2 className="mb-1 font-display text-xl font-semibold">{MOTION_GROUP}</h2>
             <p className="mb-4 text-sm text-zinc-500">Upload your own video — keep every move and camera angle, then recast the characters, swap a person or product, or redraw it in a new style</p>
-            <HoverGrid className="-mx-1.5 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4" items={MOTION_TEMPLATES.map((t) => <MotionCard key={t.slug} t={t} />)} />
+            <HoverGrid className="-mx-1.5 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4" items={MOTION_TEMPLATES.filter((t) => !t.clip).map((t) => <MotionCard key={t.slug} t={t} />)} />
+          </section>
+          <section id="recreate-this">
+            <h2 className="mb-1 font-display text-xl font-semibold">{RECREATE_GROUP}</h2>
+            <p className="mb-4 text-sm text-zinc-500">Ready-made motion clips — pick one, add a photo of your character (or product), and recreate it. No video needed.</p>
+            {RECREATE_TAGS.map((tag) => {
+              const list = MOTION_TEMPLATES.filter((t) => t.clip && t.tag === tag);
+              return list.length ? (
+                <div key={tag} className="mb-6">
+                  <p className="mb-2 text-[11px] font-semibold uppercase tracking-[.2em] text-zinc-500">{tag}</p>
+                  <HoverGrid className="-mx-1.5 grid-cols-2 sm:grid-cols-3 lg:grid-cols-5" items={list.map((t) => <MotionCard key={t.slug} t={t} />)} />
+                </div>
+              ) : null;
+            })}
           </section>
           {AD_GROUPS.map((g) => {
             const list = TEMPLATES.filter((t) => t.group === g);

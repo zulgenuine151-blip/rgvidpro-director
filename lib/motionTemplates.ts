@@ -1,6 +1,8 @@
 // Sawaddi Motion Transfer: video asal pengguna → gerakan, kamera & masa dikekalkan; watak / objek / gaya ditukar.
 // Mod "motion": bina semula babak dengan watak & lokasi baharu. "swap": tukar orang/objek tertentu sahaja.
 // "style": setiap bingkai dilukis semula dalam gaya visual (gambar gaya asal kita sendiri dihantar sebagai rujukan).
+import { MOTION_SAMPLES } from "./motionSamples";
+
 export type MotionMode = "motion" | "swap" | "style" | "recast";
 
 export interface MotionTemplate {
@@ -13,10 +15,54 @@ export interface MotionTemplate {
   people?: 1 | 2; // mod recast: bilangan watak yang ditukar
   body?: boolean; // mod recast: tukar seluruh badan & pakaian
   mesh?: boolean; // mod recast: jejak muka (face mesh) dalam pelayar sebagai panduan ekspresi & bibir
+  clip?: boolean; // "Recreate This": template ada klip gerakan sendiri (dijana khas, pelakon AI) — pengguna hanya beri watak
+  tag?: string; // kategori template Recreate This (Dance, Motion, Object Swap, Expression)
+  preset?: string; // arahan tambahan tetap untuk template ini
   cover: string; // gambar contoh (dijana sendiri, juga rujukan gaya)
 }
 
 export const MOTION_GROUP = "Sawaddi Motion Transfer";
+export const RECREATE_GROUP = "Genjutsu Templates · Recreate This";
+export const RECREATE_TAGS = ["Dance", "Motion", "Expression", "Object Swap"];
+
+// "Recreate This": konsep umum, klip gerakan DIJANA SENDIRI dengan pelakon AI (bukan klip orang sebenar / filem).
+// Pengguna hanya muat naik gambar watak (atau produk untuk Object Swap); klip template menjadi video gerakan.
+const RECREATE: [string, string, string, string, "motion" | "swap", string?][] = [
+  ["live-dj", "Live DJ Set", "🎧", "Dance", "motion"],
+  ["comical-street", "Comical Street", "🤪", "Motion", "motion"],
+  ["gingerbread", "Gingerbread Christmas", "🍪", "Object Swap", "swap", "Replace the plain gift bottle with the product in the reference image; the gingerbread character and its moves stay the same."],
+  ["glacier-shadow", "Glacier Shadow", "🏔️", "Motion", "motion"],
+  ["funny-kicks", "Funny Kicks", "🦵", "Dance", "motion"],
+  ["christmas-delivery", "Christmas Delivery", "🎁", "Motion", "motion"],
+  ["christmas-haul", "Christmas Haul", "🛍️", "Expression", "motion"],
+  ["magic-mirror", "Magic Mirror", "🪞", "Expression", "motion"],
+  ["tram-makeover", "Tram Makeover", "🚋", "Motion", "motion"],
+  ["line-dancing", "Line Dancing", "🤠", "Dance", "motion"],
+  ["shake-groove", "Shake Groove", "🕺", "Dance", "motion"],
+  ["game-conflict", "Game Conflict", "🎮", "Expression", "motion"],
+  ["broke-flexing", "Broke But Flexing", "😎", "Motion", "motion"],
+  ["mirror-duet", "Mirror Duet", "👯", "Dance", "motion"],
+  ["ice-cream-crisis", "Ice Cream Crisis", "🍦", "Expression", "motion"],
+  ["retro-step", "Retro Step", "🪩", "Dance", "motion"],
+  ["party-shuffle", "Party Shuffle", "🎉", "Dance", "motion"],
+  ["street-ball", "Street Ball", "🏀", "Motion", "motion"],
+  ["height-prank", "Height Difference Prank", "📏", "Expression", "motion"],
+  ["fan-fashion", "Fan Fashion", "🌬️", "Motion", "motion"],
+  ["birthday-surprise", "Birthday Surprise", "🎂", "Expression", "motion"],
+  ["goalkeeper", "Fancy Goalkeeping", "🧤", "Motion", "motion"],
+  ["toy-to-real", "Toy to Real", "🧸", "Object Swap", "swap", "Replace the toy figure on the desk with the character or product in the reference image, keeping how it comes to life and jumps down."],
+  ["christmas-gift", "Christmas Gift", "🎄", "Expression", "motion"],
+  ["one-take", "One Continuous Take", "🎥", "Motion", "motion"],
+  ["stone-alchemy", "Stone Alchemy", "💎", "Object Swap", "swap", "The stone transforms into the product in the reference image (instead of the gem); the hand and the magical transformation stay the same."],
+  ["instant-karma", "Instant Karma", "🥫", "Expression", "motion"],
+  // Ganti "Genjutsu Template 1–4" (tiada nama) & konsep filem — versi asal, tanpa watak / jenama filem
+  ["product-selfie", "Product Selfie Showcase", "🧴", "Motion", "motion", "If a product photo is given, the plain bottle in the clip becomes that product."],
+  ["pet-pals-groove", "Pet Pals Groove", "🐱", "Dance", "motion"],
+  ["backseat-lounge", "Backseat Lounge", "🚗", "Motion", "motion"],
+  ["creature-ball", "Creature Ball", "🦄", "Dance", "motion"],
+  ["superhero-assemble", "Superhero Assemble", "🦸", "Motion", "motion", "Give each hero an original suit inspired by the reference characters — never copy existing comic or film superheroes."],
+  ["twilight-forest", "Twilight Forest Romance", "🌲", "Expression", "motion"],
+];
 
 const STYLES: [string, string, string, string][] = [
   ["vinyl-toy", "Vinyl Toy", "🧸", "glossy collectible vinyl toy figures with smooth plastic skin, rounded proportions and soft studio reflections"],
@@ -51,6 +97,11 @@ export const MOTION_TEMPLATES: MotionTemplate[] = [
     tagline: "Replace two people in a conversation with two new characters — original voices and timing kept" },
   { slug: "mt-recast-body", name: "Full Body Recast", emoji: "🧍", mode: "recast", people: 1, body: true, cover: "/api/tpl-img/mt-recast-body",
     tagline: "Replace the whole person — face, hair, body and outfit — while every move and the original sound stay" },
+  // Hanya template yang klip gerakannya sudah dijana dipaparkan
+  ...RECREATE.filter(([slug]) => MOTION_SAMPLES[`mt-${slug}`]).map(([slug, name, emoji, tag, mode, preset]): MotionTemplate => ({
+    slug: `mt-${slug}`, name, emoji, mode, tag, clip: true, preset, cover: `/api/tpl-img/mt-${slug}`,
+    tagline: mode === "swap" ? "Recreate this clip with your own product or character" : "Recreate this clip with your own character — just add a photo",
+  })),
   ...STYLES.map(([slug, name, emoji, look]): MotionTemplate => ({
     slug: `mt-${slug}`, name, emoji, mode: "style", look, cover: `/api/tpl-img/mt-${slug}`,
     tagline: `Your video, every frame redrawn as ${look.split(" with ")[0]}`,
@@ -71,7 +122,7 @@ export const MOTION_ENGINES: { id: string; label: string; modes: MotionMode[]; m
 ];
 
 export function motionPrompt(t: MotionTemplate, extra: string, images: number) {
-  const user = extra.trim() ? ` ${extra.trim()}` : "";
+  const user = `${t.preset ? ` ${t.preset}` : ""}${extra.trim() ? ` ${extra.trim()}` : ""}`;
   const single = " One single full-screen shot throughout — never a split screen, grid or collage. No added text or watermarks.";
   if (t.mode === "recast") {
     const who = t.people === 2
