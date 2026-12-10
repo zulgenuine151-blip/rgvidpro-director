@@ -150,7 +150,7 @@ export default function MotionForm({ initial }: { initial: string }) {
         {t.mesh && (
           <section className="panel p-5">
             <p className="field-label">Face mesh guide — runs on your device</p>
-            <p className="mb-3 text-xs text-zinc-400">The face{t.people === 2 ? "s are" : " is"} tracked frame by frame and a thin mesh is drawn on top, so the new character copies every expression and lip movement. The clip plays once while it is prepared. Works best with {t.people === 2 ? "two" : "one"} clearly visible face{t.people === 2 ? "s" : ""}, facing the camera.</p>
+            <p className="mb-3 text-xs text-zinc-400">The face{t.people === 2 ? "s are" : " is"} tracked frame by frame and a thin mesh is drawn on top, so the new character copies every expression and lip movement. It takes about 5 seconds per second of video — keep this tab open. Works best with {t.people === 2 ? "two" : "one"} clearly visible face{t.people === 2 ? "s" : ""}, facing the camera.</p>
             {!src ? <p className="text-xs text-zinc-500">Upload your source video first.</p>
               : meshPct != null ? <p className="text-sm text-zinc-300">Tracking faces… {meshPct}% <span className="text-xs text-zinc-500">(keep this tab open)</span></p>
               : mesh ? (

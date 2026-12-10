@@ -38,17 +38,30 @@ export async function meshVideo(src: string, faces: number, onProgress: (p: numb
   const draw = new DrawingUtils(ctx);
   const mime = pickMime();
   if (!mime) throw new Error("This browser cannot record video — please use Chrome or Edge on a computer");
-  const rec = new MediaRecorder(canvas.captureStream(24), { mimeType: mime, videoBitsPerSecond: 6_000_000 });
+  // Bingkai demi bingkai dengan "seek" (tidak bergantung pada main video masa nyata, yang boleh terhenti atau
+  // diperlahankan bila tab tidak difokus). Masa rakaman tidak penting: pelayan menyelaraskan semula durasi
+  // video mesh dengan video sumber.
+  const FPS = 24;
+  const stream = canvas.captureStream(0);
+  const track = stream.getVideoTracks()[0] as MediaStreamTrack & { requestFrame?: () => void };
+  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6_000_000 });
   const chunks: Blob[] = [];
   rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
   const done = new Promise<void>((res) => (rec.onstop = () => res()));
+  const seek = (t: number) => new Promise<void>((res) => {
+    const to = setTimeout(res, 4000);
+    video.onseeked = () => { clearTimeout(to); res(); };
+    video.currentTime = t;
+  });
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-  let frames = 0, withFace = 0, streak = 0, missedStreak = 0, lastTs = -1;
-  const paint = () => {
+  let frames = 0, withFace = 0, streak = 0, missedStreak = 0;
+  const total = Math.max(1, Math.floor((video.duration || 0) * FPS));
+  rec.start(1000);
+  for (let k = 0; k < total; k++) {
+    await seek(Math.min(Math.max(0, video.duration - 0.02), k / FPS));
     ctx.drawImage(video, 0, 0, W, H);
-    const ts = Math.max(lastTs + 1, Math.round(video.currentTime * 1000));
-    lastTs = ts;
-    const r = lm.detectForVideo(canvas, ts);
+    const r = lm.detectForVideo(canvas, Math.round((k * 1000) / FPS));
     frames++;
     if (r.faceLandmarks?.length) {
       withFace++; streak = 0;
@@ -59,16 +72,11 @@ export async function meshVideo(src: string, faces: number, onProgress: (p: numb
         draw.drawConnectors(f, FaceLandmarker.FACE_LANDMARKS_RIGHT_EYE, { color: "rgba(0,200,255,0.9)", lineWidth: 1 });
       }
     } else { streak++; missedStreak = Math.max(missedStreak, streak); }
-    onProgress(Math.min(0.99, video.currentTime / (video.duration || 1)));
-  };
-  const rvfc = (video as any).requestVideoFrameCallback?.bind(video);
-  const loop = () => { if (video.ended) return; paint(); if (rvfc) rvfc(loop); else requestAnimationFrame(loop); };
-
-  rec.start(500);
-  await video.play();
-  if (rvfc) rvfc(loop); else requestAnimationFrame(loop);
-  await new Promise<void>((res) => (video.onended = () => res()));
-  paint();
+    track.requestFrame?.();
+    await sleep(1000 / FPS);
+    onProgress(Math.min(0.99, (k + 1) / total));
+  }
+  await sleep(300);
   rec.stop();
   await done;
   lm.close();
