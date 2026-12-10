@@ -111,4 +111,8 @@ export const AD_COVERS: Record<string, string> = {
   "mt-comic-3d": "cmxh9u2t601u4lj0f8zwkjwxv_1796890020407_f39512b2",
   "mt-retro-game": "cmxh9u51e01u8lj0fwjk4gm2z_1796890025939_38ef9b53",
   "mt-pixel-anime": "cmxh9u7j701uclj0f5campgia_1796890032976_f675a402",
+  // Motion Transfer · Recast
+  "mt-recast-1": "cmxhg5qen033ilj0fmh4zmzu5_1796900535446_53b49d10",
+  "mt-recast-2": "cmxhg5tps033mlj0flx52838n_1796900542532_35e325f1",
+  "mt-recast-body": "cmxhg5vqv033qlj0fq1ibcoho_1796900547183_41dfdc2f",
 };
