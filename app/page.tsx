@@ -43,7 +43,7 @@ function TemplateCard({ t, compact }: { t: Tpl; compact?: boolean }) {
       className={cn("group relative block h-full overflow-hidden rounded-2xl border border-white/[.08] bg-panel shadow-card transition duration-300 hover:border-brand/40",
         compact && "w-52 shrink-0 snap-start sm:w-60")}>
       <div className={cn("relative overflow-hidden", compact ? "aspect-[4/3]" : "aspect-video")}>
-        <SampleVideo slug={t.slug} emoji={t.emoji} cover={t.cover} />
+        <SampleVideo slug={t.slug} emoji={t.emoji} cover={t.cover} video={!!t.cover} />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent" />
         {t.badge && <Badge variant="new" className="absolute left-3 top-3">{t.badge}</Badge>}
         <span className="absolute right-3 top-3 rounded-md border border-white/10 bg-black/50 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300 backdrop-blur">
