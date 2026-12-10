@@ -111,4 +111,8 @@ export const MOTION_SAMPLES: Record<string, string> = {
   "pdp-hero": "cmxhb8ro802eelj0fwa57ez7n_1796892825977_3d98d2a7",
   "drone-flyover": "cmxhb8vup02eilj0ffn85pr00_1796892771947_f543a4e5",
   "product-broll": "cmxhb8yzb02emlj0fxqeo3ehz_1796892833325_259d57c3",
+  // Motion Transfer · Recast
+  "mt-recast-1": "cmxhg7h17033ylj0fcy0s4qmo_1796900794314_29f23ed1",
+  "mt-recast-2": "cmxhg7qss0342lj0f7vwc1sm9_1796900854514_4cae3d31",
+  "mt-recast-body": "cmxhg78nb033ulj0ft1tfw2uk_1796900777153_6a5de878",
 };

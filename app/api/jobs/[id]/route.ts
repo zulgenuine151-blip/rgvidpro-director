@@ -4,6 +4,7 @@ import { getJob, updateJob } from "@/lib/db";
 import { jobStatus } from "@/lib/swdbot";
 import { saveVideo } from "@/lib/media";
 import { finishEdit } from "@/lib/editing";
+import { restoreRecastAudio } from "@/lib/recast";
 import { cinKey, fixStatus, downloadFix, cinToSwd, submitFix, RETRYABLE } from "@/lib/cinapi";
 import { chargeCredits } from "@/lib/swdbot";
 import { userKey } from "@/lib/userkey";
@@ -127,6 +128,11 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
         // Bunyi automatik: tahan status "processing" sehingga SWD Voice siap digabung
         if (patch.result_url && job.template !== "edit-slot" && soundActive(await loadSound(id))) {
           patch.status = "processing"; patch.progress = 95; patch.error = "Video ready · generating SWD Voice sound…";
+        }
+        // Motion Transfer · Recast: buang audio janaan, pulihkan seluruh audio asal video sumber
+        if (patch.result_url && job.template === "motion-transfer" && job.inputs?.restoreAudio) {
+          try { await restoreRecastAudio(id); }
+          catch (e: any) { patch.error = `Video is ready, but the original audio could not be restored: ${e.message}`.slice(0, 500); }
         }
         if (patch.result_url && job.template === "edit-slot") {
           try { await finishEdit(id, job.inputs); }
