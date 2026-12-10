@@ -2,7 +2,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Clapperboard, LayoutGrid, Film, Scissors, FolderOpen, Plug, KeyRound, Menu, Sparkles } from "lucide-react";
+import { Clapperboard, LayoutGrid, Film, Scissors, FolderOpen, Plug, KeyRound, Menu, Sparkles, Move3d } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/cn";
 
@@ -10,6 +10,7 @@ const NAV = [
   { href: "/", label: "Studio", icon: Sparkles, match: (p: string) => p === "/" },
   { href: "/?tab=templat", label: "Templates", icon: LayoutGrid, match: (p: string) => p.startsWith("/create") },
   { href: "/filem", label: "Long Film", icon: Film, match: (p: string) => p.startsWith("/filem") },
+  { href: "/motion", label: "Motion Transfer", icon: Move3d, match: (p: string) => p.startsWith("/motion") },
   { href: "/edit", label: "Slot Editing", icon: Scissors, match: (p: string) => p.startsWith("/edit") },
   { href: "/projects", label: "My Projects", icon: FolderOpen, match: (p: string) => p.startsWith("/projects") },
   { href: "/sambung", label: "Connect AI", icon: Plug, match: (p: string) => p.startsWith("/sambung") },

@@ -4,9 +4,9 @@ import { cn } from "@/lib/cn";
 import Icon3D from "@/components/Icon3D";
 
 // Video contoh yang bergerak (main bila kelihatan); jika belum ada, tunjuk latar gradien + emoji
-export default function SampleVideo({ slug, emoji, className, cover }: { slug: string; emoji: string; className?: string; cover?: string }) {
-  // Template iklan tambahan: gambar contoh (tiada video contoh)
-  const [failed, setFailed] = useState(!!cover);
+export default function SampleVideo({ slug, emoji, className, cover, video }: { slug: string; emoji: string; className?: string; cover?: string; video?: boolean }) {
+  // Template iklan tambahan: gambar contoh (tiada video contoh). video=true: cuba video dahulu, gambar jika gagal
+  const [failed, setFailed] = useState(!!cover && !video);
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const v = ref.current;
@@ -25,7 +25,7 @@ export default function SampleVideo({ slug, emoji, className, cover }: { slug: s
         <video
           ref={ref}
           src={`/api/samples/${slug}`}
-          muted autoPlay loop playsInline preload="auto"
+          muted autoPlay loop playsInline preload={video ? "metadata" : "auto"} poster={video ? cover : undefined}
           onError={() => setFailed(true)}
           className="h-full w-full object-cover transition duration-700 group-hover:scale-110"
         />

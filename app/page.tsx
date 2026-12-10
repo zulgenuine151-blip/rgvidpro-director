@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { ArrowRight, Film, Scissors, LayoutGrid, Sparkles, Clapperboard, Wand2, KeyRound } from "lucide-react";
+import { ArrowRight, Film, Scissors, LayoutGrid, Sparkles, Clapperboard, Wand2, KeyRound, Move3d } from "lucide-react";
 import { TEMPLATES, ORIGINAL_TEMPLATES } from "@/lib/templates";
 import { AD_GROUPS } from "@/lib/adTemplates";
+import { MOTION_TEMPLATES, MOTION_GROUP, type MotionTemplate } from "@/lib/motionTemplates";
 import PromptBox from "@/components/PromptBox";
 import SampleVideo from "@/components/SampleVideo";
 import Icon3D from "@/components/Icon3D";
@@ -13,6 +14,27 @@ import { userKey } from "@/lib/userkey";
 import { cn } from "@/lib/cn";
 
 type Tpl = (typeof TEMPLATES)[number];
+
+// Kad template Sawaddi Motion Transfer → halaman /motion
+function MotionCard({ t }: { t: MotionTemplate }) {
+  return (
+    <Link href={`/motion?t=${t.slug}`}
+      className="group relative block h-full overflow-hidden rounded-2xl border border-white/[.08] bg-panel shadow-card transition duration-300 hover:border-brand/40">
+      <div className="relative aspect-video overflow-hidden">
+        <SampleVideo slug={t.slug} emoji={t.emoji} cover={t.cover} video />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent" />
+        <Badge variant="new" className="absolute left-3 top-3">{t.mode === "style" ? "Style" : "Video → Video"}</Badge>
+        <div className="absolute inset-x-0 bottom-0 p-3.5">
+          <p className="flex items-center gap-2 font-display text-[15px] font-semibold text-white"><span>{t.emoji}</span><span className="truncate">{t.name}</span></p>
+        </div>
+      </div>
+      <div className="flex items-center gap-3 p-4">
+        <p className="line-clamp-2 flex-1 text-sm text-muted">{t.tagline}</p>
+        <ArrowRight className="h-4 w-4 -translate-x-1 text-brand-2 opacity-0 transition group-hover:translate-x-0 group-hover:opacity-100" />
+      </div>
+    </Link>
+  );
+}
 
 function TemplateCard({ t, compact }: { t: Tpl; compact?: boolean }) {
   const maxDur = t.durations ? Math.max(...t.durations) : 60;
@@ -59,6 +81,7 @@ const GROUP_INFO: Record<string, string> = {
 const TOOLS = [
   { href: "/filem", icon: Film, title: "Long Film", tag: "1–5 minutes", text: "Write a story — it becomes a storyboard of connected scenes with locked characters, dialogue, voice and one stitched film." },
   { href: "/?tab=templat", icon: LayoutGrid, title: "Templates", tag: `${TEMPLATES.length} formats`, text: "Ads, UGC, teasers, music videos and more. Fill a short form, the director writes the prompt." },
+  { href: "/motion", icon: Move3d, title: "Motion Transfer", tag: "Video → video", text: "Upload your own clip — keep every move and camera angle, then recast the characters, swap a person or product, or redraw it in a new style." },
   { href: "/edit", icon: Scissors, title: "Slot Editing", tag: "Fix one part", text: "Mark the wrong seconds of a finished video and regenerate just that slot with the cheapest model." },
 ];
 
@@ -110,7 +133,7 @@ export default function Home({ searchParams }: { searchParams: { tab?: string } 
 
       {tab === "agen" ? (
         <>
-          <section className="grid gap-4 md:grid-cols-3">
+          <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
             {TOOLS.map(({ href, icon: Icon, title, tag, text }) => (
               <Link key={title} href={href} scroll={false}
                 className="group relative overflow-hidden rounded-2xl border border-white/[.08] bg-panel/80 p-5 shadow-card transition hover:-translate-y-0.5 hover:border-brand/40">
@@ -147,6 +170,11 @@ export default function Home({ searchParams }: { searchParams: { tab?: string } 
             <h2 className="mb-1 font-display text-xl font-semibold">Director formats</h2>
             <p className="mb-4 text-sm text-zinc-500">Our core templates — films, ads, music videos and more</p>
             <HoverGrid className="-mx-1.5 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3" items={ORIGINAL_TEMPLATES.map((t) => <TemplateCard key={t.slug} t={t} />)} />
+          </section>
+          <section id="sawaddi-motion-transfer">
+            <h2 className="mb-1 font-display text-xl font-semibold">{MOTION_GROUP}</h2>
+            <p className="mb-4 text-sm text-zinc-500">Upload your own video — keep every move and camera angle, then recast the characters, swap a person or product, or redraw it in a new style</p>
+            <HoverGrid className="-mx-1.5 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4" items={MOTION_TEMPLATES.map((t) => <MotionCard key={t.slug} t={t} />)} />
           </section>
           {AD_GROUPS.map((g) => {
             const list = TEMPLATES.filter((t) => t.group === g);

@@ -13,6 +13,7 @@ import { TEMPLATES } from "@/lib/templates";
 
 const TITLE = (job: any) =>
   job.template === "edit-slot" ? "Slot Editing" : job.template === "edit-cut" ? "Cut & clean"
+    : job.template === "motion-transfer" ? `Motion Transfer · ${job.inputs?.title || ""}`
     : job.template === "long-film" ? (job.inputs?.title || "Long Film") : (TEMPLATES.find((t) => t.slug === job.template)?.name || job.template?.replace(/-/g, " "));
 
 // Cincin kemajuan (SVG)
@@ -92,7 +93,7 @@ export default function JobPage({ params }: { params: { id: string } }) {
     </div>
   );
   const vertical = job.aspect === "9:16";
-  const again = job.template === "long-film" ? (job.inputs?.tpl ? `/create/${job.inputs.tpl}` : "/filem") : `/create/${job.template}`;
+  const again = job.template === "motion-transfer" ? `/motion?t=${job.inputs?.tpl || ""}` : job.template === "long-film" ? (job.inputs?.tpl ? `/create/${job.inputs.tpl}` : "/filem") : `/create/${job.template}`;
   const statusBadge = job.status === "completed" ? <Badge variant="success">● Ready</Badge>
     : job.status === "failed" ? <Badge variant="danger">● Failed</Badge> : <Badge>● Rendering</Badge>;
   const step = stepOf(job);

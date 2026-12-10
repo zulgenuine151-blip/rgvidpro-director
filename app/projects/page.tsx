@@ -25,6 +25,7 @@ export default async function Projects() {
   const done = jobs.filter((j) => j.status === "completed").length;
   const running = jobs.filter((j) => j.status === "processing" || j.status === "queued").length;
   const name = (j: (typeof jobs)[number]) => j.template === "edit-slot" ? "Slot Editing" : j.template === "edit-cut" ? "Cut & clean"
+    : j.template === "motion-transfer" ? `Motion Transfer · ${j.inputs?.title || ""}`
     : j.template === "long-film" ? (j.inputs?.tpl ? j.inputs.title || "Video" : `Long Film${j.inputs?.title ? ": " + j.inputs.title : ""}`) : tpl(j.template)?.name || j.template;
   const Icon = (j: (typeof jobs)[number]) => j.template === "edit-slot" ? Scissors : j.template === "edit-cut" ? Trash2 : j.template === "long-film" ? Film : Clapperboard;
 
