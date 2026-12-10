@@ -31,14 +31,16 @@ export async function POST(req: Request) {
   });
   try {
     await pipeline(Readable.fromWeb(req.body as any), limit, createWriteStream(raw));
-    const p = await probe(raw);
-    if (p.duration < 2) throw new Error("Video terlalu pendek");
-    if (p.duration > 600) throw new Error("Maximum video length is 10 minutes");
+    // Rakaman pelayar (WebM dari MediaRecorder, cth face mesh) tiada durasi dalam pengepala — jadi semak durasi
+    // SELEPAS ditukar ke MP4. Fail yang lebih panjang daripada 10 minit dipotong semasa penukaran.
+    const pre = await probe(raw).catch(() => null);
+    if (pre && pre.duration > 600) throw new Error("Maximum video length is 10 minutes");
     // Tukar ke MP4 H.264 supaya boleh dimainkan & dipotong dengan tepat
     const { execFile } = await import("child_process");
-    await new Promise<void>((res, rej) => execFile("ffmpeg", ["-y", "-i", raw, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", out + ".part.mp4"], { timeout: 280000 }, (e) => (e ? rej(new Error("Video could not be read")) : res())));
+    await new Promise<void>((res, rej) => execFile("ffmpeg", ["-y", "-fflags", "+genpts", "-i", raw, "-t", "600", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-c:a", "aac", "-movflags", "+faststart", out + ".part.mp4"], { timeout: 280000 }, (e) => (e ? rej(new Error("Video could not be read")) : res())));
     await rename(out + ".part.mp4", out);
     const info = await probe(out);
+    if (info.duration < 2) throw new Error("Video terlalu pendek");
     return NextResponse.json({ source: id, url: `/api/edit/source/${id}`, ...info });
   } catch (e: any) {
     await rm(out, { force: true });

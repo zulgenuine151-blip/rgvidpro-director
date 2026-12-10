@@ -68,5 +68,7 @@ export async function meshVideo(src: string, faces: number, onProgress: (p: numb
   await done;
   lm.close();
   onProgress(1);
-  return { blob: new Blob(chunks, { type: mime.split(";")[0] }), frames, withFace, missedStreak, mime };
+  const blob = new Blob(chunks, { type: mime.split(";")[0] });
+  if (frames < 10 || blob.size < 20000) throw new Error("No video frames were recorded — keep this tab visible while the mesh is prepared, then try again");
+  return { blob, frames, withFace, missedStreak, mime };
 }
