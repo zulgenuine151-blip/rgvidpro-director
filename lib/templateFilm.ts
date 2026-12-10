@@ -7,14 +7,17 @@ import { uploadImage, audioRefParam, type VideoModel } from "./swdbot";
 import { publicOrigin, publishAudio } from "./publicAudio";
 import { execFile } from "child_process";
 import { promisify } from "util";
-import { mkdir } from "fs/promises";
+import { mkdir, readFile, writeFile } from "fs/promises";
+import { isolateVoice } from "./elevenlabs";
+// ElevenLabs Voice Isolator: ≈1,000 aksara seminit audio × USD 0.08 / 1K aksara
+const VOCAL_USD_PER_MIN = 0.08;
 import path from "path";
 import { MEDIA_DIR } from "./media";
 const run = promisify(execFile);
 
 // Music Video: setiap shot disambung frame ke frame dengan shot sebelumnya
 export const CHAINED = new Set(["music-video"]);
-import { saveFilm, filmTick, audioCapable, musicCues, NO_MODEL_MUSIC, type Film } from "./film";
+import { saveFilm, filmTick, audioCapable, musicCues, chargeHouse, NO_MODEL_MUSIC, type Film } from "./film";
 import { elKey } from "./elevenlabs";
 import { audioPrompt } from "./direction";
 import { refRules, refRulesPhased, arrangeRefs, NO_SWD_VOICE, type Roles } from "./refs";
@@ -105,12 +108,24 @@ export async function startTemplateFilm(o: {
     if (o.song && film.lipsync) {
       const dir = path.join(MEDIA_DIR, "songs", String(job.id));
       await mkdir(dir, { recursive: true });
+      // Lip-sync: asingkan VOKAL penyanyi daripada muzik (ElevenLabs Voice Isolator) — setiap shot dapat vokal sahaja
+      // sebagai @Audio1, supaya bibir watak ikut suara penyanyi (bukan dram/gitar). Video akhir tetap guna lagu penuh.
+      let src = o.song.file;
+      const elk = elKey();
+      if (elk) {
+        try {
+          const voc = path.join(dir, "vocals.mp3");
+          await writeFile(voc, await isolateVoice(elk, await readFile(o.song.file), "song.mp3"));
+          src = voc; film.songVocals = true;
+          await chargeHouse(film, (o.song.dur / 60) * VOCAL_USD_PER_MIN, `Vocal isolation for lip-sync · film #${job.id}`, `rgvid-voc-${job.id}`);
+        } catch (e: any) { console.log(`[song] vocal isolation failed, using full mix: ${e?.message || e}`); }
+      }
       let t0 = 0;
       for (const sc of film.scenes) {
         const len = sc.sec || sec;
         if (t0 < o.song.dur - 0.5) {
           const part = path.join(dir, `${sc.i}.mp3`);
-          await run("ffmpeg", ["-y", "-ss", t0.toFixed(2), "-t", String(len), "-i", o.song.file, "-vn", "-ac", "2", "-ar", "44100", "-c:a", "libmp3lame", "-b:a", "192k", part], { timeout: 120000 });
+          await run("ffmpeg", ["-y", "-ss", t0.toFixed(2), "-t", String(len), "-i", src, "-vn", "-ac", "2", "-ar", "44100", "-c:a", "libmp3lame", "-b:a", "192k", part], { timeout: 120000 });
           const url = await publishAudio(part, film.origin || publicOrigin(), len);
           sc.aud = { status: "done", prompt: "", tries: 0, url, fit: true, checked: true };
         }

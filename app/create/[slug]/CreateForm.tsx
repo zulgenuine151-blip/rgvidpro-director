@@ -261,7 +261,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
                 ) : (
                   <input type="file" accept="audio/*" onChange={(e) => pickSong(e.target.files?.[0])} className="block w-full text-zinc-300 file:mr-3 file:rounded-lg file:border-0 file:bg-brand/20 file:px-3 file:py-1.5 file:text-white" />
                 )}
-                <p className="mt-2 text-zinc-400">Upload your song (MP3, WAV or M4A, max 20 MB). Each shot is generated to its own part of the song — cuts, movement and the singer&apos;s lips follow the beat — and the original song becomes the soundtrack of the finished video.{song && song.dur + 0.5 < duration ? ` The song is shorter than the video (${Math.round(song.dur)}s) — the end will be silent.` : ""}</p>
+                <p className="mt-2 text-zinc-400">Upload your song (MP3, WAV or M4A, max 20 MB). The singer&apos;s voice is separated from the music so the character&apos;s lips follow the vocals in every shot, and the original song becomes the soundtrack of the finished video.{song ? ` Vocal separation ≈${Math.max(0.1, Math.ceil((song.dur / 60) * 1.7 * 10) / 10)} credits.` : " Vocal separation ≈1.7 credits per minute of song."}{song && song.dur + 0.5 < duration ? ` The song is shorter than the video (${Math.round(song.dur)}s) — the end will be silent.` : ""}</p>
                 {songErr && <p className="mt-1 text-red-400">{songErr}</p>}
               </div>
             </div>
