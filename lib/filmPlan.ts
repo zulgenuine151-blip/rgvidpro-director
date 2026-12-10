@@ -217,6 +217,18 @@ export function speakersRule(text: string): string {
   const who = [...new Set([...(text || "").matchAll(/\b(\p{Lu}[\p{Lu} .'-]{0,24}):\s*["“]/gu)].map((m) => m[1].trim()))];
   return who.length ? `Only ${who.join(" and ")} speak${who.length === 1 ? "s" : ""} in this scene — nobody else's voice is heard (on a phone call, the other side is NOT heard).` : "";
 }
+// Pakaian & peranan dikunci: model tidak boleh menukar baju watak antara babak, atau memakaikan seorang pelakon dengan peranan lain
+export const WARDROBE_RULE = "WARDROBE & ROLE LOCK: each person wears the outfit given for them (in the character list or the scene text) — never swap to different clothes between scenes unless this scene's action explicitly describes changing; one face = one character = one role for the whole film (never give one actor's face to two different roles).";
+// Elak glitch kolaj: model kadang-kadang meniru susunan gambar rujukan menjadi grid muka
+export const SINGLE_FRAME = "Every frame is ONE single full-screen camera shot — never a split screen, grid, collage, picture-in-picture or multiple panels, and never show the reference photos themselves.";
+// Long Film: babak seterusnya dirantai (tunggu + bingkai terakhir) jika ia berlaku di lokasi yang sama
+export function sameLocation(prev: string, cur: string, places?: string[]): boolean {
+  const names = (places || []).map((p) => p.trim()).filter((p) => p.length >= 3);
+  if (!names.length) return true;
+  const first = (t: string) => { const low = t.toLowerCase(); let best = -1, hit = ""; for (const n of names) { const k = low.indexOf(n.toLowerCase()); if (k >= 0 && (best < 0 || k < best)) { best = k; hit = n; } } return hit; };
+  const a = first(prev), b = first(cur);
+  return !a || !b || a === b;
+}
 export const NO_REPEAT = "NO REPETITION: speak ONLY this scene's own lines (never any line from earlier scenes); every spoken line is said exactly ONCE, in the order written — never repeat a line, a shot, a camera angle or an action. After the last line, fill the remaining time with NEW silent action, reactions and camera moves that move the story forward until the scene ends.";
 
 export function scenePrompt(o: { style: string; character: string; scenes: string[]; i: number; refs: number; roles?: Roles; prev?: string; title?: string; context?: string; line?: string; lang?: string; sec?: number; dir?: Partial<Direction>; audio?: boolean }) {
@@ -230,6 +242,7 @@ export function scenePrompt(o: { style: string; character: string; scenes: strin
     o.character.trim() ? `Recurring characters — keep their face, age, hair, body and clothing IDENTICAL in every scene: ${o.character.trim()}.` : "",
     o.roles && (o.roles.chars || o.roles.places) ? refRules(o.roles.chars, o.roles.places, false, o.roles.names, o.roles.placeNames) : o.refs ? "Match the people, products and places in the reference images exactly." : "",
     o.roles?.chars || o.character.trim() ? "Every character keeps the same face, outfit and accessories in this scene as in all other scenes." : "",
+    o.roles?.chars || o.character.trim() ? WARDROBE_RULE : "",
     o.prev != null
       ? (o.prev.trim() ? `ALREADY HAPPENED (do NOT show these actions again and do NOT speak any of their dialogue — continue from where they left off): ${(() => { const c = stripDialog(o.prev); return c.length > 900 ? "…" + c.slice(-900) : c; })()}` : "This is the opening of the film.")
       : prev ? `This scene continues directly from the previous scene (do NOT speak its dialogue again): ${(() => { const c = stripDialog(prev); return c.length > 500 ? c.slice(0, 500) + "…" : c; })()}` : "This is the opening scene.",
@@ -238,7 +251,7 @@ export function scenePrompt(o: { style: string; character: string; scenes: strin
     sec >= 12 ? shotTimeline(o.dir?.shots, sec) : "",
     sec >= 12 ? NO_REPEAT : "",
     o.line?.trim() ? `Spoken audio in ${o.lang || "the same language the lines are written in"} — say these lines exactly, natural voices, lips in sync for on-screen characters, a narrator line is an off-screen voice-over: ${o.line.trim()}` : "",
-    `(Descriptions may be written in Malay.) ${o.dir?.shots?.trim() ? "Follow the shot list in order with motivated cuts and camera moves" : "Smooth continuous camera movement"}, consistent lighting, wardrobe and location continuity with the previous scene. No on-screen text, subtitles, logos or watermarks.`,
+    `(Descriptions may be written in Malay.) ${o.dir?.shots?.trim() ? "Follow the shot list in order with motivated cuts and camera moves" : "Smooth continuous camera movement"}, consistent lighting, wardrobe and location continuity with the previous scene. ${SINGLE_FRAME} No on-screen text, subtitles, logos or watermarks.`,
   ].filter(Boolean).join(" ");
 }
 
@@ -263,7 +276,7 @@ export function claudeBrief(o: { title: string; story: string; character: string
     "HOW TO WORK:",
     "1. Interview me first. Ask ONE question at a time for every item marked (NOT ANSWERED YET) above, plus anything else you need for a well-structured plot (character motivation, cause and effect, relationships between characters, how the character changes by the end, whether I want character dialogue or voice-over narration and in which language). Give 2–3 suggested options for each question so it's easy to answer.",
     "2. Once everything is clear, summarise the story in 5 lines (opening, conflict, twist, climax, ending) and ask me to confirm.",
-    `3. Then write EXACTLY ${n} scenes following a 3-act structure (setup ~25%, conflict & twist ~50%, climax & resolution ~25%). Every scene must follow directly from the previous one (clear cause and effect). Use only a few fixed locations (1–3 is best, never more than 6) and list them under LOCATIONS — I will upload one photo of each, so every scene must take place in one of those listed places, named exactly as in the list, using the furniture and props in it. Keep each character's face, outfit and accessories exactly the same in every scene. State the time, character action, emotion, camera movement, and end with how it transitions to the next scene.`,
+    `3. Then write EXACTLY ${n} scenes following a 3-act structure (setup ~25%, conflict & twist ~50%, climax & resolution ~25%). Every scene must follow directly from the previous one (clear cause and effect). Use only a few fixed locations (1–3 is best, never more than 6) and list them under LOCATIONS — I will upload one photo of each, so every scene must take place in one of those listed places, named exactly as in the list, using the furniture and props in it. Keep each character's face, outfit and accessories exactly the same in every scene, and in EVERY scene description name what each visible character is wearing (the same as the scene before, unless the story changes it on screen). One character = one role: never let one person appear as two different characters. State the time, character action, emotion, camera movement, and end with how it transitions to the next scene.`,
     `LENGTH: write each scene in DETAIL — about ${perSceneWords} words of scene description per scene (≈${totalWords.toLocaleString("en-US")} words for the whole plan, never more than ${maxSceneWords} words in one scene). Describe moment by moment what each character does, their facial expressions and body language, the setting and props, the weather and light, and what the audience sees and hears, so a video AI can film it exactly. Do NOT summarise in one line.`,
     "Write the whole plan in your reply; if it is too long, stop after a complete scene and continue from the next SCENE number when I say \"continue\".",
     "FORMAT: start every scene with \"SCENE <number>:\" on a new line (the description may run over several lines), then the fields separated by \" | \":",

@@ -6,7 +6,7 @@ import { uploadImage, audioRefParam, credits as swdCredits } from "@/lib/swdbot"
 import { isCin, cinToSwd, draftCredits } from "@/lib/cinapi";
 import { publicOrigin } from "@/lib/publicAudio";
 import { audioCapable, filmModels, sceneDuration, saveFilm, filmTick, type Film } from "@/lib/film";
-import { FILM_STYLES, MAX_SCENES, SCENE_TEXT_MAX, STORY_MAX_CHARS, scenePrompt, extractDialog } from "@/lib/filmPlan";
+import { FILM_STYLES, MAX_SCENES, SCENE_TEXT_MAX, STORY_MAX_CHARS, scenePrompt, extractDialog, sameLocation } from "@/lib/filmPlan";
 import { currentOwner, NO_KEY, userKey } from "@/lib/userkey";
 import { audioPrompt, cleanDir } from "@/lib/direction";
 import { nereoKey, NO_NEREO } from "@/lib/nereo";
@@ -34,8 +34,9 @@ export async function POST(req: Request) {
   const lang = String(b.lang || "").trim().slice(0, 60) || "the same language the lines are written in";
   // Mod "shots": satu ayat satu shot pendek (5/10 saat) supaya lip-sync tepat
   const shots = b.mode === "shots";
-  // Drama & Long Film: sentiasa babak 30 s (sceneDuration memendekkan untuk model yang tidak menyokong 30 s)
-  const want = shots ? (Number(b.sceneSec) === 10 ? 10 : 5) : 30;
+  // Drama & Long Film: babak 15 s secara lalai (lebih banyak plot, kualiti stabil); 30 s jika pengguna memilihnya.
+  // sceneDuration memendekkan untuk model yang tidak menyokong panjang itu.
+  const want = shots ? (Number(b.sceneSec) === 10 ? 10 : 5) : Number(b.sceneSec) === 30 ? 30 : 15;
   // Dialog kosong tetapi teks babak mengandungi NAMA: "ayat" → ambil dialog itu supaya SWD Voice menyuarakannya
   const lines: string[] = scenes.map((t, i) => (String((Array.isArray(b.lines) ? b.lines[i] : "") || "").trim() || (shots ? "" : extractDialog(t, want))).slice(0, 800));
   const hasDialog = lines.some(Boolean);
@@ -106,6 +107,8 @@ export async function POST(req: Request) {
       // Dialog kekal daripada model video; kesan bunyi & suasana baharu oleh SWD Music (ElevenLabs) jika kunci disambung
       elSfx: sound === "video" && !!elKey() && b.sfx !== false,
       scenes: S.map((text, i) => ({ i, text: shots && !L[i] ? `${text} No dialogue in this shot: nobody speaks, mouths stay closed.` : text, line: L[i] || undefined, dir: D[i], tries: 0, sec: secs[i], ...(parts && parts[i].parts > 1 ? parts[i] : {}),
+        // Lokasi sama dengan babak sebelumnya → tunggu babak itu siap & guna bingkai terakhirnya (pakaian/prop/cahaya berterusan)
+        ...(i > 0 && !shots && !parts && sameLocation(S[i - 1], text, placeNames) ? { link: true } : {}),
         aud: sound === "nereo" && (!shots || L[i]) ? { status: "pending" as const, tries: 0, prompt: audioPrompt({ sec: secs[i] || sec, text, line: L[i], dir: D[i], lang, voices, voiceNotes, i, n: S.length }) } : undefined, status: "pending", prompt: scenePrompt({ style, character, scenes: S, i, refs: imageUrls.length, roles, title, context, line: L[i], lang, sec: secs[i] || sec, dir: D[i], audio: sound === "video" && audioCapable(m) }) })),
     };
     if (dyn) {

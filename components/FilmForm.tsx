@@ -59,7 +59,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
   const [err, setErr] = useState("");
 
   // Panjang setiap babak: 30 saat jika ada model yang sokong (cth Seedance 2.5), jika tidak 15 saat
-  const [sec, setSec] = useState(30);
+  const [sec, setSec] = useState(15);
   const n = sceneCount(minutes, sec);
   type PM = Plan["models"][number];
   const costOf = (m: PM | undefined, res?: string): number | null => {
@@ -72,7 +72,6 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
   useEffect(() => {
     fetch("/api/film/plan").then((r) => r.json()).then((d: Plan) => {
       setPlan(d);
-      if (d.models?.length && !d.models.some((m) => m.maxSec >= 30)) setSec(15);
     }).catch(() => setPlan({ balance: null, models: [], error: "Failed to load models" }));
   }, []);
   // Bila panjang babak bertukar, pastikan model yang dipilih menyokongnya
@@ -261,12 +260,12 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
             <p className="mt-1 text-xs text-zinc-500">{n} scenes × {sec} seconds</p>
             <p className="field-label mt-3">Length of each scene</p>
             <div className="flex flex-wrap gap-2">
-              {SCENE_CHOICES.filter((v) => v === 30 || !plan?.models?.some((m) => m.maxSec >= 30)).map((v) => {
+              {SCENE_CHOICES.map((v) => {
                 const ok = !plan?.models?.length || plan.models.some((m) => m.maxSec >= v);
-                return <button key={v} type="button" disabled={!ok} className={cn(chip(sec === v), !ok && "opacity-40")} onClick={() => { setSec(v); setScenes([]); setAgree(false); }}>{v} sec{v === 30 ? " (recommended)" : ""}</button>;
+                return <button key={v} type="button" disabled={!ok} className={cn(chip(sec === v), !ok && "opacity-40")} onClick={() => { setSec(v); setScenes([]); setAgree(false); }}>{v} sec{v === 15 ? " (recommended)" : ""}</button>;
               })}
             </div>
-            <p className="mt-1 text-xs text-zinc-500">{sec === 30 ? "30-second scenes: fewer cuts, a smoother story. Only engines that support 30 seconds (e.g. HappyWan) are shown." : "15-second scenes: more models to choose from."}</p>
+            <p className="mt-1 text-xs text-zinc-500">{sec === 30 ? "30-second scenes: fewer scenes — the engine has to squeeze 2–3 shots into each one, so some story beats can be skipped. Only engines that support 30 seconds are shown." : "15-second scenes: more scenes, so more of your story makes it on screen and characters stay more consistent. Scenes in the same location continue from the last frame of the scene before."}</p>
           </div>
           <div>
             <p className="field-label">Format</p>
