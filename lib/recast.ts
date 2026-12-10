@@ -30,7 +30,19 @@ export async function prepareRecastInput(jobId: number, src: string, prepared: s
   await mkdir(work, { recursive: true });
   await mkdir(dir(), { recursive: true });
   const vid = path.join(work, "video.mp4");
-  await cutSegment(prepared || src, 0, sec, vid);
+  let base = prepared || src;
+  if (prepared) {
+    // Video mesh dirakam bingkai demi bingkai dalam pelayar (masa rakaman ≠ masa sebenar): selaraskan
+    // durasinya semula dengan video sumber supaya gerak bibir tepat dengan audio
+    const [p, s] = await Promise.all([probe(prepared), probe(src)]);
+    if (p.duration > 0 && s.duration > 0 && Math.abs(p.duration - s.duration) > 0.1) {
+      const f = (s.duration / p.duration).toFixed(6);
+      const retimed = path.join(work, "mesh-retimed.mp4");
+      await ff(["-i", prepared, "-an", "-vf", `setpts=PTS*${f},fps=24`, "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", retimed]);
+      base = retimed;
+    }
+  }
+  await cutSegment(base, 0, sec, vid);
   const out = path.join(work, "seedance-input.mp4");
   if (!(await hasAudio(src))) {
     await ff(["-i", vid, "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart", out]);
