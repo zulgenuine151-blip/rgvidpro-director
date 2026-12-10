@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, Film, Scissors, LayoutGrid, Sparkles, Clapperboard, Wand2, KeyRound } from "lucide-react";
-import { TEMPLATES } from "@/lib/templates";
+import { TEMPLATES, ORIGINAL_TEMPLATES } from "@/lib/templates";
+import { AD_GROUPS } from "@/lib/adTemplates";
 import PromptBox from "@/components/PromptBox";
 import SampleVideo from "@/components/SampleVideo";
 import Icon3D from "@/components/Icon3D";
@@ -20,7 +21,7 @@ function TemplateCard({ t, compact }: { t: Tpl; compact?: boolean }) {
       className={cn("group relative block h-full overflow-hidden rounded-2xl border border-white/[.08] bg-panel shadow-card transition duration-300 hover:border-brand/40",
         compact && "w-52 shrink-0 snap-start sm:w-60")}>
       <div className={cn("relative overflow-hidden", compact ? "aspect-[4/3]" : "aspect-video")}>
-        <SampleVideo slug={t.slug} emoji={t.emoji} />
+        <SampleVideo slug={t.slug} emoji={t.emoji} cover={t.cover} />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent" />
         {t.badge && <Badge variant="new" className="absolute left-3 top-3">{t.badge}</Badge>}
         <span className="absolute right-3 top-3 rounded-md border border-white/10 bg-black/50 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300 backdrop-blur">
@@ -43,6 +44,17 @@ function TemplateCard({ t, compact }: { t: Tpl; compact?: boolean }) {
     </Link>
   );
 }
+
+const GROUP_INFO: Record<string, string> = {
+  "Viral Hooks": "Scroll-stopping openers, POVs and viral trends",
+  "UGC Creators": "Real-looking creators present and review your product",
+  "Product Commercials": "Cinematic, studio-grade spots for your hero product",
+  "Apps & Software": "Show off your app or website on real screens",
+  "Fashion": "Try-ons, catalogue clips and spins for clothing & accessories",
+  "Animation & 3D": "Clay, pixel, comic and miniature worlds starring your product",
+  "Posters & Promos": "Sale posters and social proof, brought to life",
+  "Photo to Clip": "One photo in, a clean short clip out",
+};
 
 const TOOLS = [
   { href: "/filem", icon: Film, title: "Long Film", tag: "1–5 minutes", text: "Write a story — it becomes a storyboard of connected scenes with locked characters, dialogue, voice and one stitched film." },
@@ -125,12 +137,28 @@ export default function Home({ searchParams }: { searchParams: { tab?: string } 
               <Link href="/?tab=templat" scroll={false} className="inline-flex items-center gap-1 text-sm text-zinc-400 hover:text-white">All templates <ArrowRight className="h-4 w-4" /></Link>
             </div>
             <div className="-mx-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-5 pb-4 sm:-mx-8 sm:px-8">
-              {TEMPLATES.map((t) => <TemplateCard key={t.slug} t={t} compact />)}
+              {ORIGINAL_TEMPLATES.map((t) => <TemplateCard key={t.slug} t={t} compact />)}
             </div>
           </section>
         </>
       ) : (
-        <HoverGrid className="-mx-1.5 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3" items={TEMPLATES.map((t) => <TemplateCard key={t.slug} t={t} />)} />
+        <div className="space-y-12">
+          <section>
+            <h2 className="mb-1 font-display text-xl font-semibold">Director formats</h2>
+            <p className="mb-4 text-sm text-zinc-500">Our core templates — films, ads, music videos and more</p>
+            <HoverGrid className="-mx-1.5 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3" items={ORIGINAL_TEMPLATES.map((t) => <TemplateCard key={t.slug} t={t} />)} />
+          </section>
+          {AD_GROUPS.map((g) => {
+            const list = TEMPLATES.filter((t) => t.group === g);
+            return list.length ? (
+              <section key={g} id={g.toLowerCase().replace(/[^a-z0-9]+/g, "-")}>
+                <h2 className="mb-1 font-display text-xl font-semibold">{g}</h2>
+                <p className="mb-4 text-sm text-zinc-500">{GROUP_INFO[g]}</p>
+                <HoverGrid className="-mx-1.5 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4" items={list.map((t) => <TemplateCard key={t.slug} t={t} />)} />
+              </section>
+            ) : null;
+          })}
+        </div>
       )}
     </>
   );
