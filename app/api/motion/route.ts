@@ -8,6 +8,7 @@ import { generate, uploadFile, uploadImage, videoModels } from "@/lib/swdbot";
 import { currentOwner, NO_KEY } from "@/lib/userkey";
 import { cutSegment, probe, sourcePath, pickDuration, pickAspect } from "@/lib/editing";
 import { prepareRecastInput, cleanupRecast } from "@/lib/recast";
+import { ensureSample } from "@/lib/samples";
 import { AD_COVERS } from "@/lib/adCovers";
 import { MOTION_ENGINES, getMotionTemplate, motionPrompt } from "@/lib/motionTemplates";
 
@@ -25,7 +26,10 @@ export async function POST(req: Request) {
   if (b.confirm !== true) return NextResponse.json({ error: "Please confirm the cost first" }, { status: 400 });
   const t = getMotionTemplate(String(b.tpl || ""));
   if (!t) return NextResponse.json({ error: "Unknown template" }, { status: 400 });
-  const src = /^u\d+[a-z0-9]*$/.test(String(b.source || "")) ? sourcePath(String(b.source)) : null;
+  // Sumber: video muat naik pengguna ("u…") atau klip gerakan template Recreate This ("t:<slug>")
+  const srcId = String(b.source || "");
+  const src = /^u\d+[a-z0-9]*$/.test(srcId) ? sourcePath(srcId)
+    : srcId === `t:${t.slug}` && t.clip ? await ensureSample(t.slug) : null;
   if (!src) return NextResponse.json({ error: "Upload your source video first" }, { status: 400 });
   const info = await probe(src).catch(() => null);
   if (!info) return NextResponse.json({ error: "Source video not found — upload it again" }, { status: 404 });
@@ -42,7 +46,7 @@ export async function POST(req: Request) {
   if (t.mode !== "style" && !imgs.length) return NextResponse.json({ error: t.mode === "swap" ? "Add a photo of the new person / outfit / product" : "Add at least one photo of your character" }, { status: 400 });
   const userImgs = imgs.slice(0, maxImg);
   const userPrompt = String(b.prompt || "").trim().slice(0, 800);
-  if (t.mode === "swap" && userPrompt.length < 4) return NextResponse.json({ error: "Describe who or what to swap (e.g. 'the man in the blue shirt')" }, { status: 400 });
+  if (t.mode === "swap" && !t.preset && userPrompt.length < 4) return NextResponse.json({ error: "Describe who or what to swap (e.g. 'the man in the blue shirt')" }, { status: 400 });
 
   const sec = Math.min(info.duration, eng.maxSec);
   const aspect = info.width > info.height * 1.15 ? "16:9" : info.height > info.width * 1.15 ? "9:16" : "1:1";
