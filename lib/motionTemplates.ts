@@ -55,6 +55,13 @@ const RECREATE: [string, string, string, string, "motion" | "swap", string?][] =
   ["one-take", "One Continuous Take", "🎥", "Motion", "motion"],
   ["stone-alchemy", "Stone Alchemy", "💎", "Object Swap", "swap", "The stone transforms into the product in the reference image (instead of the gem); the hand and the magical transformation stay the same."],
   ["instant-karma", "Instant Karma", "🥫", "Expression", "motion"],
+  // Ganti "Genjutsu Template 1–4" (tiada nama) & konsep filem — versi asal, tanpa watak / jenama filem
+  ["product-selfie", "Product Selfie Showcase", "🧴", "Motion", "motion", "If a product photo is given, the plain bottle in the clip becomes that product."],
+  ["pet-pals-groove", "Pet Pals Groove", "🐱", "Dance", "motion"],
+  ["backseat-lounge", "Backseat Lounge", "🚗", "Motion", "motion"],
+  ["creature-ball", "Creature Ball", "🦄", "Dance", "motion"],
+  ["superhero-assemble", "Superhero Assemble", "🦸", "Motion", "motion", "Give each hero an original suit inspired by the reference characters — never copy existing comic or film superheroes."],
+  ["twilight-forest", "Twilight Forest Romance", "🌲", "Expression", "motion"],
 ];
 
 const STYLES: [string, string, string, string][] = [

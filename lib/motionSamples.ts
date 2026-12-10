@@ -143,4 +143,10 @@ export const MOTION_SAMPLES: Record<string, string> = {
   "mt-one-take": "cmxhj4h4603halj0fkw4a9cyk_1796905849137_e13f9013",
   "mt-stone-alchemy": "cmxhj4lft03helj0f3czt5l9l_1796905857415_eb6ed77f",
   "mt-instant-karma": "cmxhj4q1v03hilj0fwfbwjk0m_1796905881043_d3e3009f",
+  "mt-product-selfie": "cmxhjlb6603iqlj0fqmgpl2pj_1796906597672_ec1ae65a",
+  "mt-pet-pals-groove": "cmxhjlg5e03iylj0fkyof3yib_1796906605313_81ece0b4",
+  "mt-backseat-lounge": "cmxhjlsit03j2lj0fz70zzw3c_1796906630112_29a134ba",
+  "mt-creature-ball": "cmxhjm46z03j6lj0fhgmqeb6q_1796906639499_1aa13242",
+  "mt-superhero-assemble": "cmxhjmehm03jalj0fxi5zlg47_1796906659376_81afd02c",
+  "mt-twilight-forest": "cmxhjmkun03jelj0fnu5d3jqs_1796906690953_a7e6bcfb",
 };
