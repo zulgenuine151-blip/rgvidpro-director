@@ -135,6 +135,11 @@ export default function JobPage({ params }: { params: { id: string } }) {
               <a className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-brand-3 via-brand to-brand-2 px-4 py-3 font-semibold text-white shadow-glow transition hover:brightness-110" href={`${job.result_url}?v=${encodeURIComponent(job.updated_at || "")}`} target="_blank" rel="noreferrer" download>
                 <Download className="h-4 w-4" /> Download
               </a>
+              {job.template === "long-film" && (
+                <a className="btn-ghost w-full justify-start" href={`/api/film/${job.id}/clips`} download>
+                  <Download className="h-4 w-4 text-brand-2" /> All shots (ZIP) for CapCut
+                </a>
+              )}
               {cap && (
                 <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[.07] bg-white/[.03] px-3 py-2 text-xs text-zinc-300">
                   <span>💬 Captions {cap.has ? (cap.on ? "on" : "off") : "not added"}</span>
