@@ -13,6 +13,7 @@ import { startTemplateFilm, CHAINED } from "@/lib/templateFilm";
 import { saveSong } from "@/lib/song";
 import { creditGate, estimateClips } from "@/lib/creditGate";
 import { getMyVoice, swapCredits } from "@/lib/myVoice";
+import { youtubeId } from "@/lib/youtube";
 import type { SongOpt } from "@/lib/templateFilm";
 import { isCin, cinDraftModel, cinKey, NO_CIN } from "@/lib/cinapi";
 
@@ -94,7 +95,9 @@ export async function POST(req: Request) {
     const nm = (a: unknown, n: number) => Array.isArray(a) && a.length >= n && a.slice(0, n).every((x) => typeof x === "string" && x.trim()) ? a.slice(0, n).map((x) => String(x).trim().slice(0, 40)) : undefined;
     const charNames = nm(body.charNames, images.length), placeNames = nm(body.placeNames, places.length);
     const ar = arrangeRefs(images, NO_PLACE_SLOT.has(t.slug) ? [] : places, info ? Math.max(0, info.maxImages || 0) : 9);
-    const textInputs = { ...inputs, ...(images.length ? { refs: String(images.length) } : {}), ...(ar.places ? { place: String(ar.places) } : {}) };
+    // Lagu rujukan (Music Video): link YouTube untuk didengar sahaja (pemain rasmi dibenam) — tiada muat turun
+    const ytId = t.slug === "music-video" ? youtubeId(String(body.refSong || "")) : null;
+    const textInputs = { ...inputs, ...(images.length ? { refs: String(images.length) } : {}), ...(ar.places ? { place: String(ar.places) } : {}), ...(ytId ? { refSong: `https://www.youtube.com/watch?v=${ytId}` } : {}) };
     let prompt = t.buildPrompt(localizeInputs(t, inputs));
     // Satu shot: peraturan watak & tempat terus dalam prompt (berbilang shot: ditambah pada setiap shot oleh templateFilm)
     if (!(plan.multi && info) && ar.urls.length && t.slug !== "photo-animate") prompt += " " + refRules(ar.chars, ar.places, true, charNames?.slice(0, ar.chars), placeNames?.slice(0, ar.places));

@@ -1,5 +1,7 @@
 "use client";
 import MyVoice from "@/components/MyVoice";
+import SongMaker from "@/components/SongMaker";
+import { youtubeId } from "@/lib/youtube";
 import { useEffect, useState } from "react";
 import { fmtRM, voiceRM, usdToRM } from "@/lib/voicePrice";
 import { musicCredits, sfxCredits } from "@/lib/swdPrice";
@@ -104,6 +106,8 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
   const [lyrics, setLyrics] = useState<"off" | "karaoke" | "minimal">("off");
   const [lyricsText, setLyricsText] = useState("");
   const [myVoice, setMyVoice] = useState(false);
+  const [refSong, setRefSong] = useState("");
+  const refId = youtubeId(refSong);
   function pickSong(file?: File | null) {
     setSongErr("");
     if (!file) return;
@@ -178,7 +182,8 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
       const r = await fetch("/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ template: tpl.slug, inputs: vals, ...(noVoice ? { images: cast.map((x) => x.img), places: locs.map((x) => x.img), charNames: cast.map((x) => x.name.trim()), placeNames: locs.map((x) => x.name.trim()) } : { images, places: placeSlot ? places : [] }), model, aspect, duration, resolution: genRes, sound: !noVoice && !!nereoOn && sound, dialog: !noVoice && sound ? dialog : "", music: noVoice && music && !!(nereoOn || elOn), ...(songOn && song ? { song: song.data, songPart, lyrics: lyrics === "off" ? undefined : lyrics, lyricsText: lyrics === "off" ? undefined : lyricsText, myVoice } : {}) }),
+        body: JSON.stringify({ template: tpl.slug, inputs: vals, ...(noVoice ? { images: cast.map((x) => x.img), places: locs.map((x) => x.img), charNames: cast.map((x) => x.name.trim()), placeNames: locs.map((x) => x.name.trim()) } : { images, places: placeSlot ? places : [] }), model, aspect, duration, resolution: genRes, sound: !noVoice && !!nereoOn && sound, dialog: !noVoice && sound ? dialog : "", music: noVoice && music && !!(nereoOn || elOn), ...(tpl.slug === "music-video" && refId ? { refSong: refSong.trim() } : {}),
+          ...(songOn && song ? { song: song.data, songPart, lyrics: lyrics === "off" ? undefined : lyrics, lyricsText: lyrics === "off" ? undefined : lyricsText, myVoice } : {}) }),
       });
       const d = await r.json();
       if (d.id) router.push(`/projects/${d.id}`);
@@ -257,6 +262,19 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
           ))}
           {songOn && (
             <div>
+              <label className="field-label">Reference song (YouTube link) <span className="text-zinc-500">· optional, for listening only</span></label>
+              <input className="input" value={refSong} maxLength={300} onChange={(e) => setRefSong(e.target.value)} placeholder="https://www.youtube.com/watch?v=…" />
+              {refSong.trim() && !refId && <p className="mt-1 text-xs text-red-400">This doesn&apos;t look like a YouTube link.</p>}
+              {refId && (
+                <div className="mt-2 aspect-video w-full max-w-md overflow-hidden rounded-xl border border-white/10">
+                  <iframe className="h-full w-full" src={`https://www.youtube-nocookie.com/embed/${refId}`} title="Reference song" allow="encrypted-media; picture-in-picture" allowFullScreen />
+                </div>
+              )}
+              <p className="mt-1 text-xs text-zinc-500">Plays in YouTube&apos;s own player and is saved with the project as a reference. It is not downloaded or used as the soundtrack — upload a song you own or have permission to use below.</p>
+            </div>
+          )}
+          {songOn && (
+            <div>
               <label className="field-label">Song (audio reference) <span className="text-zinc-500">· optional</span></label>
               <div className="rounded-2xl border border-dashed border-brand/25 bg-brand/[.03] p-4 text-sm">
                 {song ? (
@@ -267,7 +285,10 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
                     <button type="button" className="text-zinc-400 underline" onClick={() => setSong(null)}>Remove</button>
                   </div>
                 ) : (
-                  <input type="file" accept="audio/*" onChange={(e) => pickSong(e.target.files?.[0])} className="block w-full text-zinc-300 file:mr-3 file:rounded-lg file:border-0 file:bg-brand/20 file:px-3 file:py-1.5 file:text-white" />
+                  <>
+                    <input type="file" accept="audio/*" onChange={(e) => pickSong(e.target.files?.[0])} className="block w-full text-zinc-300 file:mr-3 file:rounded-lg file:border-0 file:bg-brand/20 file:px-3 file:py-1.5 file:text-white" />
+                    <SongMaker refId={refId} onUse={async (data) => { const b = await (await fetch(data)).blob(); pickSong(new File([b], "Original song (SWD Music).mp3", { type: "audio/mpeg" })); }} />
+                  </>
                 )}
                 <p className="mt-2 text-zinc-400">Upload your song (MP3, WAV or M4A, max 20 MB). Shots are cut exactly on the beat and follow the song&apos;s structure — calmer story shots on the verses, big performance shots on the chorus. The singer&apos;s voice is separated from the music so the character&apos;s lips follow the vocals, and the original song becomes the soundtrack.{song ? ` Vocal separation ≈${Math.max(0.1, Math.ceil((Math.min(song.dur, songPart === "full" ? 180 : duration) / 60) * 1.7 * 10) / 10)} credits.` : " Vocal separation ≈1.7 credits per minute of song."}</p>
                 {song && (
