@@ -30,7 +30,8 @@ export async function GET(_req: Request, { params }: { params: { slug: string } 
       } else {
         const vid = await ensureSample(params.slug);
         if (!vid) return new Response("Not found", { status: 404 });
-        await run("ffmpeg", ["-y", "-ss", "1.5", "-i", vid, "-frames:v", "1", "-vf", "scale=640:-2", "-q:v", "4", tmp], { timeout: 60000 });
+        // Teaser: bingkai dengan tagline di atas footage
+        await run("ffmpeg", ["-y", "-ss", params.slug.startsWith("teaser-") ? "3.0" : "1.5", "-i", vid, "-frames:v", "1", "-vf", "scale=640:-2", "-q:v", "4", tmp], { timeout: 60000 });
       }
       await rename(tmp, file);
     } catch { return new Response("Not found", { status: 404 }); }

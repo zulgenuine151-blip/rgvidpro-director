@@ -1,0 +1,21 @@
+# Semakan PR: BINA sahaja (TypeScript + Next.js) — tiada terbitan, tiada deploy.
+name: PR build check
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: node:20-alpine
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          npm install --no-audit --no-fund
+          mkdir -p public
+          for i in 1 2 3; do npm run build && exit 0; echo "Build failed (attempt $i) — retrying in 20 s"; sleep 20; done; exit 1
