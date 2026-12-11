@@ -1,5 +1,6 @@
 "use client";
 import MyVoice from "@/components/MyVoice";
+import SongMaker from "@/components/SongMaker";
 import { youtubeId } from "@/lib/youtube";
 import { useEffect, useState } from "react";
 import { fmtRM, voiceRM, usdToRM } from "@/lib/voicePrice";
@@ -284,7 +285,10 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
                     <button type="button" className="text-zinc-400 underline" onClick={() => setSong(null)}>Remove</button>
                   </div>
                 ) : (
-                  <input type="file" accept="audio/*" onChange={(e) => pickSong(e.target.files?.[0])} className="block w-full text-zinc-300 file:mr-3 file:rounded-lg file:border-0 file:bg-brand/20 file:px-3 file:py-1.5 file:text-white" />
+                  <>
+                    <input type="file" accept="audio/*" onChange={(e) => pickSong(e.target.files?.[0])} className="block w-full text-zinc-300 file:mr-3 file:rounded-lg file:border-0 file:bg-brand/20 file:px-3 file:py-1.5 file:text-white" />
+                    <SongMaker refId={refId} onUse={async (data) => { const b = await (await fetch(data)).blob(); pickSong(new File([b], "Original song (SWD Music).mp3", { type: "audio/mpeg" })); }} />
+                  </>
                 )}
                 <p className="mt-2 text-zinc-400">Upload your song (MP3, WAV or M4A, max 20 MB). Shots are cut exactly on the beat and follow the song&apos;s structure — calmer story shots on the verses, big performance shots on the chorus. The singer&apos;s voice is separated from the music so the character&apos;s lips follow the vocals, and the original song becomes the soundtrack.{song ? ` Vocal separation ≈${Math.max(0.1, Math.ceil((Math.min(song.dur, songPart === "full" ? 180 : duration) / 60) * 1.7 * 10) / 10)} credits.` : " Vocal separation ≈1.7 credits per minute of song."}</p>
                 {song && (

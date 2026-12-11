@@ -66,6 +66,38 @@ export async function composeMusic(key: string, prompt: string, sec: number): Pr
   throw new Error(last);
 }
 
+// Jana Lagu Asli: lagu lengkap BERVOKAL — sama ada pelan komposisi (lirik pengguna) atau prompt (lirik ditulis model ikut tema).
+// Jika gaya ditolak kerana hak cipta (bad_composition_plan / bad_prompt), mesej cadangan pembekal dipulangkan.
+export async function composeSong(key: string, body: { plan?: unknown; prompt?: string; sec: number }): Promise<Buffer> {
+  let last = "SWD Music failed";
+  for (const model_id of ["music_v2_5", "music_v2"]) {
+    const payload = body.plan
+      ? { composition_plan: body.plan, model_id }
+      : { prompt: String(body.prompt || "").slice(0, 4000), music_length_ms: Math.round(Math.max(10, Math.min(300, body.sec)) * 1000), force_instrumental: false, model_id };
+    const res = await fetch(`${BASE}/music?output_format=mp3_44100_192`, {
+      method: "POST", cache: "no-store", signal: AbortSignal.timeout(480000),
+      headers: { "xi-api-key": key, "Content-Type": "application/json", Accept: "audio/mpeg" },
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) {
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.length > 2000) return buf;
+      last = "SWD Music returned an empty file";
+      continue;
+    }
+    const t = await res.clone().text().catch(() => "");
+    if (/bad_composition_plan|bad_prompt|copyright/i.test(t)) {
+      let d: any; try { d = JSON.parse(t); } catch { d = {}; }
+      const hint = d?.detail?.data?.prompt_suggestion || d?.detail?.data?.composition_plan_suggestion ? " Try describing the style without artist or song names." : "";
+      throw new Error(`SWD Music can't make songs that copy a specific artist or song.${hint}`);
+    }
+    const e = await errOf(res);
+    last = e.text;
+    if (!(res.status === 400 || res.status === 403 || res.status === 422)) break;
+  }
+  throw new Error(last);
+}
+
 // Asingkan suara (dialog) daripada audio — muzik & kesan bunyi asal dibuang (ElevenLabs Voice Isolator)
 export async function isolateVoice(key: string, audio: Buffer, name = "film-audio.mp3"): Promise<Buffer> {
   const fd = new FormData();
