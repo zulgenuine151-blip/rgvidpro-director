@@ -12,6 +12,7 @@ import { arrangeRefs, refRules, MAX_PLACE_IMAGES, PLACE_REQUIRED, NO_PLACE_SLOT,
 import { startTemplateFilm, CHAINED } from "@/lib/templateFilm";
 import { saveSong } from "@/lib/song";
 import { creditGate, estimateClips } from "@/lib/creditGate";
+import { getMyVoice, swapCredits } from "@/lib/myVoice";
 import type { SongOpt } from "@/lib/templateFilm";
 import { isCin, cinDraftModel, cinKey, NO_CIN } from "@/lib/cinapi";
 
@@ -75,6 +76,13 @@ export async function POST(req: Request) {
       song.part = (["start", "best", "full"] as const).find((x) => x === body.songPart) || "start";
       song.lyrics = body.lyrics === "karaoke" || body.lyrics === "minimal" ? body.lyrics : undefined;
       if (song.lyrics && typeof body.lyricsText === "string") song.lyricsText = body.lyricsText.slice(0, 6000);
+      // Suara Saya: nyanyi lagu dengan suara klon pengguna (mesti sudah diklon)
+      if (body.myVoice === true) {
+        const v = await getMyVoice(owner);
+        if (!v) return NextResponse.json({ error: "Clone your voice first (My Voice), then try again." }, { status: 400 });
+        if (!elKey()) return NextResponse.json({ error: "My Voice is not available right now — please contact the admin." }, { status: 503 });
+        song.myVoice = v.voiceId;
+      }
     }
     if ((music || cin || song) && !plan.multi) plan = { ...plan, multi: true };
     if (!plan.multi || !info) duration = plan.sec;
@@ -94,7 +102,8 @@ export async function POST(req: Request) {
     if (info && !cin) {
       const songLen = song ? Math.min(song.part === "full" ? 180 : plan.total || plan.shots * plan.sec, song.dur) : 0;
       const secs = song ? Array(Math.max(1, Math.ceil((songLen * 1.1) / plan.sec))).fill(plan.sec) : plan.multi ? Array(plan.shots).fill(plan.sec) : [duration];
-      const gate = await creditGate(estimateClips(info, secs, resolution), `this ${t.name} video`);
+      const est = estimateClips(info, secs, resolution);
+      const gate = await creditGate(est == null ? null : est + (song?.myVoice ? swapCredits(songLen) : 0), `this ${t.name} video`);
       if (gate) return gate;
     }
     if (plan.multi && info) {

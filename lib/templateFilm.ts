@@ -1,5 +1,6 @@
 import { saveFilmKey } from "./filmKeys";
-import { userKey } from "./userkey";
+import { userKey, withKey } from "./userkey";
+import { swapSongVoice, swapCredits } from "./myVoice";
 // Template dengan durasi lebih panjang daripada had model: dijana sebagai beberapa shot lalu dicantum,
 // menggunakan enjin filem (lib/film.ts) — termasuk SWD Voice, lip-sync dan penyelarasan bibir automatik.
 import { createJob, updateJob } from "./db";
@@ -17,7 +18,7 @@ const run = promisify(execFile);
 
 // Music Video: setiap shot disambung frame ke frame dengan shot sebelumnya
 export const CHAINED = new Set(["music-video"]);
-import { saveFilm, filmTick, audioCapable, musicCues, chargeHouse, NO_MODEL_MUSIC, type Film } from "./film";
+import { saveFilm, filmTick, audioCapable, musicCues, chargeHouse, chargeHouseCredits, NO_MODEL_MUSIC, type Film } from "./film";
 import { elKey } from "./elevenlabs";
 import { audioPrompt } from "./direction";
 import { refRules, refRulesPhased, arrangeRefs, NO_SWD_VOICE, type Roles } from "./refs";
@@ -27,7 +28,8 @@ import { analyzeSong, bestWindow, beatShots, sectionDirection, vocalPresence, ty
 import type { LyricStyle } from "./captions";
 
 export type SongPart = "start" | "best" | "full";
-export interface SongOpt { file: string; dur: number; part?: SongPart; lyrics?: LyricStyle; lyricsText?: string }
+// myVoice: id suara klon pengguna (Suara Saya) — vokal lagu ditukar kepada suara ini
+export interface SongOpt { file: string; dur: number; part?: SongPart; lyrics?: LyricStyle; lyricsText?: string; myVoice?: string }
 
 // Music Video dengan lagu: pilih bahagian lagu, kesan beat & bahagian, rancang shot yang dipotong tepat pada bar.
 async function planSong(jobId: number, song: SongOpt, m: VideoModel, plan: ShotPlan) {
@@ -100,7 +102,8 @@ export async function startTemplateFilm(o: {
     template: "long-film", model: m.id, aspect: o.aspect, owner: o.owner, prompt: o.prompt,
     inputs: { ...o.inputs, title, tpl: o.slug, scenes: String(subs.length) },
   });
-  try {
+  // Kerja penyediaan (muat naik gambar, analisis lagu, Suara Saya) — untuk Music Video berlagu dijalankan di latar
+  const work = async (): Promise<{ id: number; error?: string }> => { try {
     const ar = o.reuse ? { urls: o.reuse.imageUrls, chars: o.reuse.chars, places: o.reuse.places } : arrangeRefs(o.images, o.places || [], Math.max(0, m.maxImages || 0));
     const imageUrls = o.reuse ? o.reuse.imageUrls : await Promise.all(ar.urls.map((img, i) => uploadImage(img, `tpl-${job.id}-ref-${i + 1}.jpg`)));
     const roles: Roles = { chars: ar.chars, places: ar.places, names: o.charNames?.slice(0, ar.chars), placeNames: o.placeNames?.slice(0, ar.places) };
@@ -138,12 +141,28 @@ export async function startTemplateFilm(o: {
       }),
     };
     // Music Video + lagu: shot dirancang ikut beat & bahagian lagu (menggantikan shot sama rata)
+    let voiceNote = "";
     if (sp2) {
       const elk = elKey();
+      let src = sp2.section;
+      // Suara Saya: asingkan lagu (vokal + muzik), tukar vokal kepada suara klon pengguna, campur semula.
+      // Lagu baharu menjadi runut bunyi; vokal baharu menjadi @Audio1 (lip-sync) dan sumber lirik.
+      if (elk && o.song?.myVoice) {
+        await updateJob(job.id, { status: "processing", progress: 1, error: "Preparing your song · separating the vocals and singing them in your voice (1–3 minutes)…" });
+        try {
+          const r = await swapSongVoice(elk, o.song.myVoice, sp2.section, path.join(sp2.dir, "myvoice"));
+          film.song = r.mix; src = r.vocals; film.songVocals = true; film.songVocalFile = r.vocals;
+          const c = swapCredits(sp2.len);
+          await chargeHouseCredits(film, c, `My Voice · song sung in your voice · film #${job.id}`, `rgvid-myvoice-swap-${job.id}`);
+          voiceNote = " · sung in your voice";
+        } catch (e: any) {
+          console.log(`[myvoice] film ${job.id}: ${e?.message || e}`);
+          voiceNote = ` · your voice could not be applied (${String(e?.message || e).slice(0, 120)}), the original singer was kept and nothing was charged for it`;
+        }
+      }
       // Lip-sync: asingkan VOKAL bahagian lagu yang dipakai sahaja (ElevenLabs Voice Isolator) — @Audio1 setiap shot
       // ialah vokal penyanyi, supaya bibir ikut suara (bukan dram/gitar). Video akhir tetap guna lagu penuh.
-      let src = sp2.section;
-      if (elk) {
+      if (elk && !film.songVocalFile) {
         try {
           const voc = path.join(sp2.dir, "vocals.mp3");
           await writeFile(voc, await isolateVoice(elk, await readFile(sp2.section), "song.mp3"));
@@ -185,12 +204,20 @@ export async function startTemplateFilm(o: {
     await saveFilm(film);
     const nn = film.scenes.length;
     const songNote = sp2 ? ` · cut on the beat${sp2.map ? ` (${sp2.map.bpm} BPM${film.songInfo?.sections ? `: ${film.songInfo.sections}` : ""})` : ""}` : "";
-    await updateJob(job.id, { status: "processing", progress: 1, error: `Shot 0/${nn} done · ${nn} shots will be stitched into one ${sp2 ? Math.round(sp2.len) : total}s video${songNote}${!sp2 && n > N0 ? ` (two characters talk: each speaker gets their own shot)` : ""}…` });
+    await updateJob(job.id, { status: "processing", progress: 1, error: `Shot 0/${nn} done · ${nn} shots will be stitched into one ${sp2 ? Math.round(sp2.len) : total}s video${songNote}${voiceNote}${!sp2 && n > N0 ? ` (two characters talk: each speaker gets their own shot)` : ""}…` });
     await saveFilmKey(job.id, userKey() || "").catch(() => {});
     await filmTick(job.id);
     return { id: job.id };
   } catch (e: any) {
     await updateJob(job.id, { status: "failed", error: String(e.message || e).slice(0, 500) });
     return { id: job.id, error: e.message };
+  } };
+  if (o.song) {
+    // Lagu: analisis, pengasingan vokal & Suara Saya boleh ambil beberapa minit — pulangkan id serta-merta
+    await updateJob(job.id, { status: "processing", progress: 1, error: "Preparing your song · finding the beat and the chorus…" });
+    const key = userKey() || "";
+    void withKey(key, work).catch(async (e) => { await updateJob(job.id, { status: "failed", error: String(e?.message || e).slice(0, 500) }); });
+    return { id: job.id };
   }
+  return work();
 }

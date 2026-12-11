@@ -137,9 +137,9 @@ export async function transcribe(key: string, audio: Buffer, lang?: string): Pro
 }
 
 // Klon suara segera daripada sampel suara watak dalam klip (dibuang selepas digunakan)
-export async function cloneVoice(key: string, sample: Buffer, name: string): Promise<string> {
+export async function cloneVoice(key: string, sample: Buffer, name: string, prefix = "swd-dub-"): Promise<string> {
   const fd = new FormData();
-  fd.append("name", `swd-dub-${name}`.slice(0, 60));
+  fd.append("name", `${prefix}${name}`.slice(0, 60));
   fd.append("files", blob(sample, "audio/mpeg"), "sample.mp3");
   fd.append("remove_background_noise", "true");
   const d: any = await (await form("/voices/add", key, fd)).json();
@@ -167,4 +167,54 @@ export async function speak(key: string, voice: string, text: string, o: { lang?
     if (!(res.status === 400 || res.status === 422)) break;
   }
   throw new Error(last);
+}
+
+// ── Suara Saya (Music Video): asingkan lagu kepada vokal + muzik, kemudian tukar vokal kepada suara klon pengguna ──
+// Stem separation (2 stem) → ZIP berisi satu fail audio bagi setiap stem
+export async function separateStems(key: string, audio: Buffer): Promise<{ vocals: Buffer; music: Buffer }> {
+  const fd = new FormData();
+  fd.append("file", blob(audio, "audio/mpeg"), "song.mp3");
+  fd.append("stem_variation_id", "two_stems_v1");
+  const res = await fetch(`${BASE}/music/stem-separation?output_format=mp3_44100_192`, { method: "POST", cache: "no-store", signal: AbortSignal.timeout(600000), headers: { "xi-api-key": key, Accept: "application/zip" }, body: fd });
+  if (!res.ok) throw new Error((await errOf(res)).text);
+  const files = unzip(Buffer.from(await res.arrayBuffer())).filter((f) => f.data.length > 2000);
+  const voc = files.find((f) => /vocal|voice|sing/i.test(f.name));
+  const mus = files.find((f) => f !== voc && /instrument|accomp|music|other|backing|no_?vocal/i.test(f.name)) || files.find((f) => f !== voc);
+  if (!voc || !mus) throw new Error(`SWD Music could not split the song (stems: ${files.map((f) => f.name).join(", ") || "none"})`);
+  return { vocals: voc.data, music: mus.data };
+}
+
+// Voice Changer: tukar suara dalam audio kepada suara `voiceId`, masa & nada dikekalkan (≤ 5 minit setiap segmen)
+export async function changeVoice(key: string, voiceId: string, audio: Buffer): Promise<Buffer> {
+  const fd = new FormData();
+  fd.append("audio", blob(audio, "audio/mpeg"), "vocals.mp3");
+  fd.append("model_id", "eleven_multilingual_sts_v2");
+  fd.append("remove_background_noise", "false");
+  fd.append("voice_settings", JSON.stringify({ stability: 0.35, similarity_boost: 0.9, style: 0, use_speaker_boost: true }));
+  const res = await fetch(`${BASE}/speech-to-speech/${encodeURIComponent(voiceId)}?output_format=mp3_44100_192`, { method: "POST", cache: "no-store", signal: AbortSignal.timeout(600000), headers: { "xi-api-key": key, Accept: "audio/mpeg" }, body: fd });
+  if (!res.ok) throw new Error((await errOf(res)).text);
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length < 2000) throw new Error("SWD Music voice changer returned an empty file");
+  return buf;
+}
+
+// Pembaca ZIP ringkas (stored / deflate) — cukup untuk fail stem
+function unzip(buf: Buffer): { name: string; data: Buffer }[] {
+  const { inflateRawSync } = require("zlib") as typeof import("zlib");
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error("SWD Music returned an unreadable stem archive");
+  const count = buf.readUInt16LE(eocd + 10);
+  let p = buf.readUInt32LE(eocd + 16);
+  const out: { name: string; data: Buffer }[] = [];
+  for (let k = 0; k < count && buf.readUInt32LE(p) === 0x02014b50; k++) {
+    const method = buf.readUInt16LE(p + 10), size = buf.readUInt32LE(p + 20);
+    const nl = buf.readUInt16LE(p + 28), el = buf.readUInt16LE(p + 30), cl = buf.readUInt16LE(p + 32), lo = buf.readUInt32LE(p + 42);
+    const name = buf.toString("utf8", p + 46, p + 46 + nl);
+    const start = lo + 30 + buf.readUInt16LE(lo + 26) + buf.readUInt16LE(lo + 28);
+    const raw = buf.subarray(start, start + size);
+    if (!name.endsWith("/")) out.push({ name, data: method === 8 ? inflateRawSync(raw) : Buffer.from(raw) });
+    p += 46 + nl + el + cl;
+  }
+  return out;
 }
