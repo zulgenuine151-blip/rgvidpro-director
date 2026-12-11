@@ -1,5 +1,18 @@
 // Video contoh 5 s (HappyWan menggerakkan gambar contoh) untuk kad Sawaddi Motion Transfer & template iklan. Nilai = kunci fail swdbot.io/media/<kunci>.mp4
 export const MOTION_SAMPLES: Record<string, string> = {
+  // Teaser Styles — footage contoh asli (HappyWan 720p 10 s); kad tajuk dirender di pelayan (lib/samples.ts)
+  "teaser-action": "cmxj06fto0asvlj0fjjcqtkys_1796994941936_0f371e83",
+  "teaser-glitch": "cmxj071bb0aszlj0fmmxw8wmg_1796995050987_be741b84",
+  "teaser-mystery": "cmxj073rz0at3lj0fjf16jniq_1796994953665_95559e56",
+  "teaser-epic": "cmxj075uw0at7lj0fuee8kmqv_1796995060798_30d0f56e",
+  "teaser-drama": "cmxj077x50atblj0fu55gq8f1_1796995070385_d8bfe414",
+  "teaser-vengeance": "cmxj079yw0atflj0foxlf62y4_1796994997619_9a075435",
+  "teaser-titles": "cmxj07ceq0atjlj0f5e2nr45d_1796995083594_5db48edd",
+  "teaser-tech": "cmxj07ehm0atnlj0f4imv3x9f_1796995116622_06d59d64",
+  "teaser-event": "cmxj07hut0atrlj0fzk64k2yp_1796995030119_018eafea",
+  "teaser-neon": "cmxj07jxy0atvlj0fg23d3pkl_1796995038554_3ceba3d1",
+  "teaser-travel": "cmxj07ly00au3lj0fk2ukusz0_1796995058468_5277fefa",
+  "teaser-inspire": "cmxj07o4c0au7lj0fzhe2b7kz_1796995065771_e9a892de",
   "mt-motion": "cmxha98pz01wclj0fxg8byu9f_1796890777750_900fe542",
   "mt-swap": "cmxha9d2001wglj0fesvehh4v_1796890875889_442753b5",
   "mt-vinyl-toy": "cmxha9guc01wklj0fq1pvxc1e_1796890837571_330f0dcc",

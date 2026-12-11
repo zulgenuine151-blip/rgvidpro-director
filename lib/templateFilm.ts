@@ -1,6 +1,7 @@
 import { saveFilmKey } from "./filmKeys";
 import { userKey, withKey } from "./userkey";
 import { swapSongVoice, swapCredits } from "./myVoice";
+import { teaserBeat, teaserStyle, TEASER_END_SEC } from "./teaserStyles";
 // Template dengan durasi lebih panjang daripada had model: dijana sebagai beberapa shot lalu dicantum,
 // menggunakan enjin filem (lib/film.ts) — termasuk SWD Voice, lip-sync dan penyelarasan bibir automatik.
 import { createJob, updateJob } from "./db";
@@ -87,6 +88,8 @@ export async function startTemplateFilm(o: {
   reuse?: { imageUrls: string[]; chars: number; places: number };
   // Music Video: lagu pengguna (fail mp3 tempatan + panjang dalam saat) + bahagian lagu & gaya lirik
   song?: SongOpt;
+  // Teaser Styles: tajuk, tagline, tarikh & kredit untuk kad tajuk
+  teaser?: { slug: string; title: string; lines: string[]; release?: string; credit?: string };
 }): Promise<{ id: number; error?: string }> {
   const { model: m, plan } = o;
   const lang = "the same language the lines are written in";
@@ -128,7 +131,7 @@ export async function startTemplateFilm(o: {
       scenes: subs.map((x, i) => {
         const line = x.line || "", s2 = x.sec || sec;
         const solo = x.parts > 1 ? splitNote(x.who || "", x.part, x.parts) : "";
-        const beat = x.part > 0 ? "Continue the same moment, cut to the next speaker." : shotBeat(x.src, N0) || "The whole video in one shot.";
+        const beat = o.teaser ? teaserBeat(i, n) : x.part > 0 ? "Continue the same moment, cut to the next speaker." : shotBeat(x.src, N0) || "The whole video in one shot.";
         const text = `${beat}${solo ? ` ${solo}` : ""}${!line && shotsMode ? " No dialogue in this shot: nobody speaks, mouths stay closed." : ""}`;
         return {
           i, text, line: line || undefined, tries: 0, status: "pending" as const, sec: x.sec, ...(chain && i > 0 ? { chain: true } : {}),
@@ -200,7 +203,9 @@ export async function startTemplateFilm(o: {
     }
     // Pilihan: satu lagu latar SWD Voice untuk keseluruhan video (drama dengan suara model)
     if (o.music) for (const sc of film.scenes) sc.prompt = `${sc.prompt}\n${NO_MODEL_MUSIC}`;
-    if (o.music) film.cues = musicCues({ texts: [o.prompt.slice(0, 600)], secs: [total], whole: true });
+    const tst = o.teaser ? teaserStyle(o.teaser.slug) : undefined;
+    if (o.music) film.cues = musicCues({ texts: [o.prompt.slice(0, 600)], secs: [total + (tst ? TEASER_END_SEC : 0)], whole: true, musics: tst ? [tst.music] : undefined });
+    if (tst && o.teaser) { film.teaser = o.teaser; film.captions = false; film.musicGain = 0.62; }
     await saveFilm(film);
     const nn = film.scenes.length;
     const songNote = sp2 ? ` · cut on the beat${sp2.map ? ` (${sp2.map.bpm} BPM${film.songInfo?.sections ? `: ${film.songInfo.sections}` : ""})` : ""}` : "";

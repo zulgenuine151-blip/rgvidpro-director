@@ -25,6 +25,8 @@ import { cinKey, submitFix, fixStatus, downloadFix, NO_CIN, fixCredits, FIX_MIN,
 import { usdToCredits, currentOwner } from "./userkey";
 import { notify } from "./notices";
 import { captionVideo, lyricVideo } from "./captions";
+import { renderTeaserCards } from "./teaserCards";
+import { teaserStyle } from "./teaserStyles";
 import { uaiKey, submitUaiEdit, uaiStatus, downloadUai, uaiEstimateRp } from "./universe";
 import { idrToCredits } from "./userkey";
 import { fitToClip, nereoEditReady, startNereoEdit, tickNereoEdit, assembleNereoEdit, cleanNereoEdit, nereoEditUsd, nereoEditCost, type NereoEdit } from "./nereoEdit";
@@ -63,7 +65,9 @@ export interface Film {
   // true = @Audio1 setiap shot ialah VOKAL penyanyi sahaja (diasingkan daripada muzik)
   songVocals?: boolean;
   // Music Video: fail vokal terasing (bahagian lagu yang dipakai, bermula 0:00) & gaya lirik di skrin
-  songVocalFile?: string; lyrics?: "karaoke" | "minimal"; lyricsText?: string; songInfo?: { bpm?: number; start: number; end: number; sections?: string };
+  songVocalFile?: string; lyrics?: "karaoke" | "minimal"; lyricsText?: string;
+  // Teaser Styles: kad tajuk dilukis selepas dicantum (sekali bagi setiap cantuman); muzik lebih kuat
+  teaser?: { slug: string; title: string; lines: string[]; release?: string; credit?: string }; teaserApplied?: boolean; musicGain?: number; songInfo?: { bpm?: number; start: number; end: number; sections?: string };
   sound?: "video" | "nereo"; voices?: { name: string; url: string }[]; voiceNotes?: string; // bunyi oleh SWD Voice
   // Lip-sync: audio SWD Voice dijana DAHULU, kemudian dihantar sebagai rujukan audio (@Audio1) kepada model video
   lipsync?: string; origin?: string;
@@ -402,6 +406,7 @@ export async function filmTick(id: number) {
       .filter((c) => existsSync(c.video))
       .map((c) => ({ i: c.i, video: c.video, mute: c.mute, keep: c.keep, audio: f.sound === "nereo" && existsSync(c.audio) ? c.audio : undefined, trim: f.scenes[c.i]?.trimTo }));
     const drift = await stitch(clips, path.join(MEDIA_DIR, `${id}.mp4`), path.join(clipDir(id), "norm"));
+    f.teaserApplied = false;
     // Music Video: lagu asal pengguna menjadi runut bunyi penuh (tiada putus di sempadan shot)
     if (f.song && existsSync(f.song)) await muxSong(path.join(MEDIA_DIR, `${id}.mp4`), f.song).catch(() => {});
     // Babak yang bibirnya mungkin tak sepadan dengan suara → pengguna diberi pilihan jana semula babak itu sahaja
@@ -531,6 +536,23 @@ function cinNote(f: Film): string {
 async function finishClassic(f: Film, _ok: boolean) {
   const id = f.id;
   {
+    // Teaser Styles: gred, tagline, kad tajuk & tarikh, kesan bunyi — sebelum muzik supaya skor meliputi kad hujung
+    let teaserNote = "";
+    if (f.teaser && !f.teaserApplied) {
+      const st = teaserStyle(f.teaser.slug);
+      if (st) {
+        await updateJob(id, { status: "processing", progress: 95, error: "Adding title cards, colour grade and sound design…" });
+        try {
+          const dir = clipDir(id), cuts: number[] = [];
+          let t = 0;
+          for (const s of f.scenes.filter((x) => x.status === "done" && existsSync(path.join(dir, `${x.i}.mp4`)))) {
+            t += s.trimTo || (await probe(path.join(dir, `${s.i}.mp4`))).duration || secOf(f, s); cuts.push(t);
+          }
+          await renderTeaserCards(path.join(MEDIA_DIR, `${id}.mp4`), path.join(dir, "teaser"), { style: st, ...f.teaser, cuts: cuts.slice(0, -1) });
+          f.teaserApplied = true; await saveFilm(f);
+        } catch (e: any) { console.log(`[teaser] ${id}: ${e?.message || e}`); teaserNote = "Title cards could not be added, so the teaser is shown without them."; }
+      }
+    }
     const music = f.cues?.length ? await mixMusic(f, path.join(MEDIA_DIR, `${id}.mp4`)).catch((e) => { console.log(`[music] ${e.message}`); return false; }) : false;
     for (const c of f.cues || []) if (c.status === "done")
       await chargeHouse(f, (c.sec / 60) * (c.via === "el" ? MUSIC_USD_MIN : 60 * AUDIO_PER_SEC_USD), `SWD Music · film #${id}`, `rgvid-music-${id}-${c.scene}-${c.tries}-${c.via || "seed"}`);
@@ -557,7 +579,7 @@ async function finishClassic(f: Film, _ok: boolean) {
     const lipBad = f.scenes.filter((s) => s.lip?.status === "failed").map((s) => s.i + 1);
     const off = f.scenes.filter((s) => s.drift).map((s) => s.i + 1);
     const elBed = f.iso?.via === "el" ? (f.iso.status === "done" ? "Dialogue kept from the video model; sound effects & ambience for every scene made by SWD Music." : `New sound effects could not be added (${(f.iso.error || "error").slice(0, 160)}), so the video model's own sound was kept.`) : "";
-    const notes = [elBed, music ? `Background music (${f.cues?.some((c) => c.via === "el" && c.status === "done") ? "SWD Music" : "SWD Voice"}) added${f.iso?.via === "el" ? "" : f.iso?.status === "done" ? "; the video model's own music was removed (dialogue & sound effects kept)" : f.iso?.status === "failed" ? "; the video model's own music could not be separated, so it is still underneath" : ""} — music is lowered when characters speak.` : f.cues?.length ? `Background music could not be generated${f.cues.find((c) => c.error)?.error ? ` (${f.cues.find((c) => c.error)!.error!.slice(0, 160)})` : ""}.` : "", bad.length ? `Scene ${bad.join(", ")} failed and was skipped.` : "", lipBad.length ? `Lip-sync failed for scene ${lipBad.join(", ")} (${f.scenes.find((s) => s.lip?.error)?.lip?.error || "error"}); the original clip was kept.` : "", capNote, off.length ? `Lips may not match the voice in scene ${off.join(", ")} — regenerate that scene from the storyboard below, or mute it.` : "", noAud.length ? `SWD Voice sound failed for scene ${noAud.join(", ")} (${f.scenes.find((s) => s.aud?.error)?.aud?.error || "error"}).` : "", cinNote(f)].filter(Boolean).join(" ");
+    const notes = [teaserNote, elBed, music ? `Background music (${f.cues?.some((c) => c.via === "el" && c.status === "done") ? "SWD Music" : "SWD Voice"}) added${f.iso?.via === "el" ? "" : f.iso?.status === "done" ? "; the video model's own music was removed (dialogue & sound effects kept)" : f.iso?.status === "failed" ? "; the video model's own music could not be separated, so it is still underneath" : ""} — music is lowered when characters speak.` : f.cues?.length ? `Background music could not be generated${f.cues.find((c) => c.error)?.error ? ` (${f.cues.find((c) => c.error)!.error!.slice(0, 160)})` : ""}.` : "", bad.length ? `Scene ${bad.join(", ")} failed and was skipped.` : "", lipBad.length ? `Lip-sync failed for scene ${lipBad.join(", ")} (${f.scenes.find((s) => s.lip?.error)?.lip?.error || "error"}); the original clip was kept.` : "", capNote, off.length ? `Lips may not match the voice in scene ${off.join(", ")} — regenerate that scene from the storyboard below, or mute it.` : "", noAud.length ? `SWD Voice sound failed for scene ${noAud.join(", ")} (${f.scenes.find((s) => s.aud?.error)?.aud?.error || "error"}).` : "", cinNote(f)].filter(Boolean).join(" ");
     await updateJob(id, { status: "completed", progress: 100, result_url: `/api/media/${id}`, error: notes || null });
   }
 }
@@ -1632,7 +1654,8 @@ async function mixMusic(f: Film, file: string) {
     const k = s.from ?? s.i, p = span.get(k);
     span.set(k, [p ? p[0] : t, t + d]); t += d;
   }
-  const total = t;
+  // Panjang sebenar fail (cth teaser dengan kad hujung) — muzik meliputi keseluruhan video
+  const total = Math.max(t, (await probe(file)).duration || 0);
   const inputs = ["-i", file], cl: string[] = [];
   cues.forEach((c, q) => {
     const [a, b] = c.scene === -1 ? [0, total] : span.get(c.scene) || [0, 0];
@@ -1643,7 +1666,7 @@ async function mixMusic(f: Film, file: string) {
     cl.push(`[${n}:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:${len.toFixed(2)},afade=t=in:d=1.2,afade=t=out:st=${Math.max(0, len - 1.8).toFixed(2)}:d=1.8,adelay=${Math.round(at * 1000)}:all=1,apad=whole_dur=${total.toFixed(2)}[c${cl.length}]`);
   });
   if (!cl.length) return false;
-  const graph = `${cl.join(";")};${cl.map((_, q) => `[c${q}]`).join("")}amix=inputs=${cl.length}:normalize=0:duration=longest,atrim=0:${total.toFixed(2)},volume=0.32[bed];` +
+  const graph = `${cl.join(";")};${cl.map((_, q) => `[c${q}]`).join("")}amix=inputs=${cl.length}:normalize=0:duration=longest,atrim=0:${total.toFixed(2)},volume=${f.musicGain ?? 0.32}[bed];` +
     `[0:a]aresample=44100,aformat=channel_layouts=stereo,asplit=2[film][key];[bed][key]sidechaincompress=threshold=0.05:ratio=6:attack=20:release=450[duck];` +
     `[film][duck]amix=inputs=2:normalize=0:duration=first,afade=t=out:st=${Math.max(0, total - 2).toFixed(2)}:d=2,alimiter=limit=0.95[out]`;
   const g = path.join(work, "graph.txt");

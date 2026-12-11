@@ -14,6 +14,8 @@ import { saveSong } from "@/lib/song";
 import { creditGate, estimateClips } from "@/lib/creditGate";
 import { getMyVoice, swapCredits } from "@/lib/myVoice";
 import { youtubeId } from "@/lib/youtube";
+import { teaserStyle, teaserPlan, teaserLines, TEASER_END_SEC } from "@/lib/teaserStyles";
+import { musicCredits } from "@/lib/swdPrice";
 import type { SongOpt } from "@/lib/templateFilm";
 import { isCin, cinDraftModel, cinKey, NO_CIN } from "@/lib/cinapi";
 
@@ -66,7 +68,10 @@ export async function POST(req: Request) {
     let { plan } = templateLayout(model, durs, want, !!(info && nereoOn && audioRefParam(info)), dialogIn);
     // Drama dengan muzik latar SWD Voice: guna enjin filem (walaupun satu shot) supaya muzik boleh dicampur
     // Template drama: dialog daripada model video, muzik & SFX daripada SWD Music sahaja (tiada SWD Voice)
-    const music = NO_SWD_VOICE.has(t.slug) && body.music === true && !!elKey() && !!info;
+    // Teaser Styles: shot pendek & banyak, skor SWD Music sentiasa dihidupkan, kad tajuk dilukis di pelayan
+    const tst = teaserStyle(t.slug);
+    if (tst && info) plan = teaserPlan(durs, want, tst.shot);
+    const music = (tst ? true : NO_SWD_VOICE.has(t.slug) && body.music === true) && !!elKey() && !!info;
     // Music Video: lagu rujukan pengguna (hanya template ini) — sentiasa melalui enjin filem supaya lagu dipotong ikut shot
     // dan dipasang semula sebagai runut bunyi penuh selepas dicantum
     let song: SongOpt | undefined;
@@ -106,11 +111,13 @@ export async function POST(req: Request) {
       const songLen = song ? Math.min(song.part === "full" ? 180 : plan.total || plan.shots * plan.sec, song.dur) : 0;
       const secs = song ? Array(Math.max(1, Math.ceil((songLen * 1.1) / plan.sec))).fill(plan.sec) : plan.multi ? Array(plan.shots).fill(plan.sec) : [duration];
       const est = estimateClips(info, secs, resolution);
-      const gate = await creditGate(est == null ? null : est + (song?.myVoice ? swapCredits(songLen) : 0), `this ${t.name} video`);
+      const extra = (song?.myVoice ? swapCredits(songLen) : 0) + (music ? musicCredits((plan.multi ? plan.total : duration) + (tst ? TEASER_END_SEC : 0)) : 0);
+      const gate = await creditGate(est == null ? null : est + extra, `this ${t.name} video`);
       if (gate) return gate;
     }
     if (plan.multi && info) {
-      const r = await startTemplateFilm({ owner, slug: t.slug, name: t.name, prompt, inputs: textInputs, images, places: NO_PLACE_SLOT.has(t.slug) ? [] : places, charNames, placeNames, model: info, aspect, resolution, plan, dialog: dialogIn, nereo: nereoOn, music, song });
+      const r = await startTemplateFilm({ owner, slug: t.slug, name: t.name, prompt, inputs: textInputs, images, places: NO_PLACE_SLOT.has(t.slug) ? [] : places, charNames, placeNames, model: info, aspect, resolution, plan, dialog: dialogIn, nereo: nereoOn, music, song,
+        teaser: tst ? { slug: tst.slug, title: String(inputs.title || t.name).slice(0, 60), lines: teaserLines(inputs, tst), release: (inputs.release || tst.release).slice(0, 60), credit: (inputs.credit || "").slice(0, 60) || undefined } : undefined });
       return NextResponse.json(r, { status: r.error ? 502 : 200 });
     }
     const job = await createJob({ template: t.slug, model, prompt, inputs: textInputs, aspect, owner });

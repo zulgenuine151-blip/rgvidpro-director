@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight, Film, Scissors, LayoutGrid, Sparkles, Clapperboard, Wand2, KeyRound, Move3d } from "lucide-react";
 import { TEMPLATES, ORIGINAL_TEMPLATES } from "@/lib/templates";
 import { AD_GROUPS } from "@/lib/adTemplates";
+import { TEASER_GROUP } from "@/lib/teaserStyles";
 import { MOTION_TEMPLATES, MOTION_GROUP, RECREATE_GROUP, RECREATE_TAGS, type MotionTemplate } from "@/lib/motionTemplates";
 import PromptBox from "@/components/PromptBox";
 import SampleVideo from "@/components/SampleVideo";
@@ -170,6 +171,11 @@ export default function Home({ searchParams }: { searchParams: { tab?: string } 
             <h2 className="mb-1 font-display text-xl font-semibold">Director formats</h2>
             <p className="mb-4 text-sm text-zinc-500">Our core templates — films, ads, music videos and more</p>
             <HoverGrid className="-mx-1.5 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3" items={ORIGINAL_TEMPLATES.map((t) => <TemplateCard key={t.slug} t={t} />)} />
+          </section>
+          <section id="teaser-styles">
+            <h2 className="mb-1 font-display text-xl font-semibold">🎬 {TEASER_GROUP}</h2>
+            <p className="mb-4 text-sm text-zinc-500">Pro film &amp; event teasers — AI footage, animated title cards, cinematic colour grade, a trailer score and sound design. Just add your title and story.</p>
+            <HoverGrid className="-mx-1.5 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4" items={TEMPLATES.filter((t) => t.group === TEASER_GROUP).map((t) => <TemplateCard key={t.slug} t={t} />)} />
           </section>
           <section id="sawaddi-motion-transfer">
             <h2 className="mb-1 font-display text-xl font-semibold">{MOTION_GROUP}</h2>
