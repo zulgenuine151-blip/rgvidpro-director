@@ -14,6 +14,8 @@ async function sweep() {
   try {
     for (const id of await filmKeyIds()) {
       const job = await getJob(id).catch(() => null);
+      // Order Pro Edit (studio): kunci disimpan sehingga video siap & dicaj — bukan untuk pemasa filem
+      if (job?.model === "capcut-edit") { if (job.status === "failed" || job.status === "completed") await dropFilmKey(id); continue; }
       const live = job && job.template === "long-film" && (job.status === "queued" || job.status === "processing");
       if (!live) { await dropFilmKey(id); continue; }
       const key = await loadFilmKey(id);

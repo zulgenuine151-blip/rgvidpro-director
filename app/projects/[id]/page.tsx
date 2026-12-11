@@ -12,7 +12,8 @@ import { cn } from "@/lib/cn";
 import { TEMPLATES } from "@/lib/templates";
 
 const TITLE = (job: any) =>
-  job.template === "edit-slot" ? "Slot Editing" : job.template === "edit-cut" ? "Cut & clean"
+  job.model === "capcut-edit" ? `Pro Edit · ${job.inputs?.template || ""}`
+    : job.template === "edit-slot" ? "Slot Editing" : job.template === "edit-cut" ? "Cut & clean"
     : job.template === "motion-transfer" ? `Motion Transfer · ${job.inputs?.title || ""}`
     : job.template === "long-film" ? (job.inputs?.title || "Long Film") : (TEMPLATES.find((t) => t.slug === job.template)?.name || job.template?.replace(/-/g, " "));
 
@@ -93,7 +94,7 @@ export default function JobPage({ params }: { params: { id: string } }) {
     </div>
   );
   const vertical = job.aspect === "9:16";
-  const again = job.template === "motion-transfer" ? `/motion?t=${job.inputs?.tpl || ""}` : job.template === "long-film" ? (job.inputs?.tpl ? `/create/${job.inputs.tpl}` : "/filem") : `/create/${job.template}`;
+  const again = job.model === "capcut-edit" ? "/create/film-teaser?mode=pro" : job.template === "motion-transfer" ? `/motion?t=${job.inputs?.tpl || ""}` : job.template === "long-film" ? (job.inputs?.tpl ? `/create/${job.inputs.tpl}` : "/filem") : `/create/${job.template}`;
   const statusBadge = job.status === "completed" ? <Badge variant="success">● Ready</Badge>
     : job.status === "failed" ? <Badge variant="danger">● Failed</Badge> : <Badge>● Rendering</Badge>;
   const step = stepOf(job);
@@ -189,10 +190,12 @@ export default function JobPage({ params }: { params: { id: string } }) {
             </div>
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-[.2em] text-brand-2">Rendering</p>
-              <h2 className="mt-1 font-display text-2xl font-semibold">{job.template === "long-film" ? "Your film is being produced" : "Your video is being generated"}</h2>
+              <h2 className="mt-1 font-display text-2xl font-semibold">{job.template === "long-film" ? "Your film is being produced" : job.model === "capcut-edit" ? (job.status === "queued" ? "Your order is in the studio queue" : "Our studio is editing your video") : "Your video is being generated"}</h2>
               {job.error && <p className="mt-2 font-mono text-xs text-zinc-300">{job.error}</p>}
               <p className="mt-2 max-w-md text-sm text-muted">
-                {job.template === "long-film"
+                {job.model === "capcut-edit"
+                  ? "Studio edits usually take 10–30 minutes, longer when the queue is busy. You can close this page; the video will appear in My Projects."
+                  : job.template === "long-film"
                   ? "Each scene takes 1–2 minutes (3 scenes at a time). Keep this page open; if you close it, the process resumes when you reopen it."
                   : "Usually 1–5 minutes. You can close this page; the video will appear in My Projects."}
               </p>

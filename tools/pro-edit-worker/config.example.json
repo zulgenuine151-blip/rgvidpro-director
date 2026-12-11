@@ -1,0 +1,22 @@
+{
+  "server": "https://director.rgvidpro.com",
+  "worker_key": "TAMPAL-KUNCI-YANG-SAMA-DENGAN-CAPCUT_WORKER_KEY-DI-COOLIFY",
+  "work_dir": "C:\\SWDProEdit\\jobs",
+  "export_dir": "C:\\SWDProEdit\\export",
+  "poll_seconds": 30,
+  "require_idle_seconds": 60,
+  "ui": {
+    "export_btn": [1190, 12],
+    "close_btn": [1342, 17],
+    "templates_menu": [82, 224],
+    "favorites_chip": [278, 159],
+    "card_first_center": [323, 274],
+    "card_step": [182, 126],
+    "cards_per_row": 6,
+    "use_template_btn": [1146, 583],
+    "template_clip": [300, 611],
+    "slots_region": [150, 520, 1366, 610],
+    "export_name_field": [905, 132],
+    "export_confirm_btn": [910, 668]
+  }
+}
