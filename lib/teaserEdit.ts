@@ -27,6 +27,7 @@ export const TEASER_MAX_VIDEOS = 6, TEASER_MAX_IMAGES = 2;
 export interface TeaserJob {
   id: number; style: TeaserStyle; sources: string[]; images: string[]; // fail tempatan
   want: number; title: string; lines: string[]; release?: string; credit?: string;
+  swdKey: string;
   music: { key: string; swdKey: string; credits: number } | null;
 }
 
@@ -79,6 +80,14 @@ async function build(j: TeaserJob) {
   await renderTeaserCards(joined, path.join(work, "cards"), {
     style: j.style, title: j.title, lines: j.lines, release: j.release, credit: j.credit, cuts: cuts.slice(0, -1), baseVol: 0.35,
   });
+  // Harga tetap teaser: dicaj hanya selepas video siap; jika caj gagal, video tidak diserahkan
+  let base = 0;
+  try {
+    base = (await chargeCredits(j.swdKey, TEASER_PRICE, `Film teaser · #${j.id}`, `rgvid-teaser-${j.id}`)).charged;
+  } catch (e: any) {
+    await rm(work, { recursive: true, force: true });
+    throw new Error(`the ${TEASER_PRICE} credits could not be charged (${String(e?.message || e).slice(0, 100)}) — check your Swdbot balance`);
+  }
   // Skor SWD Music (pilihan): dicaj kredit Swdbot hanya selepas berjaya
   let note = "", charged = 0;
   if (j.music) {
@@ -89,12 +98,12 @@ async function build(j: TeaserJob) {
       charged = (await chargeCredits(j.music.swdKey, j.music.credits, `Teaser score · #${j.id}`, `rgvid-teaser-music-${j.id}`).catch(() => ({ charged: 0 }))).charged;
     } catch (e: any) { note = `The trailer score could not be added (${String(e.message || e).slice(0, 120)}), so the teaser uses its own sound design only.`; }
   }
+  for (const img of j.images) await rm(img, { force: true });
   await rename(joined, file);
   await rm(work, { recursive: true, force: true });
-  for (const img of j.images) await rm(img, { force: true });
   const info = await probe(file);
   await updateJob(j.id, {
-    status: "completed", progress: 100, result_url: `/api/media/${j.id}`, credits: charged || 0,
+    status: "completed", progress: 100, result_url: `/api/media/${j.id}`, credits: Math.round(((base || TEASER_PRICE) + (charged || 0)) * 100) / 100,
     error: [`${j.style.name}: ${shots.length} shots from your video${j.images.length ? ` + ${j.images.length} image(s)` : ""}, ${Math.round(info.duration)} s with title cards.`, note].filter(Boolean).join(" "),
   });
 }
@@ -110,6 +119,8 @@ export function startTeaser(j: TeaserJob) {
 }
 
 export const teaserTotal = (want: number) => want + TEASER_END_SEC;
+/** Harga tetap setiap teaser (kredit Swdbot). */
+export const TEASER_PRICE = 5;
 export const teaserMusicCredits = (want: number) => musicCredits(teaserTotal(want) + 1);
 export const imagePath = (id: number, k: number) => path.join(MEDIA_DIR, "tmp", `teaser-${id}-img${k}.jpg`);
 export const exists = existsSync;

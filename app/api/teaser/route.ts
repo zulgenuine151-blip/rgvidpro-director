@@ -7,7 +7,7 @@ import { createJob } from "@/lib/db";
 import { currentOwner, userKey, NO_KEY } from "@/lib/userkey";
 import { probe, sourcePath } from "@/lib/editing";
 import { teaserStyle, teaserLines, TEASER_DURATIONS } from "@/lib/teaserStyles";
-import { startTeaser, imagePath, teaserMusicCredits, TEASER_MAX_IMAGES, TEASER_MAX_VIDEOS } from "@/lib/teaserEdit";
+import { startTeaser, imagePath, teaserMusicCredits, TEASER_PRICE, TEASER_MAX_IMAGES, TEASER_MAX_VIDEOS } from "@/lib/teaserEdit";
 import { elKey } from "@/lib/elevenlabs";
 import { credits } from "@/lib/swdbot";
 
@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   // Harga skor muzik untuk setiap pilihan panjang (paparan borang)
-  return NextResponse.json({ music: !!elKey(), credits: Object.fromEntries(TEASER_DURATIONS.map((d) => [d, teaserMusicCredits(d)])) });
+  return NextResponse.json({ price: TEASER_PRICE, music: !!elKey(), credits: Object.fromEntries(TEASER_DURATIONS.map((d) => [d, teaserMusicCredits(d)])) });
 }
 
 export async function POST(req: Request) {
@@ -44,16 +44,18 @@ export async function POST(req: Request) {
   const imgs: string[] = (Array.isArray(b.images) ? b.images : []).filter((x: unknown): x is string => typeof x === "string" && /^data:image\/(jpeg|png|webp);base64,/.test(x)).slice(0, TEASER_MAX_IMAGES);
   const want = TEASER_DURATIONS.includes(Number(b.length)) ? Number(b.length) : 30;
 
-  // Skor SWD Music (pilihan): semak baki dahulu, caj selepas siap
+  // Harga: 5 kredit setiap teaser (+ skor SWD Music jika dipilih). Semak baki dahulu, caj selepas siap.
+  const sk = userKey();
+  if (!sk) return NextResponse.json({ error: NO_KEY, needKey: true }, { status: 401 });
   let music = null as null | { key: string; swdKey: string; credits: number };
   if (b.music === true) {
-    const ek = elKey(), sk = userKey();
-    if (!ek || !sk) return NextResponse.json({ error: "SWD Music is not available right now — turn the score off and try again" }, { status: 400 });
-    const need = teaserMusicCredits(want);
-    const have = await credits().catch(() => 0);
-    if (have < need) return NextResponse.json({ error: `Not enough Swdbot credits for the score (needs ${need}, you have ${have.toFixed(2)})` }, { status: 402 });
-    music = { key: ek, swdKey: sk, credits: need };
+    const ek = elKey();
+    if (!ek) return NextResponse.json({ error: "SWD Music is not available right now — turn the score off and try again" }, { status: 400 });
+    music = { key: ek, swdKey: sk, credits: teaserMusicCredits(want) };
   }
+  const need = Math.round((TEASER_PRICE + (music?.credits || 0)) * 100) / 100;
+  const have = await credits().catch(() => 0);
+  if (have < need) return NextResponse.json({ error: `Not enough Swdbot credits (needs ${need}, you have ${have.toFixed(2)})` }, { status: 402 });
 
   const inputs = {
     title, style: st.name, taglines: String(b.taglines || "").slice(0, 300), release: String(b.release || "").slice(0, 60),
@@ -69,7 +71,7 @@ export async function POST(req: Request) {
   }
   startTeaser({
     id: job.id, style: st, sources, images, want, title,
-    lines: teaserLines({ taglines: inputs.taglines }, st), release: inputs.release || st.release, credit: inputs.credit || undefined, music,
+    lines: teaserLines({ taglines: inputs.taglines }, st), release: inputs.release || st.release, credit: inputs.credit || undefined, music, swdKey: sk,
   });
   return NextResponse.json({ id: job.id });
 }

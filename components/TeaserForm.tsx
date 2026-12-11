@@ -24,7 +24,7 @@ export default function TeaserForm({ initial, styles, durations }: { initial: st
   const [credit, setCredit] = useState("");
   const [length, setLength] = useState(30);
   const [music, setMusic] = useState(false);
-  const [price, setPrice] = useState<{ music: boolean; credits: Record<string, number> } | null>(null);
+  const [price, setPrice] = useState<{ price?: number; music: boolean; credits: Record<string, number> } | null>(null);
   const [rights, setRights] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -52,7 +52,9 @@ export default function TeaserForm({ initial, styles, durations }: { initial: st
   }
 
   const footage = videos.reduce((a, v) => a + v.duration, 0);
-  const cost = music && price?.credits ? price.credits[String(length)] : 0;
+  const base = price?.price ?? 5;
+  const score = music && price?.credits ? price.credits[String(length)] : 0;
+  const cost = Math.round((base + score) * 100) / 100;
   const ready = videos.length > 0 && footage >= 4 && title.trim().length > 0 && rights && upPct == null;
 
   async function go() {
@@ -167,7 +169,7 @@ export default function TeaserForm({ initial, styles, durations }: { initial: st
           {price?.music && (
             <label className="flex items-start gap-2 text-sm">
               <input type="checkbox" className="mt-1" checked={music} onChange={(e) => setMusic(e.target.checked)} />
-              <span><b>🎵 Trailer score by SWD Music</b> <span className="text-zinc-400">— original music in the style&apos;s mood (≈{price.credits[String(length)]} credits, charged only when it&apos;s done). Without it, the teaser has the style&apos;s sound design and your clips&apos; own sound.</span></span>
+              <span><b>🎵 Trailer score by SWD Music</b> <span className="text-zinc-400">— original music in the style&apos;s mood (+≈{price.credits[String(length)]} credits). Without it, the teaser has the style&apos;s sound design and your clips&apos; own sound.</span></span>
             </label>
           )}
           <label className="flex items-start gap-2 text-xs text-zinc-400">
@@ -175,11 +177,11 @@ export default function TeaserForm({ initial, styles, durations }: { initial: st
             <span>I filmed this footage myself or have the rights to use it (no clips from films, TV or other creators).</span>
           </label>
           <div className="rounded-xl bg-white/[.04] p-3 text-xs text-zinc-300">
-            {cost ? <>Cost: <b>≈{cost} Swdbot credits</b> (score only)</> : <>Cost: <b>free</b> — no AI video credits are used</>}
+            Cost: <b>{score ? "≈" : ""}{cost} Swdbot credits</b>{score ? <> ({base} teaser + ≈{score} score)</> : null}<span className="block text-zinc-500">Charged only when your teaser is ready.</span>
           </div>
           {err && <p className="text-sm text-red-300">{err}</p>}
           <button type="button" onClick={go} disabled={!ready || busy} className="w-full rounded-xl bg-brand px-4 py-3 text-sm font-semibold text-white shadow-glow disabled:opacity-40">
-            {busy ? "Starting…" : "🎬 Make my teaser"}
+            {busy ? "Starting…" : `🎬 Make my teaser · ${cost} credits`}
           </button>
           {!ready && <p className="text-xs text-zinc-500">{!videos.length ? "Upload at least one video." : !title.trim() ? "Write the title." : !rights ? "Confirm you can use the footage." : footage < 4 ? "Your video must be at least 4 seconds." : ""}</p>}
         </div>
