@@ -4,17 +4,22 @@ import { getTemplate } from "@/lib/templates";
 import { allowedChoices, resolveModel } from "@/lib/models";
 import CreateForm from "./CreateForm";
 import TeaserForm from "@/components/TeaserForm";
+import TeaserModes from "@/components/TeaserModes";
+import { PRO_TEMPLATES, PRO_PRICE } from "@/lib/capcutTemplates";
 import { isTeaser, TEASER_STYLES, TEASER_DURATIONS } from "@/lib/teaserStyles";
 
 export const dynamic = "force-dynamic";
 
-export default async function CreatePage({ params }: { params: { slug: string } }) {
+export default async function CreatePage({ params, searchParams }: { params: { slug: string }; searchParams?: { mode?: string } }) {
   const t = getTemplate(params.slug);
   if (!t) notFound();
   // Teaser filem: dibina daripada video pengguna sendiri (+ hingga 2 gambar pilihan), bukan footage AI
   if (isTeaser(t.slug)) {
     const styles = TEASER_STYLES.map((s) => ({ slug: s.slug, name: s.name, emoji: s.emoji, tagline: s.tagline, lines: s.lines, release: s.release }));
-    return <TeaserForm initial={t.slug === "film-teaser" ? "teaser-mystery" : t.slug} styles={styles} durations={TEASER_DURATIONS} />;
+    const templates = PRO_TEMPLATES.map(({ favFromEnd, ...p }) => p);
+    return <TeaserModes mode={searchParams?.mode === "pro" ? "pro" : "auto"} pro={templates} price={PRO_PRICE}>
+      <TeaserForm initial={t.slug === "film-teaser" ? "teaser-mystery" : t.slug} styles={styles} durations={TEASER_DURATIONS} />
+    </TeaserModes>;
   }
   // Hanya hantar data yang boleh diserialisasi ke client (bukan fungsi buildPrompt)
   const [models, prices] = await Promise.all([allowedChoices(), loadLivePrices().catch(() => null)]);

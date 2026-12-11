@@ -1,6 +1,6 @@
 import { saveFilmKey } from "@/lib/filmKeys";
 import { NextResponse } from "next/server";
-import { getJob, updateJob } from "@/lib/db";
+import { getJob, updateJob, listJobs } from "@/lib/db";
 import { jobStatus } from "@/lib/swdbot";
 import { saveVideo } from "@/lib/media";
 import { finishEdit } from "@/lib/editing";
@@ -41,6 +41,15 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
     if (pending && !teaserRunning.has(id) && Date.now() - new Date(job.updated_at).getTime() > 90000) {
       await updateJob(id, { status: "failed", error: "Making the teaser was interrupted — please start it again. Nothing was charged." });
       job = (await getJob(id))!;
+    }
+    return NextResponse.json(publicJob(job));
+  }
+  // Pro Edit: diedit oleh studio (program PC) — tunjuk kedudukan dalam giliran
+  if (job.model === "capcut-edit") {
+    if (job.status === "queued") {
+      const q = (await listJobs(5000)).filter((j) => j.model === "capcut-edit" && j.status === "queued").map((j) => j.id).sort((a, b) => a - b);
+      const pos = q.indexOf(id) + 1;
+      return NextResponse.json(publicJob({ ...job, error: `Waiting for our studio${pos > 1 ? ` — ${pos - 1} order(s) ahead of you` : " — you're next"}. You'll be charged only when it's ready.` }));
     }
     return NextResponse.json(publicJob(job));
   }
