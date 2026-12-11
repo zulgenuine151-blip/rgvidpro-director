@@ -11,6 +11,7 @@ import { TEMPLATE_DURATIONS, templateLayout } from "@/lib/shots";
 import { arrangeRefs, refRules, MAX_PLACE_IMAGES, PLACE_REQUIRED, NO_PLACE_SLOT, NO_SWD_VOICE } from "@/lib/refs";
 import { startTemplateFilm, CHAINED } from "@/lib/templateFilm";
 import { saveSong } from "@/lib/song";
+import { isTeaser } from "@/lib/teaserStyles";
 import { creditGate, estimateClips } from "@/lib/creditGate";
 import { getMyVoice, swapCredits } from "@/lib/myVoice";
 import { youtubeId } from "@/lib/youtube";
@@ -29,6 +30,8 @@ export async function POST(req: Request) {
     const body = await req.json();
     const t = getTemplate(String(body.template || ""));
     if (!t) return NextResponse.json({ error: "Template not found" }, { status: 400 });
+    // Teaser filem dibina daripada video pengguna sendiri (POST /api/teaser), bukan dijana AI
+    if (isTeaser(t.slug)) return NextResponse.json({ error: "Film teasers are made from your own video — open the template again to upload it" }, { status: 400 });
 
     const inputs: Record<string, string> = {};
     for (const f of t.fields) {

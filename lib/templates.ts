@@ -1,4 +1,5 @@
 import { AD_TEMPLATES } from "./adTemplates";
+import { TEASER_TEMPLATES } from "./teaserStyles";
 import { UGC_STYLES, ugcStyle } from "./ugcStyles";
 import { GENRES, genreBy, genreImg } from "./genres";
 // Template asli SWD Vid Pro. User hanya isi borang ringkas;
@@ -455,7 +456,7 @@ const ORIGINALS: Template[] = [
 ];
 
 // 23 template asal + template iklan tambahan (lib/adTemplates.ts)
-export const TEMPLATES: Template[] = [...ORIGINALS, ...AD_TEMPLATES];
+export const TEMPLATES: Template[] = [...ORIGINALS, ...AD_TEMPLATES, ...TEASER_TEMPLATES];
 export const ORIGINAL_TEMPLATES = ORIGINALS;
 export const getTemplate = (slug: string) => TEMPLATES.find((t) => t.slug === slug);
 

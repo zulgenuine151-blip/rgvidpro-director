@@ -3,12 +3,19 @@ import { loadLivePrices } from "@/lib/livePrices";
 import { getTemplate } from "@/lib/templates";
 import { allowedChoices, resolveModel } from "@/lib/models";
 import CreateForm from "./CreateForm";
+import TeaserForm from "@/components/TeaserForm";
+import { isTeaser, TEASER_STYLES, TEASER_DURATIONS } from "@/lib/teaserStyles";
 
 export const dynamic = "force-dynamic";
 
 export default async function CreatePage({ params }: { params: { slug: string } }) {
   const t = getTemplate(params.slug);
   if (!t) notFound();
+  // Teaser filem: dibina daripada video pengguna sendiri (+ hingga 2 gambar pilihan), bukan footage AI
+  if (isTeaser(t.slug)) {
+    const styles = TEASER_STYLES.map((s) => ({ slug: s.slug, name: s.name, emoji: s.emoji, tagline: s.tagline, lines: s.lines, release: s.release }));
+    return <TeaserForm initial={t.slug === "film-teaser" ? "teaser-mystery" : t.slug} styles={styles} durations={TEASER_DURATIONS} />;
+  }
   // Hanya hantar data yang boleh diserialisasi ke client (bukan fungsi buildPrompt)
   const [models, prices] = await Promise.all([allowedChoices(), loadLivePrices().catch(() => null)]);
   // Semua template: HappyWan (Swdbot) sebagai model lalai; model lain masih boleh dipilih

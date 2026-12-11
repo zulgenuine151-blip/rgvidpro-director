@@ -17,6 +17,7 @@ import { currentOwner, owns } from "@/lib/userkey";
 import { filmTick, filmCredits, loadFilm } from "@/lib/film";
 import { startSlotBackup, tickSlotBackup, tickSlotUai } from "@/lib/slotBackup";
 import { loadSound, soundActive, soundFirstWaiting, soundTick } from "@/lib/sound";
+import { teaserRunning } from "@/lib/teaserEdit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -35,6 +36,14 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
   const pending = job.status === "queued" || job.status === "processing";
   // Potong & bersih: diproses terus di server (ffmpeg)
   if (job.template === "edit-cut") return NextResponse.json(publicJob(job));
+  // Teaser daripada video pengguna: dirender terus di pelayan; jika pelayan dimulakan semula, tandakan gagal
+  if (job.model === "teaser-edit") {
+    if (pending && !teaserRunning.has(id) && Date.now() - new Date(job.updated_at).getTime() > 90000) {
+      await updateJob(id, { status: "failed", error: "Making the teaser was interrupted — please start it again. Nothing was charged." });
+      job = (await getJob(id))!;
+    }
+    return NextResponse.json(publicJob(job));
+  }
   // Filem panjang: enjin babak sendiri
   if (job.template === "long-film") {
     // Filem yang sedang berjalan: simpan kunci (disulitkan) supaya pelayan teruskan walaupun halaman ditutup
