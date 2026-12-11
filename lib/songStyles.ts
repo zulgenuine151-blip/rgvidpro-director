@@ -2,7 +2,7 @@
 // Gaya boleh dipadankan dengan lagu rujukan; melodi & lirik sentiasa baharu.
 
 /** Harga lagu asli (kredit Swdbot seminit) — boleh diubah melalui env SONG_CREDITS_PER_MIN */
-export const SONG_CREDITS_PER_MIN = Number(process.env.SONG_CREDITS_PER_MIN) > 0 ? Number(process.env.SONG_CREDITS_PER_MIN) : 2;
+export const SONG_CREDITS_PER_MIN = Number(process.env.SONG_CREDITS_PER_MIN) > 0 ? Number(process.env.SONG_CREDITS_PER_MIN) : 4;
 export const songCost = (sec: number, perMin = SONG_CREDITS_PER_MIN) => Math.max(0.5, Math.ceil((sec / 60) * perMin * 10) / 10);
 
 export const SONG_GENRES: { id: string; label: string; styles: string[] }[] = [
