@@ -11,6 +11,7 @@ import { prepareRecastInput, cleanupRecast } from "@/lib/recast";
 import { ensureSample } from "@/lib/samples";
 import { AD_COVERS } from "@/lib/adCovers";
 import { MOTION_ENGINES, getMotionTemplate, motionPrompt } from "@/lib/motionTemplates";
+import { creditGate, estimateClips } from "@/lib/creditGate";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -51,6 +52,8 @@ export async function POST(req: Request) {
   const sec = Math.min(info.duration, eng.maxSec);
   const aspect = info.width > info.height * 1.15 ? "16:9" : info.height > info.width * 1.15 ? "9:16" : "1:1";
   const prompt = motionPrompt(t, userPrompt, userImgs.length + (t.mode === "style" ? 1 : 0));
+  const gate = await creditGate(estimateClips(m, [pickDuration(m, sec)], resolution), "this motion transfer");
+  if (gate) return gate;
   const job = await createJob({
     template: "motion-transfer", model: m.id, prompt, aspect, owner,
     inputs: { tpl: t.slug, title: t.name, source: String(b.source), seconds: String(Math.round(sec)) },
@@ -97,6 +100,8 @@ async function recast(b: any, t: NonNullable<ReturnType<typeof getMotionTemplate
   const sec = Math.min(info.duration, eng.maxSec);
   const prompt = motionPrompt(t, String(b.prompt || "").trim().slice(0, 800), imgs.length);
   const aspect = info.width > info.height * 1.15 ? "16:9" : info.height > info.width * 1.15 ? "9:16" : "1:1";
+  const gate = await creditGate(estimateClips(m, [pickDuration(m, sec)], resolution), "this recast");
+  if (gate) return gate;
   const job = await createJob({
     template: "motion-transfer", model: m.id, prompt, aspect, owner,
     inputs: { tpl: t.slug, title: t.name, source: String(b.source), seconds: String(Math.round(sec)), restoreAudio: "1", mesh: t.mesh ? "1" : "" },

@@ -11,6 +11,8 @@ import { TEMPLATE_DURATIONS, templateLayout } from "@/lib/shots";
 import { arrangeRefs, refRules, MAX_PLACE_IMAGES, PLACE_REQUIRED, NO_PLACE_SLOT, NO_SWD_VOICE } from "@/lib/refs";
 import { startTemplateFilm, CHAINED } from "@/lib/templateFilm";
 import { saveSong } from "@/lib/song";
+import { creditGate, estimateClips } from "@/lib/creditGate";
+import type { SongOpt } from "@/lib/templateFilm";
 import { isCin, cinDraftModel, cinKey, NO_CIN } from "@/lib/cinapi";
 
 export const runtime = "nodejs";
@@ -65,10 +67,14 @@ export async function POST(req: Request) {
     const music = NO_SWD_VOICE.has(t.slug) && body.music === true && !!elKey() && !!info;
     // Music Video: lagu rujukan pengguna (hanya template ini) — sentiasa melalui enjin filem supaya lagu dipotong ikut shot
     // dan dipasang semula sebagai runut bunyi penuh selepas dicantum
-    let song: { file: string; dur: number } | undefined;
+    let song: SongOpt | undefined;
     if (t.slug === "music-video" && typeof body.song === "string" && body.song.startsWith("data:audio/") && info) {
       try { song = await saveSong(body.song); }
       catch (e: any) { return NextResponse.json({ error: e.message || "Could not read the song file." }, { status: 400 }); }
+      // Bahagian lagu: dari awal / bahagian terbaik (chorus) / lagu penuh (sehingga 3 minit). Lirik: karaoke / minimal / tiada
+      song.part = (["start", "best", "full"] as const).find((x) => x === body.songPart) || "start";
+      song.lyrics = body.lyrics === "karaoke" || body.lyrics === "minimal" ? body.lyrics : undefined;
+      if (song.lyrics && typeof body.lyricsText === "string") song.lyricsText = body.lyricsText.slice(0, 6000);
     }
     if ((music || cin || song) && !plan.multi) plan = { ...plan, multi: true };
     if (!plan.multi || !info) duration = plan.sec;
@@ -84,6 +90,13 @@ export async function POST(req: Request) {
     let prompt = t.buildPrompt(localizeInputs(t, inputs));
     // Satu shot: peraturan watak & tempat terus dalam prompt (berbilang shot: ditambah pada setiap shot oleh templateFilm)
     if (!(plan.multi && info) && ar.urls.length && t.slug !== "photo-animate") prompt += " " + refRules(ar.chars, ar.places, true, charNames?.slice(0, ar.chars), placeNames?.slice(0, ar.places));
+    // Semak baki kredit Swdbot dahulu — tiada job "failed" untuk akaun tanpa kredit yang cukup
+    if (info && !cin) {
+      const songLen = song ? Math.min(song.part === "full" ? 180 : plan.total || plan.shots * plan.sec, song.dur) : 0;
+      const secs = song ? Array(Math.max(1, Math.ceil((songLen * 1.1) / plan.sec))).fill(plan.sec) : plan.multi ? Array(plan.shots).fill(plan.sec) : [duration];
+      const gate = await creditGate(estimateClips(info, secs, resolution), `this ${t.name} video`);
+      if (gate) return gate;
+    }
     if (plan.multi && info) {
       const r = await startTemplateFilm({ owner, slug: t.slug, name: t.name, prompt, inputs: textInputs, images, places: NO_PLACE_SLOT.has(t.slug) ? [] : places, charNames, placeNames, model: info, aspect, resolution, plan, dialog: dialogIn, nereo: nereoOn, music, song });
       return NextResponse.json(r, { status: r.error ? 502 : 200 });

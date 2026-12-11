@@ -15,6 +15,6 @@ export async function GET(req: Request) {
     .filter((j) => (!tpl || j.template === tpl || j.inputs?.tpl === tpl) && (!q || `${j.prompt} ${j.inputs?.title || ""} ${j.owner || ""}`.toLowerCase().includes(q)))
     .slice(0, 40)
     .map((j) => ({ id: j.id, owner: j.owner, template: j.template, tpl: j.inputs?.tpl, title: j.inputs?.title, status: j.status, credits: j.credits, model: j.model,
-      created: j.created_at, result: j.result_url, prompt: j.prompt.slice(0, 300), giftTo: j.inputs?.giftTo, regenOf: j.inputs?.regenOf }));
+      created: j.created_at, result: j.result_url, prompt: j.prompt.slice(0, 300), error: j.error ? String(j.error).slice(0, 500) : undefined, giftTo: j.inputs?.giftTo, regenOf: j.inputs?.regenOf }));
   return NextResponse.json({ jobs });
 }
