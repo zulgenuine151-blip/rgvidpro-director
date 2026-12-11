@@ -98,6 +98,10 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
   const songOn = tpl.slug === "music-video";
   const [song, setSong] = useState<{ data: string; name: string; dur: number } | null>(null);
   const [songErr, setSongErr] = useState("");
+  // Bahagian lagu & lirik di skrin
+  const [songPart, setSongPart] = useState<"best" | "start" | "full">("best");
+  const [lyrics, setLyrics] = useState<"off" | "karaoke" | "minimal">("off");
+  const [lyricsText, setLyricsText] = useState("");
   function pickSong(file?: File | null) {
     setSongErr("");
     if (!file) return;
@@ -110,9 +114,11 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
       const r = new FileReader();
       r.onload = () => {
         setSong({ data: String(r.result), name: file.name, dur });
-        // Panjang video: pilihan terpanjang yang tidak melebihi panjang lagu
-        const opts = (tpl.durations || TEMPLATE_DURATIONS).filter((d) => d <= dur + 0.5);
-        if (opts.length) setDuration(opts[opts.length - 1]);
+        // Lalai: lagu penuh (sehingga 3 minit) jika ada pilihan durasi yang muat; jika tidak, bahagian terbaik
+        const all = tpl.durations || TEMPLATE_DURATIONS;
+        const fit = all.find((d) => d >= Math.min(dur, 180) - 0.5);
+        if (fit) { setDuration(fit); setSongPart("full"); }
+        else { const opts = all.filter((d) => d <= dur + 0.5); if (opts.length) setDuration(opts[opts.length - 1]); setSongPart("best"); }
       };
       r.readAsDataURL(file);
     };
@@ -170,7 +176,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
       const r = await fetch("/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ template: tpl.slug, inputs: vals, ...(noVoice ? { images: cast.map((x) => x.img), places: locs.map((x) => x.img), charNames: cast.map((x) => x.name.trim()), placeNames: locs.map((x) => x.name.trim()) } : { images, places: placeSlot ? places : [] }), model, aspect, duration, resolution: genRes, sound: !noVoice && !!nereoOn && sound, dialog: !noVoice && sound ? dialog : "", music: noVoice && music && !!(nereoOn || elOn), ...(songOn && song ? { song: song.data } : {}) }),
+        body: JSON.stringify({ template: tpl.slug, inputs: vals, ...(noVoice ? { images: cast.map((x) => x.img), places: locs.map((x) => x.img), charNames: cast.map((x) => x.name.trim()), placeNames: locs.map((x) => x.name.trim()) } : { images, places: placeSlot ? places : [] }), model, aspect, duration, resolution: genRes, sound: !noVoice && !!nereoOn && sound, dialog: !noVoice && sound ? dialog : "", music: noVoice && music && !!(nereoOn || elOn), ...(songOn && song ? { song: song.data, songPart, lyrics: lyrics === "off" ? undefined : lyrics, lyricsText: lyrics === "off" ? undefined : lyricsText } : {}) }),
       });
       const d = await r.json();
       if (d.id) router.push(`/projects/${d.id}`);
@@ -261,7 +267,38 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
                 ) : (
                   <input type="file" accept="audio/*" onChange={(e) => pickSong(e.target.files?.[0])} className="block w-full text-zinc-300 file:mr-3 file:rounded-lg file:border-0 file:bg-brand/20 file:px-3 file:py-1.5 file:text-white" />
                 )}
-                <p className="mt-2 text-zinc-400">Upload your song (MP3, WAV or M4A, max 20 MB). The singer&apos;s voice is separated from the music so the character&apos;s lips follow the vocals in every shot, and the original song becomes the soundtrack of the finished video.{song ? ` Vocal separation ≈${Math.max(0.1, Math.ceil((song.dur / 60) * 1.7 * 10) / 10)} credits.` : " Vocal separation ≈1.7 credits per minute of song."}{song && song.dur + 0.5 < duration ? ` The song is shorter than the video (${Math.round(song.dur)}s) — the end will be silent.` : ""}</p>
+                <p className="mt-2 text-zinc-400">Upload your song (MP3, WAV or M4A, max 20 MB). Shots are cut exactly on the beat and follow the song&apos;s structure — calmer story shots on the verses, big performance shots on the chorus. The singer&apos;s voice is separated from the music so the character&apos;s lips follow the vocals, and the original song becomes the soundtrack.{song ? ` Vocal separation ≈${Math.max(0.1, Math.ceil((Math.min(song.dur, songPart === "full" ? 180 : duration) / 60) * 1.7 * 10) / 10)} credits.` : " Vocal separation ≈1.7 credits per minute of song."}</p>
+                {song && (
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="field-label">Part of the song</label>
+                      <select className="input" value={songPart} onChange={(e) => {
+                        const v = e.target.value as typeof songPart; setSongPart(v);
+                        if (v === "full") { const all = tpl.durations || TEMPLATE_DURATIONS; const fit = all.find((d) => d >= Math.min(song.dur, 180) - 0.5) ?? all[all.length - 1]; setDuration(fit); }
+                      }}>
+                        <option value="full">Whole song ({Math.floor(Math.min(song.dur, 180) / 60)}:{String(Math.round(Math.min(song.dur, 180) % 60)).padStart(2, "0")}{song.dur > 180 ? ", first 3 min" : ""})</option>
+                        <option value="best">Best part — chorus ({duration}s, for TikTok / Reels)</option>
+                        <option value="start">From the start ({duration}s)</option>
+                      </select>
+                      <p className="mt-1 text-xs text-zinc-500">{songPart === "full" ? "The video is as long as the song." : songPart === "best" ? "We find the most energetic part (usually the chorus) and start it on the beat. Change the length under Format." : "Uses the first part of the song. Change the length under Format."}</p>
+                    </div>
+                    <div>
+                      <label className="field-label">Lyrics on screen</label>
+                      <select className="input" value={lyrics} onChange={(e) => setLyrics(e.target.value as typeof lyrics)}>
+                        <option value="off">Off</option>
+                        <option value="karaoke">Karaoke — words light up as they are sung</option>
+                        <option value="minimal">Minimal — soft lines at the bottom</option>
+                      </select>
+                      <p className="mt-1 text-xs text-zinc-500">{lyrics === "off" ? "No text on the video." : "Lyrics are heard from the separated vocals and timed word by word (≈0.4 credits per hour of audio). You can switch them off later on the project page."}</p>
+                    </div>
+                    {lyrics !== "off" && (
+                      <div className="sm:col-span-2">
+                        <label className="field-label">Song lyrics <span className="text-zinc-500">· optional, for correct spelling</span></label>
+                        <textarea className="input min-h-[90px]" value={lyricsText} maxLength={6000} onChange={(e) => setLyricsText(e.target.value)} placeholder="Paste the lyrics here so every word is spelled exactly as you wrote it" />
+                      </div>
+                    )}
+                  </div>
+                )}
                 {songErr && <p className="mt-1 text-red-400">{songErr}</p>}
               </div>
             </div>

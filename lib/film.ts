@@ -24,7 +24,7 @@ import { credits as swdCredits, chargeCredits } from "./swdbot";
 import { cinKey, submitFix, fixStatus, downloadFix, NO_CIN, fixCredits, FIX_MIN, FIX_MAX, type FixMode, type FixRes, isCin, cinDraftModel, submitDraft, draftStatus, draftCredits, CIN_USD, RETRYABLE } from "./cinapi";
 import { usdToCredits, currentOwner } from "./userkey";
 import { notify } from "./notices";
-import { captionVideo } from "./captions";
+import { captionVideo, lyricVideo } from "./captions";
 import { uaiKey, submitUaiEdit, uaiStatus, downloadUai, uaiEstimateRp } from "./universe";
 import { idrToCredits } from "./userkey";
 import { fitToClip, nereoEditReady, startNereoEdit, tickNereoEdit, assembleNereoEdit, cleanNereoEdit, nereoEditUsd, nereoEditCost, type NereoEdit } from "./nereoEdit";
@@ -43,6 +43,8 @@ const triesFor = (f: { model: string }) => (isCin(f.model) ? MAX_TRIES_CIN : MAX
 
 export interface SceneAudio { status: "pending" | "submitted" | "done" | "failed"; prompt: string; statusUrl?: string; tries: number; error?: string; url?: string; fit?: boolean; checked?: boolean }
 export interface Scene { i: number; text: string; chain?: boolean; link?: boolean; via?: "cin"; cin?: number; at?: number; rep?: number; line?: string; dir?: Direction; aud?: SceneAudio; prompt: string; status: "pending" | "submitted" | "done" | "failed"; job?: string; charged?: number; tries: number; error?: string; noLip?: boolean; lipUsed?: boolean; retry?: number; mute?: boolean; drift?: boolean; sec?: number; from?: number; part?: number; parts?: number; kind?: ShotKind; frame?: string; safe?: boolean; cut?: boolean; flip?: boolean;
+  // Music Video: panjang sebenar di skrin (dipotong tepat pada bar lagu); klip dijana pada durasi model `sec`
+  trimTo?: number; section?: string;
   // SWD Fix: shot siap dibina semula dengan watak/prop daripada gambar (klip asal disimpan untuk Undo)
   fix?: { status: "submitted" | "done" | "failed"; call?: string; mode: FixMode; res: FixRes; images: string[]; prompt?: string; est: number; cinEst?: number; charged?: number; video?: string; tries?: number; error?: string; since?: number; backup?: boolean; via?: "uai" | "cin" | "nereo"; ne?: NereoEdit; uaiRp?: number };
   // SWD Dub: betulkan sebutan suara model video, satu giliran bercakap pada satu masa (klip asal disimpan untuk Undo)
@@ -60,6 +62,8 @@ export interface Film {
   song?: string;
   // true = @Audio1 setiap shot ialah VOKAL penyanyi sahaja (diasingkan daripada muzik)
   songVocals?: boolean;
+  // Music Video: fail vokal terasing (bahagian lagu yang dipakai, bermula 0:00) & gaya lirik di skrin
+  songVocalFile?: string; lyrics?: "karaoke" | "minimal"; lyricsText?: string; songInfo?: { bpm?: number; start: number; end: number; sections?: string };
   sound?: "video" | "nereo"; voices?: { name: string; url: string }[]; voiceNotes?: string; // bunyi oleh SWD Voice
   // Lip-sync: audio SWD Voice dijana DAHULU, kemudian dihantar sebagai rujukan audio (@Audio1) kepada model video
   lipsync?: string; origin?: string;
@@ -396,7 +400,7 @@ export async function filmTick(id: number) {
         // jadi audio klip sendiri ialah yang paling tepat — jangan gantikan.
         keep: !!(s.lipUsed ?? (f.lipsync && s.aud?.url && !s.noLip && audioRefOk(f.model, secOf(f, s), f.imageUrls.length))) }))
       .filter((c) => existsSync(c.video))
-      .map((c) => ({ i: c.i, video: c.video, mute: c.mute, keep: c.keep, audio: f.sound === "nereo" && existsSync(c.audio) ? c.audio : undefined }));
+      .map((c) => ({ i: c.i, video: c.video, mute: c.mute, keep: c.keep, audio: f.sound === "nereo" && existsSync(c.audio) ? c.audio : undefined, trim: f.scenes[c.i]?.trimTo }));
     const drift = await stitch(clips, path.join(MEDIA_DIR, `${id}.mp4`), path.join(clipDir(id), "norm"));
     // Music Video: lagu asal pengguna menjadi runut bunyi penuh (tiada putus di sempadan shot)
     if (f.song && existsSync(f.song)) await muxSong(path.join(MEDIA_DIR, `${id}.mp4`), f.song).catch(() => {});
@@ -534,7 +538,14 @@ async function finishClassic(f: Film, _ok: boolean) {
       await chargeHouse(f, secOf(f, s) * AUDIO_PER_SEC_USD, `SWD Voice · film #${id} scene ${s.i + 1}`, `rgvid-voice-${id}-${s.i}-${s.retry || 0}-${s.aud.tries}`);
     // Kapsyen automatik (boleh dimatikan di halaman projek)
     let capNote = "";
-    if (f.captions !== false) {
+    // Music Video: lirik di skrin daripada vokal terasing (karaoke / minimal); tiada kapsyen biasa untuk lagu
+    if (f.song && f.lyrics && f.captions !== false) {
+      const src = f.songVocalFile && existsSync(f.songVocalFile) ? f.songVocalFile : f.song;
+      const c = await lyricVideo(id, { audio: src, style: f.lyrics, lyrics: f.lyricsText, userKey: userKey(), note: `music video #${id}` });
+      capNote = c.ok ? `Lyrics added (${f.lyrics}).` : c.error === "no singing heard" ? "No singing was heard, so no lyrics were added." : `Lyrics could not be added (${c.error}).`;
+    } else if (f.song) {
+      // tiada lirik dipilih
+    } else if (f.captions !== false) {
       // Skrip dialog (petikan dalam babak + baris dialog) untuk membetulkan ejaan kapsyen
       const script = f.scenes.filter((x) => x.status === "done" && !x.cut && !x.mute).map((x) => [...`${x.text} ${x.line || ""}`.matchAll(/["“]([^"”]+)["”]/g)].map((m) => m[1]).join(" ")).join(" ");
       const c = await captionVideo(id, { lang: isMalay(f.lang, f.scenes[0]?.text) ? "msa" : undefined, userKey: userKey(), note: `film #${id}`, script });
@@ -1344,7 +1355,10 @@ async function muxSong(video: string, song: string) {
 }
 async function lastFrame(f: Film, i: number): Promise<string> {
   const jpg = path.join(clipDir(f.id), `${i}.last.jpg`);
-  await run("ffmpeg", ["-y", "-sseof", "-0.08", "-i", path.join(clipDir(f.id), `${i}.mp4`), "-frames:v", "1", "-q:v", "3", jpg], { timeout: 60000 });
+  const tt = f.scenes[i]?.trimTo;
+  // Shot Music Video dipotong pada bar: shot seterusnya bersambung dari frame di titik potong, bukan hujung klip
+  const seek = tt ? ["-ss", Math.max(0, tt - 0.06).toFixed(3)] : ["-sseof", "-0.08"];
+  await run("ffmpeg", ["-y", ...seek, "-i", path.join(clipDir(f.id), `${i}.mp4`), "-frames:v", "1", "-q:v", "3", jpg], { timeout: 60000 });
   return uploadImage(`data:image/jpeg;base64,${(await readFile(jpg)).toString("base64")}`, `film-${f.id}-frame-${i}.jpg`);
 }
 
@@ -1987,7 +2001,7 @@ export async function syncPlan(video: string, audio: string): Promise<{ pieces: 
   } catch { return null; }
 }
 
-async function stitch(clips: { i?: number; video: string; audio?: string; mute?: boolean; keep?: boolean }[], out: string, work: string): Promise<Set<number>> {
+async function stitch(clips: { i?: number; video: string; audio?: string; mute?: boolean; keep?: boolean; trim?: number }[], out: string, work: string): Promise<Set<number>> {
   const drift = new Set<number>();
   if (!clips.length) throw new Error("No scenes to stitch");
   await mkdir(work, { recursive: true });
@@ -2034,7 +2048,9 @@ async function stitch(clips: { i?: number; video: string; audio?: string; mute?:
       : p.audio
       ? ["-y", "-i", c.video, "-vf", v, "-af", "aresample=44100", "-ac", "2"]
       : ["-y", "-i", c.video, "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-vf", v, "-map", "0:v", "-map", "1:a", "-shortest"];
-    await run("ffmpeg", [...args, "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-c:a", "aac", "-b:a", "128k", o], { timeout: 240000 });
+    // Potong tepat pada bar lagu (Music Video) — pilihan -t terakhir digunakan oleh ffmpeg
+    const trim = c.trim && p.duration && c.trim < p.duration - 0.02 ? ["-t", c.trim.toFixed(3)] : [];
+    await run("ffmpeg", [...args, ...trim, "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-c:a", "aac", "-b:a", "128k", o], { timeout: 240000 });
     parts.push(o);
   }
   const list = path.join(work, "list.txt");

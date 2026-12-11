@@ -23,6 +23,35 @@ import { audioPrompt } from "./direction";
 import { refRules, refRulesPhased, arrangeRefs, NO_SWD_VOICE, type Roles } from "./refs";
 import { planStory, shotPart, storyField } from "./storyPlan";
 import { dialogLines, placeLines, shotBeat, splitDialogShots, splitNote, type ShotPlan } from "./shots";
+import { analyzeSong, bestWindow, beatShots, sectionDirection, vocalPresence, type BeatShot } from "./songMap";
+import type { LyricStyle } from "./captions";
+
+export type SongPart = "start" | "best" | "full";
+export interface SongOpt { file: string; dur: number; part?: SongPart; lyrics?: LyricStyle; lyricsText?: string }
+
+// Music Video dengan lagu: pilih bahagian lagu, kesan beat & bahagian, rancang shot yang dipotong tepat pada bar.
+async function planSong(jobId: number, song: SongOpt, m: VideoModel, plan: ShotPlan) {
+  const dir = path.join(MEDIA_DIR, "songs", String(jobId));
+  await mkdir(dir, { recursive: true });
+  const map = await analyzeSong(song.file).catch((e) => { console.log(`[song] analysis failed: ${e?.message || e}`); return null; });
+  const want = song.part === "full" ? 180 : plan.total || plan.shots * plan.sec;
+  const len = Math.max(3, Math.min(want, song.dur));
+  const win = song.part === "best" && map ? bestWindow(map, len) : { start: 0, end: len };
+  const start = win.start, L = Math.min(len, song.dur - start);
+  const section = path.join(dir, "section.mp3");
+  await run("ffmpeg", ["-y", "-ss", start.toFixed(3), "-t", L.toFixed(3), "-i", song.file, "-vn", "-ac", "2", "-ar", "44100", "-c:a", "libmp3lame", "-b:a", "192k", section], { timeout: 120000 });
+  // Shot: durasi model yang boleh terima rujukan audio (Seedance ≤ 15 s), sekurang-kurangnya 4 s
+  let durs = m.durations.filter((d) => d >= 4 && (!/seedance/i.test(m.id) || d <= 15));
+  if (!durs.length) durs = [plan.sec];
+  const target = Math.min(plan.sec, Math.max(...durs));
+  let shots: BeatShot[] = map ? beatShots(map, start, start + L, durs, target) : [];
+  if (!shots.length) {
+    // Tiada beat yang jelas: potongan sama rata (cara lama)
+    const genFor = (x: number) => durs.slice().sort((a, b) => a - b).find((d) => d >= x - 0.05) ?? Math.max(...durs);
+    for (let t = 0; L - t > 0.4; t += target) { const cut = Math.min(target, L - t); shots.push({ start: t, cut, gen: genFor(cut), kind: "verse", vocal: true }); }
+  }
+  return { map, section, start, len: L, shots, dir };
+}
 
 const NO_TEXT = "No on-screen text, subtitles, logos or watermarks.";
 
@@ -54,8 +83,8 @@ export async function startTemplateFilm(o: {
   model: VideoModel; aspect: string; resolution: string; plan: ShotPlan; dialog: string; nereo: boolean; music?: boolean;
   // Jana semula (pentadbir): guna semula gambar rujukan yang sudah dimuat naik
   reuse?: { imageUrls: string[]; chars: number; places: number };
-  // Music Video: lagu pengguna (fail mp3 tempatan + panjang dalam saat)
-  song?: { file: string; dur: number };
+  // Music Video: lagu pengguna (fail mp3 tempatan + panjang dalam saat) + bahagian lagu & gaya lirik
+  song?: SongOpt;
 }): Promise<{ id: number; error?: string }> {
   const { model: m, plan } = o;
   const lang = "the same language the lines are written in";
@@ -81,12 +110,16 @@ export async function startTemplateFilm(o: {
     const sp = story ? planStory(story) : null;
     const baseFor = (i: number) => (sp && story ? o.prompt.replace(story, () => shotPart(sp, i, n).text) : o.prompt);
     const chain = CHAINED.has(o.slug);
+    const sp2 = o.song ? await planSong(job.id, o.song, m, plan) : null;
     const film: Film = {
       id: job.id, model: m.id, aspect: o.aspect, resolution: o.resolution, duration: sec, imageUrls, refChars: ar.chars, refPlaces: ar.places, stage: "scenes", created: new Date().toISOString(),
       title, story: o.prompt.slice(0, 4000), character: "", style: "Cinematic", lang,
       audio: sound === "video" && audioCapable(m), sound, voices: [], voiceNotes: "",
       lipsync: sound === "nereo" || o.song ? audioRefParam(m) || undefined : undefined, origin: publicOrigin(), mode: shotsMode ? "shots" : undefined,
-      song: o.song?.file,
+      song: sp2?.section || o.song?.file,
+      lyrics: o.song?.lyrics, lyricsText: o.song?.lyricsText?.slice(0, 6000),
+      songInfo: sp2 ? { bpm: sp2.map?.bpm, start: Math.round(sp2.start * 100) / 100, end: Math.round((sp2.start + sp2.len) * 100) / 100,
+        sections: sp2.map?.sections.filter((x) => x.end > sp2.start && x.start < sp2.start + sp2.len).map((x) => x.kind).join(" → ") } : undefined,
       // Drama (suara model video): kesan bunyi & suasana baharu oleh SWD Music (ElevenLabs) jika kunci disambung
       elSfx: sound === "video" && !!elKey() && NO_SWD_VOICE.has(o.slug),
       scenes: subs.map((x, i) => {
@@ -104,39 +137,55 @@ export async function startTemplateFilm(o: {
         };
       }),
     };
-    // Music Video: potong lagu ikut masa setiap shot → @Audio1 (rujukan audio) bagi shot itu
-    if (o.song && film.lipsync) {
-      const dir = path.join(MEDIA_DIR, "songs", String(job.id));
-      await mkdir(dir, { recursive: true });
-      // Lip-sync: asingkan VOKAL penyanyi daripada muzik (ElevenLabs Voice Isolator) — setiap shot dapat vokal sahaja
-      // sebagai @Audio1, supaya bibir watak ikut suara penyanyi (bukan dram/gitar). Video akhir tetap guna lagu penuh.
-      let src = o.song.file;
+    // Music Video + lagu: shot dirancang ikut beat & bahagian lagu (menggantikan shot sama rata)
+    if (sp2) {
       const elk = elKey();
+      // Lip-sync: asingkan VOKAL bahagian lagu yang dipakai sahaja (ElevenLabs Voice Isolator) — @Audio1 setiap shot
+      // ialah vokal penyanyi, supaya bibir ikut suara (bukan dram/gitar). Video akhir tetap guna lagu penuh.
+      let src = sp2.section;
       if (elk) {
         try {
-          const voc = path.join(dir, "vocals.mp3");
-          await writeFile(voc, await isolateVoice(elk, await readFile(o.song.file), "song.mp3"));
-          src = voc; film.songVocals = true;
-          await chargeHouse(film, (o.song.dur / 60) * VOCAL_USD_PER_MIN, `Vocal isolation for lip-sync · film #${job.id}`, `rgvid-voc-${job.id}`);
+          const voc = path.join(sp2.dir, "vocals.mp3");
+          await writeFile(voc, await isolateVoice(elk, await readFile(sp2.section), "song.mp3"));
+          src = voc; film.songVocals = true; film.songVocalFile = voc;
+          await chargeHouse(film, (sp2.len / 60) * VOCAL_USD_PER_MIN, `Vocal isolation for lip-sync · film #${job.id}`, `rgvid-voc-${job.id}`);
         } catch (e: any) { console.log(`[song] vocal isolation failed, using full mix: ${e?.message || e}`); }
       }
-      let t0 = 0;
-      for (const sc of film.scenes) {
-        const len = sc.sec || sec;
-        if (t0 < o.song.dur - 0.5) {
-          const part = path.join(dir, `${sc.i}.mp3`);
-          await run("ffmpeg", ["-y", "-ss", t0.toFixed(2), "-t", String(len), "-i", src, "-vn", "-ac", "2", "-ar", "44100", "-c:a", "libmp3lame", "-b:a", "192k", part], { timeout: 120000 });
-          const url = await publishAudio(part, film.origin || publicOrigin(), len);
-          sc.aud = { status: "done", prompt: "", tries: 0, url, fit: true, checked: true };
-        }
-        t0 += len;
+      const shots = sp2.shots;
+      const vocal = film.songVocalFile ? await vocalPresence(film.songVocalFile, shots.map((x) => ({ start: x.start, len: x.cut }))).catch(() => shots.map((x) => x.vocal)) : shots.map((x) => x.vocal);
+      const N = shots.length, totalL = Math.round(sp2.len);
+      film.title = `${o.name} (${totalL}s)`;
+      film.duration = Math.max(...shots.map((x) => x.gen));
+      const mids = ["Medium shot from a new angle, smooth camera move.", "Close-up on the face, hands or a key detail.", "Low-angle or over-the-shoulder shot that shows movement.", "Wide moving shot of the artist in the setting."];
+      film.scenes = shots.map((x, i) => {
+        const same = i > 0 && shots[i - 1].kind === x.kind;
+        // kedudukan shot ini dalam bahagian lagu (1 = shot kedua) → sudut kamera berbeza setiap shot
+        const back = same ? shots.slice(0, i).reverse().findIndex((y) => y.kind !== x.kind) : 0;
+        const pos = back < 0 ? i : back;
+        const text = `${sectionDirection(x.kind, vocal[i], i === 0, i === N - 1)}${same ? ` ${mids[(pos - 1) % mids.length]}` : ""}`;
+        return {
+          i, text, tries: 0, status: "pending" as const, sec: x.gen, trimTo: x.cut < x.gen - 0.02 ? x.cut : undefined, section: x.kind,
+          // Dalam bahagian yang sama: bersambung frame ke frame. Bahagian baharu (verse → chorus): potongan tegas pada downbeat,
+          // pakaian & dunia kekal sama (bingkai terakhir sebagai rujukan kesinambungan sahaja)
+          ...(i > 0 ? (same ? { chain: true } : { link: true }) : {}),
+          prompt: shotPrompt({ base: baseFor(i), k: i, n: N, sec: x.gen, total: totalL, refs: imageUrls.length, roles, line: "", shotsMode: false, lang, beat: text, phased: !!sp }),
+        };
+      });
+      if (film.lipsync) for (const [i, sc] of film.scenes.entries()) {
+        const x = shots[i];
+        const part = path.join(sp2.dir, `${i}.mp3`);
+        await run("ffmpeg", ["-y", "-ss", x.start.toFixed(3), "-t", String(x.gen), "-i", src, "-vn", "-ac", "2", "-ar", "44100", "-c:a", "libmp3lame", "-b:a", "192k", part], { timeout: 120000 });
+        sc.aud = { status: "done", prompt: "", tries: 0, url: await publishAudio(part, film.origin || publicOrigin(), x.gen), fit: true, checked: true };
       }
+      console.log(`[song] film ${job.id}: ${sp2.map ? `${sp2.map.bpm} BPM` : "no beat map"}, ${sp2.start.toFixed(1)}–${(sp2.start + sp2.len).toFixed(1)}s, ${N} shots ${shots.map((x) => `${x.kind[0]}${x.cut.toFixed(1)}/${x.gen}`).join(" ")}`);
     }
     // Pilihan: satu lagu latar SWD Voice untuk keseluruhan video (drama dengan suara model)
     if (o.music) for (const sc of film.scenes) sc.prompt = `${sc.prompt}\n${NO_MODEL_MUSIC}`;
     if (o.music) film.cues = musicCues({ texts: [o.prompt.slice(0, 600)], secs: [total], whole: true });
     await saveFilm(film);
-    await updateJob(job.id, { status: "processing", progress: 1, error: `Shot 0/${n} done · ${n} shots will be stitched into one ${total}s video${n > N0 ? ` (two characters talk: each speaker gets their own shot)` : ""}…` });
+    const nn = film.scenes.length;
+    const songNote = sp2 ? ` · cut on the beat${sp2.map ? ` (${sp2.map.bpm} BPM${film.songInfo?.sections ? `: ${film.songInfo.sections}` : ""})` : ""}` : "";
+    await updateJob(job.id, { status: "processing", progress: 1, error: `Shot 0/${nn} done · ${nn} shots will be stitched into one ${sp2 ? Math.round(sp2.len) : total}s video${songNote}${!sp2 && n > N0 ? ` (two characters talk: each speaker gets their own shot)` : ""}…` });
     await saveFilmKey(job.id, userKey() || "").catch(() => {});
     await filmTick(job.id);
     return { id: job.id };

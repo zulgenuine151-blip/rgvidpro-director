@@ -114,25 +114,25 @@ export async function captionCues(video: string, lang?: string, script?: string)
 }
 
 // Bakar kapsyen ke <id>.mp4; salinan asal disimpan sebagai <id>.nocap.mp4, sari kata sebagai <id>.srt
-export async function burnCaptions(id: number, cues: Cue[]): Promise<boolean> {
+export async function burnCaptions(id: number, cues: Cue[], ass?: (w: number, h: number) => string): Promise<boolean> {
   const main = path.join(MEDIA_DIR, `${id}.mp4`), clean = path.join(MEDIA_DIR, `${id}.nocap.mp4`);
   if (!existsSync(main) || !cues.length) return false;
   await copyFile(main, clean);
   const info = await probe(clean);
   const w = info.width || 854, h = info.height || 480;
-  const ass = path.join(MEDIA_DIR, `${id}.ass`), tmp = path.join(MEDIA_DIR, `${id}.captmp.mp4`);
-  await writeFile(ass, toAss(cues, w, h));
+  const assFile = path.join(MEDIA_DIR, `${id}.ass`), tmp = path.join(MEDIA_DIR, `${id}.captmp.mp4`);
+  await writeFile(assFile, ass ? ass(w, h) : toAss(cues, w, h));
   await writeFile(path.join(MEDIA_DIR, `${id}.srt`), toSrt(cues));
   const esc = (p: string) => p.replace(/\\/g, "/").replace(/:/g, "\\:").replace(/'/g, "\\'");
   try {
-    await run("ffmpeg", ["-y", "-i", clean, "-vf", `subtitles='${esc(ass)}':fontsdir='${esc(FONTS())}'`, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", tmp], { timeout: 600000 });
+    await run("ffmpeg", ["-y", "-i", clean, "-vf", `subtitles='${esc(assFile)}':fontsdir='${esc(FONTS())}'`, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", tmp], { timeout: 600000 });
     await rename(tmp, main);
     return true;
   } catch (e) {
     await rm(tmp, { force: true });
     await rm(clean, { force: true }); await rm(path.join(MEDIA_DIR, `${id}.srt`), { force: true });
     throw e;
-  } finally { await rm(ass, { force: true }); }
+  } finally { await rm(assFile, { force: true }); }
 }
 
 // Hidup / matikan kapsyen tanpa jana semula (tukar fail utama dengan salinan yang disimpan)
@@ -166,6 +166,88 @@ export async function captionVideo(id: number, opt: { lang?: string; userKey?: s
       const dur = (await probe(main)).duration || 0;
       const usd = (dur / 3600) * (Number(process.env.SWD_STT_USD_PER_HOUR) > 0 ? Number(process.env.SWD_STT_USD_PER_HOUR) : 0.4);
       await chargeCredits(opt.userKey, usdToCredits(usd), `Captions · ${opt.note || `video #${id}`}`, `rgvid-cap-${id}-${Math.round(dur)}`).catch(() => {});
+    }
+    return { ok: true, lines: cues.length };
+  } catch (e: any) { return { ok: false, lines: 0, error: String(e.message || e).slice(0, 160) }; }
+}
+
+// ── Music Video: lirik di skrin ──────────────────────────────────────────────────────────────────────────
+// Didengar daripada VOKAL terasing (jauh lebih tepat daripada campuran lagu), dibahagi ikut frasa nyanyian,
+// kemudian dibakar sebagai karaoke (perkataan bertukar warna ikut nyanyian) atau minimal (baris lembut).
+export type LyricStyle = "karaoke" | "minimal";
+export type LyricCue = Cue & { words: HeardWord[] };
+
+export function buildLyricCues(words: HeardWord[]): LyricCue[] {
+  const ws = words.filter((x) => x.text?.trim() && !/^\(.*\)$|^\[.*\]$/.test(x.text.trim()));
+  const out: LyricCue[] = [];
+  let cur: HeardWord[] = [];
+  const flush = () => { if (cur.length) out.push({ start: cur[0].start, end: cur[cur.length - 1].end, text: cur.map((w) => w.text).join(" "), words: cur }); cur = []; };
+  for (const w of ws) {
+    const prev = cur[cur.length - 1];
+    const len = cur.reduce((a, x) => a + x.text.length + 1, 0) + w.text.length;
+    if (prev && (w.start - prev.end > 0.6 || len > 34 || w.end - cur[0].start > 4.5)) flush();
+    cur.push(w);
+    if (/[.!?…]$/.test(w.text)) flush();
+  }
+  flush();
+  // Baris muncul sedikit lebih awal & kekal sedikit selepas perkataan terakhir, tanpa bertindih
+  for (let k = 0; k < out.length; k++) {
+    const prevEnd = k ? out[k - 1].end : 0, next = out[k + 1]?.start ?? Infinity;
+    out[k].start = Math.max(prevEnd + 0.02, out[k].start - 0.25, 0);
+    out[k].end = Math.min(out[k].end + 0.4, next - 0.05);
+  }
+  return out.filter((c) => c.end > c.start);
+}
+
+const cs = (sec: number) => Math.max(0, Math.round(sec * 100));
+export function lyricAss(cues: LyricCue[], style: LyricStyle, w: number, h: number) {
+  const portrait = h > w;
+  const size = Math.round(h * (style === "karaoke" ? (portrait ? 0.042 : 0.066) : (portrait ? 0.032 : 0.05)));
+  const outline = style === "karaoke" ? Math.max(2, Math.round(size / 10)) : Math.max(1, Math.round(size / 16));
+  const marginV = Math.round(h * (portrait ? 0.16 : 0.08)), side = Math.round(w * 0.07);
+  // ASS: &HAABBGGRR. Karaoke: perkataan dinyanyikan = emas, belum = putih
+  const primary = style === "karaoke" ? "&H003DC8FF" : "&H00FFFFFF", secondary = "&H00FFFFFF";
+  const esc = (t: string) => t.replace(/[{}\\]/g, "");
+  return [
+    "[Script Info]", "ScriptType: v4.00+", `PlayResX: ${w}`, `PlayResY: ${h}`, "WrapStyle: 0", "",
+    "[V4+ Styles]",
+    "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
+    `Style: Lyric,Inter,${size},${primary},${secondary},&H00000000,&H78000000,-1,0,0,0,100,100,${style === "minimal" ? 1 : 0},0,1,${outline},${style === "karaoke" ? 2 : 1},2,${side},${side},${marginV},1`,
+    "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+    ...cues.map((c) => {
+      let body: string;
+      if (style === "karaoke") {
+        const lead = cs(c.words[0].start - c.start);
+        body = (lead ? `{\\k${lead}}` : "") + c.words.map((x, k) => {
+          const nxt = c.words[k + 1];
+          return `{\\kf${Math.max(1, cs((nxt ? nxt.start : x.end) - x.start))}}${esc(x.text)}${nxt ? " " : ""}`;
+        }).join("");
+      } else body = esc(c.text);
+      return `Dialogue: 0,${ts(c.start, ".")},${ts(c.end, ".")},Lyric,,0,0,0,,{\\fad(${style === "karaoke" ? 120 : 220},${style === "karaoke" ? 120 : 220})}${body}`;
+    }),
+  ].join("\n");
+}
+
+/** Lirik untuk Music Video: dengar `audio` (vokal terasing, bermula 0:00 = awal video) → bakar → caj pengguna. */
+export async function lyricVideo(id: number, opt: { audio: string; style: LyricStyle; lyrics?: string; userKey?: string | null; note?: string }): Promise<{ ok: boolean; lines: number; error?: string }> {
+  try {
+    const key = elKey();
+    if (!key) return { ok: false, lines: 0, error: "SWD Music is not connected" };
+    if (!existsSync(opt.audio)) return { ok: false, lines: 0, error: "vocals not found" };
+    await rm(path.join(MEDIA_DIR, `${id}.cap.mp4`), { force: true });
+    await rm(path.join(MEDIA_DIR, `${id}.nocap.mp4`), { force: true });
+    const main = path.join(MEDIA_DIR, `${id}.mp4`);
+    const vdur = (await probe(main)).duration || 0;
+    let words = (await transcribe(key, await readFile(opt.audio))).words.filter((x) => !vdur || x.start < vdur - 0.2);
+    if (opt.lyrics?.trim()) words = fixWithScript(words, opt.lyrics);
+    const cues = buildLyricCues(words);
+    if (!cues.length) return { ok: false, lines: 0, error: "no singing heard" };
+    await burnCaptions(id, cues, (w, h) => lyricAss(cues, opt.style, w, h));
+    if (opt.userKey) {
+      const { chargeCredits } = await import("./swdbot");
+      const { usdToCredits } = await import("./userkey");
+      const usd = (vdur / 3600) * (Number(process.env.SWD_STT_USD_PER_HOUR) > 0 ? Number(process.env.SWD_STT_USD_PER_HOUR) : 0.4);
+      await chargeCredits(opt.userKey, usdToCredits(usd), `Lyrics · ${opt.note || `video #${id}`}`, `rgvid-lyr-${id}-${Math.round(vdur)}`).catch(() => {});
     }
     return { ok: true, lines: cues.length };
   } catch (e: any) { return { ok: false, lines: 0, error: String(e.message || e).slice(0, 160) }; }
