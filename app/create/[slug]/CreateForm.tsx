@@ -1,4 +1,5 @@
 "use client";
+import MyVoice from "@/components/MyVoice";
 import { useEffect, useState } from "react";
 import { fmtRM, voiceRM, usdToRM } from "@/lib/voicePrice";
 import { musicCredits, sfxCredits } from "@/lib/swdPrice";
@@ -102,6 +103,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
   const [songPart, setSongPart] = useState<"best" | "start" | "full">("best");
   const [lyrics, setLyrics] = useState<"off" | "karaoke" | "minimal">("off");
   const [lyricsText, setLyricsText] = useState("");
+  const [myVoice, setMyVoice] = useState(false);
   function pickSong(file?: File | null) {
     setSongErr("");
     if (!file) return;
@@ -176,7 +178,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
       const r = await fetch("/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ template: tpl.slug, inputs: vals, ...(noVoice ? { images: cast.map((x) => x.img), places: locs.map((x) => x.img), charNames: cast.map((x) => x.name.trim()), placeNames: locs.map((x) => x.name.trim()) } : { images, places: placeSlot ? places : [] }), model, aspect, duration, resolution: genRes, sound: !noVoice && !!nereoOn && sound, dialog: !noVoice && sound ? dialog : "", music: noVoice && music && !!(nereoOn || elOn), ...(songOn && song ? { song: song.data, songPart, lyrics: lyrics === "off" ? undefined : lyrics, lyricsText: lyrics === "off" ? undefined : lyricsText } : {}) }),
+        body: JSON.stringify({ template: tpl.slug, inputs: vals, ...(noVoice ? { images: cast.map((x) => x.img), places: locs.map((x) => x.img), charNames: cast.map((x) => x.name.trim()), placeNames: locs.map((x) => x.name.trim()) } : { images, places: placeSlot ? places : [] }), model, aspect, duration, resolution: genRes, sound: !noVoice && !!nereoOn && sound, dialog: !noVoice && sound ? dialog : "", music: noVoice && music && !!(nereoOn || elOn), ...(songOn && song ? { song: song.data, songPart, lyrics: lyrics === "off" ? undefined : lyrics, lyricsText: lyrics === "off" ? undefined : lyricsText, myVoice } : {}) }),
       });
       const d = await r.json();
       if (d.id) router.push(`/projects/${d.id}`);
@@ -291,6 +293,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
                       </select>
                       <p className="mt-1 text-xs text-zinc-500">{lyrics === "off" ? "No text on the video." : "Lyrics are heard from the separated vocals and timed word by word (≈0.4 credits per hour of audio). You can switch them off later on the project page."}</p>
                     </div>
+                    <div className="sm:col-span-2"><MyVoice songSec={Math.round(songPart === "full" ? song.dur : Math.min(song.dur, duration))} on={myVoice} setOn={setMyVoice} /></div>
                     {lyrics !== "off" && (
                       <div className="sm:col-span-2">
                         <label className="field-label">Song lyrics <span className="text-zinc-500">· optional, for correct spelling</span></label>
