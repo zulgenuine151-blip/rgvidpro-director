@@ -21,6 +21,6 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   console.log(`[pro-edit] #${id} failed: ${String(b.error || "").slice(0, 300)}`);
   await updateJob(id, { status: "failed", error: "Our studio could not finish this edit — please try again or choose another template. Nothing was charged." });
   await dropFilmKey(id);
-  for (const f of String(job.inputs.files || "").split(",")) { const p = proInput(f); if (p) await rm(p, { force: true }); }
+  for (const f of [...String(job.inputs.files || "").split(","), String(job.inputs.source || "")]) { const p = proInput(f); if (p) await rm(p, { force: true }); }
   return NextResponse.json({ ok: true });
 }

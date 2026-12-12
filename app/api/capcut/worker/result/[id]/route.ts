@@ -50,7 +50,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     return NextResponse.json({ ok: false, charged: false, error: String(e?.message || e).slice(0, 200) });
   }
   await rename(part, path.join(MEDIA_DIR, `${id}.mp4`));
-  for (const f of String(job.inputs.files || "").split(",")) { const p = proInput(f); if (p) await rm(p, { force: true }); }
+  for (const f of [...String(job.inputs.files || "").split(","), String(job.inputs.source || "")]) { const p = proInput(f); if (p) await rm(p, { force: true }); }
   await updateJob(id, { status: "completed", progress: 100, result_url: `/api/media/${id}`, credits: charged || PRO_PRICE,
     error: `${job.inputs.template}: edited by our studio · ${Math.round(info.duration)} s.` });
   await dropFilmKey(id);

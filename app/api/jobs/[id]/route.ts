@@ -46,6 +46,11 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
   }
   // Pro Edit: diedit oleh studio (program PC) — tunjuk kedudukan dalam giliran
   if (job.model === "capcut-edit") {
+    if (job.status === "queued" && job.inputs?.prep && Date.now() - new Date(job.updated_at).getTime() > 15 * 60000) {
+      await updateJob(id, { status: "failed", error: "Preparing your video was interrupted — please send it again. Nothing was charged." });
+      return NextResponse.json(publicJob(await getJob(id)));
+    }
+    if (job.status === "queued" && job.inputs?.prep) return NextResponse.json(publicJob({ ...job, error: "Cutting your video into the template's shots…" }));
     if (job.status === "queued") {
       const q = (await listJobs(5000)).filter((j) => j.model === "capcut-edit" && j.status === "queued").map((j) => j.id).sort((a, b) => a - b);
       const pos = q.indexOf(id) + 1;
