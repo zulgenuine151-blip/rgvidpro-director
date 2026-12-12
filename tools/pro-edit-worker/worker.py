@@ -250,9 +250,15 @@ def process(job):
     out = export(f"pro{jid}_{int(time.time())}")
     log(f"  export siap: {out} ({os.path.getsize(out) // 1024} KB)")
     go_home()
+    # Kawalan bentuk: video siap mesti sama bentuk dengan template (landscape/portrait)
+    cap = cv2.VideoCapture(out); w, h = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)); cap.release()
+    want = tpl.get("orientation")
+    if want and w and h and ("landscape" if w >= h else "portrait") != want:
+        raise RuntimeError(f"Video siap {w}x{h} tidak sama bentuk dengan template ({want})")
     with open(out, "rb") as fh:
         r = api("POST", f"/api/capcut/worker/result/{jid}", data=fh, timeout=900)
     log(f"  dihantar: {r.status_code} {r.text[:200]}")
+    if r.status_code != 200 or not r.json().get("ok"): raise RuntimeError(f"Server tolak video: {r.text[:200]}")
 
 
 def main():

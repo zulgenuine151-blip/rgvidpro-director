@@ -5,7 +5,7 @@ import { allowedChoices, resolveModel } from "@/lib/models";
 import CreateForm from "./CreateForm";
 import TeaserForm from "@/components/TeaserForm";
 import TeaserModes from "@/components/TeaserModes";
-import { PRO_TEMPLATES, PRO_PRICE } from "@/lib/capcutTemplates";
+import { PRO_TEMPLATES, PRO_PRICE, PRO_GENRES } from "@/lib/capcutTemplates";
 import { isTeaser, TEASER_STYLES, TEASER_DURATIONS } from "@/lib/teaserStyles";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +17,7 @@ export default async function CreatePage({ params, searchParams }: { params: { s
   if (isTeaser(t.slug)) {
     const styles = TEASER_STYLES.map((s) => ({ slug: s.slug, name: s.name, emoji: s.emoji, tagline: s.tagline, lines: s.lines, release: s.release }));
     const templates = PRO_TEMPLATES.map(({ favFromEnd, ...p }) => p);
-    return <TeaserModes mode={searchParams?.mode === "pro" ? "pro" : "auto"} pro={templates} price={PRO_PRICE}>
+    return <TeaserModes mode={searchParams?.mode === "pro" ? "pro" : "auto"} pro={templates} genres={PRO_GENRES.map((g) => ({ ...g }))} price={PRO_PRICE}>
       <TeaserForm initial={t.slug === "film-teaser" ? "teaser-mystery" : t.slug} styles={styles} durations={TEASER_DURATIONS} />
     </TeaserModes>;
   }

@@ -26,7 +26,7 @@ export async function GET(req: Request) {
     inputs: { ...next.inputs, tries: String(Number(next.inputs.tries || 0) + 1) } });
   return NextResponse.json({
     job: {
-      id: next.id, template: { id: t.id, name: t.name, clips: t.clips, favFromEnd: t.favFromEnd },
+      id: next.id, template: { id: t.id, name: t.name, clips: t.clips, favFromEnd: t.favFromEnd, orientation: t.orientation },
       files: ids.map((f, k) => ({ url: `/api/capcut/worker/file/${next.id}/${k}`, name: `slot${String(k + 1).padStart(2, "0")}.${proInput(f)!.split(".").pop()}` })),
     },
   });

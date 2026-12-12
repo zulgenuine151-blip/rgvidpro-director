@@ -7,7 +7,7 @@ import { Readable, Transform } from "stream";
 import { pipeline } from "stream/promises";
 import path from "path";
 import { probe } from "@/lib/editing";
-import { PRO_IN, PRO_EXT } from "@/lib/proEdit";
+import { PRO_IN, PRO_EXT, displaySize } from "@/lib/proEdit";
 import { currentOwner, NO_KEY } from "@/lib/userkey";
 
 export const runtime = "nodejs";
@@ -37,8 +37,10 @@ export async function POST(req: Request) {
     const kind = IMAGE.has(ext) ? "image" : "video";
     if (kind === "video" && !(info.duration > 0.3)) throw new Error("This video is too short or could not be read");
     if (kind === "video" && info.duration > 600) throw new Error("Maximum video length is 10 minutes");
+    const disp = await displaySize(part).catch(() => ({ width: info.width, height: info.height, orientation: info.width >= info.height ? "landscape" : "portrait" }));
     await rename(part, out);
-    return NextResponse.json({ id, kind, name: name.slice(0, 80), duration: kind === "video" ? Math.round(info.duration * 10) / 10 : 0, width: info.width, height: info.height });
+    return NextResponse.json({ id, kind, name: name.slice(0, 80), duration: kind === "video" ? Math.round(info.duration * 10) / 10 : 0,
+      width: disp.width, height: disp.height, orientation: disp.orientation });
   } catch (e: any) {
     await rm(part, { force: true });
     return NextResponse.json({ error: e.message || "Upload failed" }, { status: 400 });
