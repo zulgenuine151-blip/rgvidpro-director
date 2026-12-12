@@ -1,7 +1,7 @@
 # SWD Pro Edit — program studio untuk PC Windows (skrin 1366x768, CapCut desktop dimaksimumkan).
 # Ambil order daripada Director, masukkan klip pengguna ke template CapCut (Favorites), export, hantar balik.
 # Henti segera: gerakkan tetikus ke penjuru KIRI ATAS skrin, atau tekan Ctrl+C dalam tetingkap ini.
-import ctypes, json, os, sys, time, traceback
+import ctypes, json, os, shutil, sys, time, traceback
 from datetime import datetime
 
 import cv2, numpy as np, pyautogui, pyperclip, pygetwindow as gw, requests
@@ -192,13 +192,26 @@ def unlocked(p):
     except OSError: return False
 
 
+def mp4s():
+    return {f for f in os.listdir(EXPORT) if f.lower().endswith(".mp4")}
+
+
 def export(name):
-    out = os.path.join(EXPORT, name + ".mp4")
+    before = mp4s()
     click(UI["export_btn"], wait=6, label="Export")
-    click(UI["export_name_field"], wait=0.5)
-    pyautogui.hotkey("ctrl", "a"); pyperclip.copy(name); pyautogui.hotkey("ctrl", "v"); time.sleep(0.5)
+    click(UI.get("export_dialog_title", [560, 46]), wait=1.0, label="aktifkan dialog Export")
+    click(UI["export_name_field"], n=3, wait=0.6, label="medan nama")
+    pyautogui.hotkey("ctrl", "a"); pyperclip.copy(name); pyautogui.hotkey("ctrl", "v"); time.sleep(0.8)
     click(UI["export_confirm_btn"], wait=5, label="Export (sahkan)")
-    wait_until(lambda: os.path.exists(out), 300, what="fail export bermula (semak folder export CapCut)")
+    found = []
+    def started():
+        found[:] = sorted(mp4s() - before)
+        return bool(found)
+    try: wait_until(started, 240, what="fail export bermula")
+    except RuntimeError:
+        snap("export"); raise RuntimeError("Export tidak bermula — semak ruang cakera & folder Export to dalam CapCut")
+    out = os.path.join(EXPORT, (name + ".mp4") if (name + ".mp4") in found else found[-1])
+    log(f"    fail export: {os.path.basename(out)}")
     last, stable = -1, 0
     end = time.time() + 1800
     while time.time() < end:
@@ -248,6 +261,10 @@ def main():
     if (sw, sh) != (1366, 768): log(f"AMARAN: skrin {sw}x{sh}; koordinat dalam config.json dibuat untuk 1366x768")
     while True:
         try:
+            free_gb = shutil.disk_usage(EXPORT).free / 1e9
+            if free_gb < CFG.get("min_free_gb", 8):
+                if int(time.time()) % 600 < 15: log(f"Ruang cakera rendah ({free_gb:.1f} GB) — order ditangguhkan sehingga ada {CFG.get('min_free_gb', 8)} GB")
+                time.sleep(15); continue
             need = CFG.get("require_idle_seconds", 60)
             if idle_seconds() < need: time.sleep(10); continue
             job = api("GET", "/api/capcut/worker/next").json().get("job")
