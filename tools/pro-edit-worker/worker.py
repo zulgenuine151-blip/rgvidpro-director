@@ -141,9 +141,28 @@ def file_dialog():
     return None
 
 
+def template_label():
+    # Label "N clip to be replaced" berada di TENGAH klip template: cari hujung kanan jalur ungu klip
+    x0, y = UI["template_clip"]
+    row = np.array(pyautogui.screenshot(region=(0, y - 28, 1366, 1)))[0]
+    purple = [x for x in range(x0, 1366) if row[x][2] > 100 and row[x][0] < 110 and row[x][1] < 110]
+    end = purple[-1] if purple else 1060
+    return ((x0 - 117 + end) // 2 if purple else 620, y)
+
+
+def open_slots(expected):
+    for attempt in range(3):
+        pt = template_label()
+        click(pt, wait=1.5, label="label klip template")
+        click(pt, n=2, wait=4, label="buka slot")
+        try: return find_slots(expected)
+        except RuntimeError:
+            if attempt == 2: raise
+            time.sleep(2)
+
+
 def replace_slots(paths):
-    click(UI["template_clip"], n=2, wait=4, label="klip template")
-    centers = find_slots(len(paths))
+    centers = open_slots(len(paths))
     for k, (pt, path) in enumerate(zip(centers, paths)):
         click(pt, wait=1)
         wait_until(lambda: file_dialog() is not None, 20, step=1, what=f"dialog fail slot {k + 1}")
