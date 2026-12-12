@@ -60,8 +60,16 @@ def capcut_window():
     if not w.isMaximized:
         try: w.maximize()
         except Exception: pass
-    time.sleep(1.5)
+    time.sleep(1.0)
+    # Klik pertama pada tetingkap yang belum aktif hanya "mengaktifkan" — klik bar tajuk dahulu (tiada kesan lain)
+    click(UI.get("focus_point", [560, 12]), wait=1.0)
     return w
+
+
+def on_home():
+    # Halaman Home ada sepanduk teal besar "Create project"
+    r, g, b = pyautogui.pixel(*UI.get("home_banner", [420, 120]))
+    return g > 150 and b > 150 and r < 120
 
 
 def is_editor():
@@ -98,7 +106,11 @@ def count_cards():
 
 def open_template(fav_from_end):
     go_home()
-    click(UI["templates_menu"], wait=4, label="Templates")
+    for i in range(3):
+        click(UI["templates_menu"], wait=4, label="Templates")
+        if not on_home(): break
+    else:
+        snap("templates"); raise RuntimeError("Halaman Templates tidak terbuka selepas 3 klik")
     click(UI["favorites_chip"], wait=8, label="Favorites")
     n = count_cards()
     log(f"    {n} kad dalam Favorites")
