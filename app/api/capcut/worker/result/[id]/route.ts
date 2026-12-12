@@ -11,7 +11,7 @@ import { probe } from "@/lib/editing";
 import { chargeCredits } from "@/lib/swdbot";
 import { loadFilmKey, dropFilmKey } from "@/lib/filmKeys";
 import { workerOk, PRO_PRICE } from "@/lib/capcutTemplates";
-import { proInput } from "@/lib/proEdit";
+import { proInput, displaySize } from "@/lib/proEdit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,6 +30,14 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const info = await probe(part).catch(() => null);
   if (!info || info.duration < 1) { await rm(part, { force: true }); return NextResponse.json({ error: "The video could not be read" }, { status: 400 }); }
 
+  // Kawalan kedua: video siap mesti sama bentuk dengan template/klip pengguna — jika tidak, gagal tanpa caj
+  const want = String(job.inputs.orientation || "");
+  const got = await displaySize(part).catch(() => null);
+  if (want && got && got.orientation !== want) {
+    await rm(part, { force: true });
+    console.log(`[pro-edit] #${id} wrong shape: got ${got.width}x${got.height}, want ${want}`);
+    return NextResponse.json({ ok: false, error: `Video siap ${got.orientation} (${got.width}x${got.height}), sepatutnya ${want}` }, { status: 422 });
+  }
   const key = await loadFilmKey(id);
   let charged = 0;
   try {

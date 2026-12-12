@@ -1,0 +1,189 @@
+[
+  {
+    "query": "action trailer",
+    "orientation": "landscape",
+    "klik": [
+      879,
+      290
+    ],
+    "nama": "action trailer",
+    "genre": "aksi,epik",
+    "clips": 14
+  },
+  {
+    "query": "action trailer",
+    "orientation": "landscape",
+    "klik": [
+      1247,
+      290
+    ],
+    "nama": "Action Trailer (CRIME)",
+    "genre": "aksi",
+    "clips": 12
+  },
+  {
+    "query": "horror trailer",
+    "orientation": "landscape",
+    "klik": [
+      1247,
+      290
+    ],
+    "nama": "horror trailer",
+    "genre": "seram",
+    "clips": 3
+  },
+  {
+    "query": "horror trailer",
+    "orientation": "landscape",
+    "klik": [
+      511,
+      418
+    ],
+    "nama": "Horror trailer (LOST SPIRITS)",
+    "genre": "seram,misteri",
+    "clips": 7
+  },
+  {
+    "query": "horror trailer",
+    "orientation": "landscape",
+    "klik": [
+      879,
+      418
+    ],
+    "nama": "HOROR TRAILER",
+    "genre": "seram",
+    "clips": 11
+  },
+  {
+    "query": "drama trailer",
+    "orientation": "landscape",
+    "klik": [
+      695,
+      418
+    ],
+    "nama": "THIS IS A DRAMA",
+    "genre": "drama",
+    "clips": 14
+  },
+  {
+    "query": "drama trailer",
+    "orientation": "landscape",
+    "klik": [
+      879,
+      418
+    ],
+    "nama": "coming soon trailer",
+    "genre": "drama,romantik",
+    "clips": 10
+  },
+  {
+    "query": "mystery trailer",
+    "orientation": "landscape",
+    "klik": [
+      327,
+      418
+    ],
+    "nama": "trailee film",
+    "genre": "misteri,aksi",
+    "clips": 6
+  },
+  {
+    "query": "mystery trailer",
+    "orientation": "landscape",
+    "klik": [
+      879,
+      290
+    ],
+    "nama": "TEASER TRAILER",
+    "genre": "misteri",
+    "clips": 15
+  },
+  {
+    "query": "epic trailer",
+    "orientation": "landscape",
+    "klik": [
+      511,
+      290
+    ],
+    "nama": "trailer cinematic",
+    "genre": "epik,aksi",
+    "clips": 12
+  },
+  {
+    "query": "epic trailer",
+    "orientation": "landscape",
+    "klik": [
+      695,
+      418
+    ],
+    "nama": "short trailer cinema",
+    "genre": "epik,drama",
+    "clips": 12
+  },
+  {
+    "query": "horror trailer",
+    "orientation": "portrait",
+    "klik": [
+      1247,
+      390
+    ],
+    "nama": "trailer horror",
+    "genre": "seram",
+    "clips": 15
+  },
+  {
+    "query": "drama trailer",
+    "orientation": "portrait",
+    "klik": [
+      511,
+      390
+    ],
+    "nama": "Trailer film potrait",
+    "genre": "drama,misteri",
+    "clips": 6
+  },
+  {
+    "query": "drama trailer",
+    "orientation": "portrait",
+    "klik": [
+      879,
+      390
+    ],
+    "nama": "CINEMATIC TRAILER",
+    "genre": "drama,epik",
+    "clips": 10
+  },
+  {
+    "query": "romantic trailer",
+    "orientation": "portrait",
+    "klik": [
+      879,
+      320
+    ],
+    "nama": "valentine clips",
+    "genre": "romantik",
+    "clips": 10
+  },
+  {
+    "query": "mystery trailer",
+    "orientation": "portrait",
+    "klik": [
+      879,
+      390
+    ],
+    "nama": "short trailer cinema (portrait)",
+    "genre": "misteri,aksi,epik",
+    "clips": 12
+  },
+  {
+    "query": "epic trailer",
+    "orientation": "portrait",
+    "klik": [
+      1247,
+      390
+    ],
+    "nama": "Cinematic trailer",
+    "genre": "epik,drama,aksi",
+    "clips": 14
+  }
+]

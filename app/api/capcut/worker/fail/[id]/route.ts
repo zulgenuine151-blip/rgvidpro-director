@@ -14,6 +14,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const id = Number(params.id);
   const job = await getJob(id);
   if (!job || job.model !== "capcut-edit") return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (job.status === "failed" || job.status === "completed") return NextResponse.json({ ok: true, final: job.status });
   const b = await req.json().catch(() => ({}));
   const retry = b.retry === true && Number(job.inputs.tries || 0) < 2;
   if (retry) { await updateJob(id, { status: "queued", progress: null, error: null }); return NextResponse.json({ ok: true, requeued: true }); }

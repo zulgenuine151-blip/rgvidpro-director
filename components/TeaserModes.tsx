@@ -1,10 +1,10 @@
 "use client";
 import { useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
-import ProEditForm, { type ProTpl } from "@/components/ProEditForm";
+import ProEditForm, { type ProTpl, type ProGenre } from "@/components/ProEditForm";
 
 // Dua cara membuat teaser: ⚡ Instant (enjin automatik) atau 🎬 Pro Edit (diedit oleh studio, dalam giliran)
-export default function TeaserModes({ mode, pro, price, children }: { mode: "auto" | "pro"; pro: ProTpl[]; price: number; children: ReactNode }) {
+export default function TeaserModes({ mode, pro, genres, price, children }: { mode: "auto" | "pro"; pro: ProTpl[]; genres: ProGenre[]; price: number; children: ReactNode }) {
   const [m, setM] = useState(mode);
   function pick(x: "auto" | "pro") {
     setM(x);
@@ -26,7 +26,7 @@ export default function TeaserModes({ mode, pro, price, children }: { mode: "aut
           </button>
         ))}
       </div>
-      {m === "pro" ? <ProEditForm templates={pro} price={price} /> : children}
+      {m === "pro" ? <ProEditForm templates={pro} genres={genres} price={price} /> : children}
     </div>
   );
 }

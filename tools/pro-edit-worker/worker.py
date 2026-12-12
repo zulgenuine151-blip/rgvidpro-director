@@ -1,7 +1,7 @@
 # SWD Pro Edit — program studio untuk PC Windows (skrin 1366x768, CapCut desktop dimaksimumkan).
 # Ambil order daripada Director, masukkan klip pengguna ke template CapCut (Favorites), export, hantar balik.
 # Henti segera: gerakkan tetikus ke penjuru KIRI ATAS skrin, atau tekan Ctrl+C dalam tetingkap ini.
-import ctypes, json, os, sys, time, traceback
+import ctypes, json, os, shutil, sys, time, traceback
 from datetime import datetime
 
 import cv2, numpy as np, pyautogui, pyperclip, pygetwindow as gw, requests
@@ -16,6 +16,13 @@ LOGS = os.path.join(HERE, "logs")
 for d in (WORK, EXPORT, LOGS): os.makedirs(d, exist_ok=True)
 ICON = cv2.imread(os.path.join(HERE, "slot_icon.png"), cv2.IMREAD_GRAYSCALE)
 pyautogui.FAILSAFE = True
+
+# Matikan "QuickEdit" untuk tetingkap ini: klik dalam Command Prompt tidak lagi menghentikan program
+try:
+    h = ctypes.windll.kernel32.GetStdHandle(-10); m = ctypes.c_uint()
+    if ctypes.windll.kernel32.GetConsoleMode(h, ctypes.byref(m)):
+        ctypes.windll.kernel32.SetConsoleMode(h, (m.value & ~0x0040) | 0x0080)
+except Exception: pass
 pyautogui.PAUSE = 0.25
 
 
@@ -38,8 +45,26 @@ def idle_seconds():
     return (ctypes.windll.kernel32.GetTickCount() - lii.dwTime) / 1000.0
 
 
-def click(pt, n=1, wait=1.0):
-    pyautogui.click(pt[0], pt[1], clicks=n, interval=0.15); time.sleep(wait)
+def capcut_active():
+    try:
+        t = (gw.getActiveWindow().title or "").lower()
+        return "capcut" in t or t.startswith("export") or t.startswith("select a media")
+    except Exception: return False
+
+
+def click(pt, n=1, wait=1.0, label=""):
+    # CapCut abaikan klik "segera" (tekan+lepas 0 ms): gerak perlahan, tekan, tahan sebentar, lepas
+    if label: log(f"    klik {label} @ {pt[0]},{pt[1]}")
+    if label and not capcut_active():  # klik pertama pada tetingkap tidak aktif hanya mengaktifkannya
+        log("    (aktifkan tetingkap CapCut)")
+        try: capcut_window()
+        except Exception: pass
+    pyautogui.moveTo(pt[0], pt[1], duration=0.25)
+    time.sleep(0.25)
+    for i in range(n):
+        pyautogui.mouseDown(); time.sleep(0.09); pyautogui.mouseUp()
+        if i < n - 1: time.sleep(0.12)
+    time.sleep(wait)
 
 
 def capcut_window():
@@ -53,8 +78,16 @@ def capcut_window():
     if not w.isMaximized:
         try: w.maximize()
         except Exception: pass
-    time.sleep(1.5)
+    time.sleep(1.0)
+    # Klik pertama pada tetingkap yang belum aktif hanya "mengaktifkan" — klik bar tajuk dahulu (tiada kesan lain)
+    click(UI.get("focus_point", [560, 12]), wait=1.0)
     return w
+
+
+def on_home():
+    # Halaman Home ada sepanduk teal besar "Create project"
+    r, g, b = pyautogui.pixel(*UI.get("home_banner", [420, 120]))
+    return g > 150 and b > 150 and r < 120
 
 
 def is_editor():
@@ -73,7 +106,7 @@ def wait_until(fn, timeout, step=2.0, what=""):
 def go_home():
     capcut_window()
     if is_editor():
-        click(UI["close_btn"], wait=3)
+        click(UI["close_btn"], wait=3, label="tutup editor")
         wait_until(lambda: not is_editor(), 90, what="editor ditutup")
         time.sleep(4)
 
@@ -91,14 +124,30 @@ def count_cards():
 
 def open_template(fav_from_end):
     go_home()
-    click(UI["templates_menu"], wait=3)
-    click(UI["favorites_chip"], wait=8)
+    for i in range(3):
+        click(UI["templates_menu"], wait=4, label="Templates")
+        if not on_home(): break
+    else:
+        snap("templates"); raise RuntimeError("Halaman Templates tidak terbuka selepas 3 klik")
+    click(UI["favorites_chip"], wait=8, label="Favorites")
     n = count_cards()
+    log(f"    {n} kad dalam Favorites")
+    if n == 0: snap("favorites"); raise RuntimeError("Tiada kad Favorites kelihatan (halaman Templates tidak terbuka?)")
     idx = n - 1 - fav_from_end
     if idx < 0: raise RuntimeError(f"Template Favorites tidak dijumpai (ada {n} kad, perlu kedudukan {fav_from_end} dari belakang)")
     (x0, y0), (dx, dy), per = UI["card_first_center"], UI["card_step"], UI["cards_per_row"]
-    click((x0 + dx * (idx % per), y0 + dy * (idx // per)), wait=8)
-    click(UI["use_template_btn"], wait=5)
+    click((x0 + dx * (idx % per), y0 + dy * (idx // per)), wait=8, label=f"kad #{idx + 1}")
+    # Butiran template landscape & portrait berbeza susun atur: pilih butang "Use template" yang berwarna teal
+    btn = None
+    for _ in range(6):
+        for chk, pt in ((UI.get("use_template_check", [1000, 583]), UI["use_template_btn"]),
+                        (UI.get("use_template_check_portrait", [800, 638]), UI.get("use_template_btn_portrait", [866, 638]))):
+            r, g, b = pyautogui.pixel(*chk)
+            if g > 150 and b > 150 and r < 120: btn = pt; break
+        if btn: break
+        time.sleep(2)
+    if not btn: snap("butiran"); raise RuntimeError("Butiran template tidak terbuka")
+    click(btn, wait=5, label="Use template")
     wait_until(is_editor, 180, what="template dibuka dalam editor")
     time.sleep(20)  # template dimuat turun & dimuatkan
 
@@ -132,9 +181,28 @@ def file_dialog():
     return None
 
 
+def template_label():
+    # Label "N clip to be replaced" berada di TENGAH klip template: cari hujung kanan jalur ungu klip
+    x0, y = UI["template_clip"]
+    row = np.array(pyautogui.screenshot(region=(0, y - 28, 1366, 1)))[0]
+    purple = [x for x in range(x0, 1366) if row[x][2] > 100 and row[x][0] < 110 and row[x][1] < 110]
+    end = purple[-1] if purple else 1060
+    return ((x0 - 117 + end) // 2 if purple else 620, y)
+
+
+def open_slots(expected):
+    for attempt in range(3):
+        pt = template_label()
+        click(pt, wait=1.5, label="label klip template")
+        click(pt, n=2, wait=4, label="buka slot")
+        try: return find_slots(expected)
+        except RuntimeError:
+            if attempt == 2: raise
+            time.sleep(2)
+
+
 def replace_slots(paths):
-    click(UI["template_clip"], n=2, wait=4)
-    centers = find_slots(len(paths))
+    centers = open_slots(len(paths))
     for k, (pt, path) in enumerate(zip(centers, paths)):
         click(pt, wait=1)
         wait_until(lambda: file_dialog() is not None, 20, step=1, what=f"dialog fail slot {k + 1}")
@@ -152,13 +220,32 @@ def unlocked(p):
     except OSError: return False
 
 
+def mp4s():
+    return {f for f in os.listdir(EXPORT) if f.lower().endswith(".mp4")}
+
+
 def export(name):
-    out = os.path.join(EXPORT, name + ".mp4")
-    click(UI["export_btn"], wait=6)
-    click(UI["export_name_field"], wait=0.5)
-    pyautogui.hotkey("ctrl", "a"); pyperclip.copy(name); pyautogui.hotkey("ctrl", "v"); time.sleep(0.5)
-    click(UI["export_confirm_btn"], wait=5)
-    wait_until(lambda: os.path.exists(out), 300, what="fail export bermula (semak folder export CapCut)")
+    before = mp4s()
+    def export_dialog():
+        return any(w.title.lower().startswith("export") for w in gw.getAllWindows())
+    for i in range(3):
+        click(UI["export_btn"], wait=6, label="Export")
+        if export_dialog(): break
+    else:
+        snap("export-dialog"); raise RuntimeError("Dialog Export tidak terbuka")
+    click(UI.get("export_dialog_title", [560, 46]), wait=1.0, label="aktifkan dialog Export")
+    click(UI["export_name_field"], n=3, wait=0.6, label="medan nama")
+    pyautogui.hotkey("ctrl", "a"); pyperclip.copy(name); pyautogui.hotkey("ctrl", "v"); time.sleep(0.8)
+    click(UI["export_confirm_btn"], wait=5, label="Export (sahkan)")
+    found = []
+    def started():
+        found[:] = sorted(mp4s() - before)
+        return bool(found)
+    try: wait_until(started, 240, what="fail export bermula")
+    except RuntimeError:
+        snap("export"); raise RuntimeError("Export tidak bermula — semak ruang cakera & folder Export to dalam CapCut")
+    out = os.path.join(EXPORT, (name + ".mp4") if (name + ".mp4") in found else found[-1])
+    log(f"    fail export: {os.path.basename(out)}")
     last, stable = -1, 0
     end = time.time() + 1800
     while time.time() < end:
@@ -197,9 +284,15 @@ def process(job):
     out = export(f"pro{jid}_{int(time.time())}")
     log(f"  export siap: {out} ({os.path.getsize(out) // 1024} KB)")
     go_home()
+    # Kawalan bentuk: video siap mesti sama bentuk dengan template (landscape/portrait)
+    cap = cv2.VideoCapture(out); w, h = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)); cap.release()
+    want = tpl.get("orientation")
+    if want and w and h and ("landscape" if w >= h else "portrait") != want:
+        raise RuntimeError(f"Video siap {w}x{h} tidak sama bentuk dengan template ({want})")
     with open(out, "rb") as fh:
         r = api("POST", f"/api/capcut/worker/result/{jid}", data=fh, timeout=900)
     log(f"  dihantar: {r.status_code} {r.text[:200]}")
+    if r.status_code != 200 or not r.json().get("ok"): raise RuntimeError(f"Server tolak video: {r.text[:200]}")
 
 
 def main():
@@ -208,6 +301,10 @@ def main():
     if (sw, sh) != (1366, 768): log(f"AMARAN: skrin {sw}x{sh}; koordinat dalam config.json dibuat untuk 1366x768")
     while True:
         try:
+            free_gb = shutil.disk_usage(EXPORT).free / 1e9
+            if free_gb < CFG.get("min_free_gb", 8):
+                if int(time.time()) % 600 < 15: log(f"Ruang cakera rendah ({free_gb:.1f} GB) — order ditangguhkan sehingga ada {CFG.get('min_free_gb', 8)} GB")
+                time.sleep(15); continue
             need = CFG.get("require_idle_seconds", 60)
             if idle_seconds() < need: time.sleep(10); continue
             job = api("GET", "/api/capcut/worker/next").json().get("job")
