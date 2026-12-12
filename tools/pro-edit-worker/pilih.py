@@ -44,12 +44,20 @@ def tandakan():
     for n, it in enumerate(items, 1):
         W.log(f"[{n}/{len(items)}] {it['nama']} ({it['genre']}, {it['orientation']})")
         search(it["query"], it["orientation"])
-        W.click(tuple(it["klik"]), wait=12, label="kad template")
+        opened = False
+        for attempt in range(2):
+            W.click(tuple(it["klik"]), wait=12, label="kad template")
+            r, g, b = pyautogui.pixel(1146, 583)  # butang teal "Use template" dalam butiran
+            if g > 150 and b > 150 and r < 120: opened = True; break
         tag = f"{n:02d}-{it['genre']}-{it['orientation']}"
+        if not opened:
+            W.log("  butiran tidak terbuka — dilangkau"); shot(f"gagal-{tag}"); it["ditanda"] = False
+            done.append(it); json.dump(done, open(os.path.join(OUT, "ditanda.json"), "w", encoding="utf-8"), indent=2, ensure_ascii=False)
+            continue
         shot(f"butiran-{tag}-a"); time.sleep(4); shot(f"butiran-{tag}-b"); time.sleep(4); shot(f"butiran-{tag}-c")
         if it.get("tanda", True):
             W.click((954, 583), wait=2, label="★ Favorites")
-            shot(f"butiran-{tag}-bintang")
+            shot(f"butiran-{tag}-bintang"); it["ditanda"] = True
         W.click((1306, 147), wait=4, label="tutup butiran")
         done.append(it)
         json.dump(done, open(os.path.join(OUT, "ditanda.json"), "w", encoding="utf-8"), indent=2, ensure_ascii=False)
