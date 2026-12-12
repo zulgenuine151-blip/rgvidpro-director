@@ -29,6 +29,15 @@ export const PRO_TEMPLATES: ProTemplate[] = [
     genres: ["drama", "misteri", "seram"], orientation: "landscape", clips: 8, duration: "0:30", favFromEnd: 1 },
   { id: "pro-mood", name: "Mood Cinematic", emoji: "🌅", blurb: "One clip, cinematic colour mood and slow-motion feel",
     genres: ["romantik", "drama"], orientation: "landscape", clips: 1, duration: "0:17", favFromEnd: 2 },
+  // Ditanda 12 Dis 2026 (Favorites: action trailer=3, Action Trailer=4 & Historical/Kegiatan/futsal=7–9 tidak digunakan — teks tetap / tiada klip)
+  { id: "pro-coming-soon", name: "Coming Soon Cinema", emoji: "🌃", blurb: "Dark city shots that build to a smoky COMING SOON reveal",
+    genres: ["epik", "drama", "misteri"], orientation: "landscape", clips: 12, duration: "0:19", favFromEnd: 5 },
+  { id: "pro-horror-woods", name: "Creepy Woods Horror", emoji: "🌲", blurb: "Slow, eerie horror build with cold forest tones",
+    genres: ["seram", "misteri"], orientation: "landscape", clips: 17, duration: "0:45", favFromEnd: 6 },
+  { id: "pro-cinematic-present", name: "Cinematic Present Teaser", emoji: "🎞️", blurb: "Bold CINEMATIC / PRESENT title hits between your shots",
+    genres: ["misteri", "aksi", "epik"], orientation: "landscape", clips: 15, duration: "0:49", favFromEnd: 10 },
+  { id: "pro-fast-urban", name: "Fast Urban Trailer", emoji: "⚡", blurb: "Quick, punchy cuts — great for city, travel or action footage",
+    genres: ["aksi", "drama"], orientation: "landscape", clips: 14, duration: "0:17", favFromEnd: 11 },
 ];
 export const proTemplate = (id: string) => PRO_TEMPLATES.find((t) => t.id === id) || null;
 

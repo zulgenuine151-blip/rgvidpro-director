@@ -137,7 +137,17 @@ def open_template(fav_from_end):
     if idx < 0: raise RuntimeError(f"Template Favorites tidak dijumpai (ada {n} kad, perlu kedudukan {fav_from_end} dari belakang)")
     (x0, y0), (dx, dy), per = UI["card_first_center"], UI["card_step"], UI["cards_per_row"]
     click((x0 + dx * (idx % per), y0 + dy * (idx // per)), wait=8, label=f"kad #{idx + 1}")
-    click(UI["use_template_btn"], wait=5, label="Use template")
+    # Butiran template landscape & portrait berbeza susun atur: pilih butang "Use template" yang berwarna teal
+    btn = None
+    for _ in range(6):
+        for chk, pt in ((UI.get("use_template_check", [1000, 583]), UI["use_template_btn"]),
+                        (UI.get("use_template_check_portrait", [800, 638]), UI.get("use_template_btn_portrait", [866, 638]))):
+            r, g, b = pyautogui.pixel(*chk)
+            if g > 150 and b > 150 and r < 120: btn = pt; break
+        if btn: break
+        time.sleep(2)
+    if not btn: snap("butiran"); raise RuntimeError("Butiran template tidak terbuka")
+    click(btn, wait=5, label="Use template")
     wait_until(is_editor, 180, what="template dibuka dalam editor")
     time.sleep(20)  # template dimuat turun & dimuatkan
 
