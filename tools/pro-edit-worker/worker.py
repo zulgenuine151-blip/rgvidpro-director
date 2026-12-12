@@ -38,8 +38,15 @@ def idle_seconds():
     return (ctypes.windll.kernel32.GetTickCount() - lii.dwTime) / 1000.0
 
 
-def click(pt, n=1, wait=1.0):
-    pyautogui.click(pt[0], pt[1], clicks=n, interval=0.15); time.sleep(wait)
+def click(pt, n=1, wait=1.0, label=""):
+    # CapCut abaikan klik "segera" (tekan+lepas 0 ms): gerak perlahan, tekan, tahan sebentar, lepas
+    if label: log(f"    klik {label} @ {pt[0]},{pt[1]}")
+    pyautogui.moveTo(pt[0], pt[1], duration=0.25)
+    time.sleep(0.25)
+    for i in range(n):
+        pyautogui.mouseDown(); time.sleep(0.09); pyautogui.mouseUp()
+        if i < n - 1: time.sleep(0.12)
+    time.sleep(wait)
 
 
 def capcut_window():
@@ -73,7 +80,7 @@ def wait_until(fn, timeout, step=2.0, what=""):
 def go_home():
     capcut_window()
     if is_editor():
-        click(UI["close_btn"], wait=3)
+        click(UI["close_btn"], wait=3, label="tutup editor")
         wait_until(lambda: not is_editor(), 90, what="editor ditutup")
         time.sleep(4)
 
@@ -91,14 +98,16 @@ def count_cards():
 
 def open_template(fav_from_end):
     go_home()
-    click(UI["templates_menu"], wait=3)
-    click(UI["favorites_chip"], wait=8)
+    click(UI["templates_menu"], wait=4, label="Templates")
+    click(UI["favorites_chip"], wait=8, label="Favorites")
     n = count_cards()
+    log(f"    {n} kad dalam Favorites")
+    if n == 0: snap("favorites"); raise RuntimeError("Tiada kad Favorites kelihatan (halaman Templates tidak terbuka?)")
     idx = n - 1 - fav_from_end
     if idx < 0: raise RuntimeError(f"Template Favorites tidak dijumpai (ada {n} kad, perlu kedudukan {fav_from_end} dari belakang)")
     (x0, y0), (dx, dy), per = UI["card_first_center"], UI["card_step"], UI["cards_per_row"]
-    click((x0 + dx * (idx % per), y0 + dy * (idx // per)), wait=8)
-    click(UI["use_template_btn"], wait=5)
+    click((x0 + dx * (idx % per), y0 + dy * (idx // per)), wait=8, label=f"kad #{idx + 1}")
+    click(UI["use_template_btn"], wait=5, label="Use template")
     wait_until(is_editor, 180, what="template dibuka dalam editor")
     time.sleep(20)  # template dimuat turun & dimuatkan
 
@@ -133,7 +142,7 @@ def file_dialog():
 
 
 def replace_slots(paths):
-    click(UI["template_clip"], n=2, wait=4)
+    click(UI["template_clip"], n=2, wait=4, label="klip template")
     centers = find_slots(len(paths))
     for k, (pt, path) in enumerate(zip(centers, paths)):
         click(pt, wait=1)
@@ -154,10 +163,10 @@ def unlocked(p):
 
 def export(name):
     out = os.path.join(EXPORT, name + ".mp4")
-    click(UI["export_btn"], wait=6)
+    click(UI["export_btn"], wait=6, label="Export")
     click(UI["export_name_field"], wait=0.5)
     pyautogui.hotkey("ctrl", "a"); pyperclip.copy(name); pyautogui.hotkey("ctrl", "v"); time.sleep(0.5)
-    click(UI["export_confirm_btn"], wait=5)
+    click(UI["export_confirm_btn"], wait=5, label="Export (sahkan)")
     wait_until(lambda: os.path.exists(out), 300, what="fail export bermula (semak folder export CapCut)")
     last, stable = -1, 0
     end = time.time() + 1800
