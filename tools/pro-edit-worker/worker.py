@@ -217,7 +217,10 @@ def replace_slots(paths):
 
 
 def unlocked(p):
-    try: os.rename(p, p); return True
+    # Fail boleh dibuka untuk ditulis = CapCut sudah selesai (os.rename ke nama sama SENTIASA gagal di Windows)
+    try:
+        with open(p, "ab"): pass
+        return True
     except OSError: return False
 
 
