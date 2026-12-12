@@ -16,6 +16,13 @@ LOGS = os.path.join(HERE, "logs")
 for d in (WORK, EXPORT, LOGS): os.makedirs(d, exist_ok=True)
 ICON = cv2.imread(os.path.join(HERE, "slot_icon.png"), cv2.IMREAD_GRAYSCALE)
 pyautogui.FAILSAFE = True
+
+# Matikan "QuickEdit" untuk tetingkap ini: klik dalam Command Prompt tidak lagi menghentikan program
+try:
+    h = ctypes.windll.kernel32.GetStdHandle(-10); m = ctypes.c_uint()
+    if ctypes.windll.kernel32.GetConsoleMode(h, ctypes.byref(m)):
+        ctypes.windll.kernel32.SetConsoleMode(h, (m.value & ~0x0040) | 0x0080)
+except Exception: pass
 pyautogui.PAUSE = 0.25
 
 
@@ -38,9 +45,20 @@ def idle_seconds():
     return (ctypes.windll.kernel32.GetTickCount() - lii.dwTime) / 1000.0
 
 
+def capcut_active():
+    try:
+        t = (gw.getActiveWindow().title or "").lower()
+        return "capcut" in t or t.startswith("export") or t.startswith("select a media")
+    except Exception: return False
+
+
 def click(pt, n=1, wait=1.0, label=""):
     # CapCut abaikan klik "segera" (tekan+lepas 0 ms): gerak perlahan, tekan, tahan sebentar, lepas
     if label: log(f"    klik {label} @ {pt[0]},{pt[1]}")
+    if label and not capcut_active():  # klik pertama pada tetingkap tidak aktif hanya mengaktifkannya
+        log("    (aktifkan tetingkap CapCut)")
+        try: capcut_window()
+        except Exception: pass
     pyautogui.moveTo(pt[0], pt[1], duration=0.25)
     time.sleep(0.25)
     for i in range(n):
@@ -198,7 +216,13 @@ def mp4s():
 
 def export(name):
     before = mp4s()
-    click(UI["export_btn"], wait=6, label="Export")
+    def export_dialog():
+        return any(w.title.lower().startswith("export") for w in gw.getAllWindows())
+    for i in range(3):
+        click(UI["export_btn"], wait=6, label="Export")
+        if export_dialog(): break
+    else:
+        snap("export-dialog"); raise RuntimeError("Dialog Export tidak terbuka")
     click(UI.get("export_dialog_title", [560, 46]), wait=1.0, label="aktifkan dialog Export")
     click(UI["export_name_field"], n=3, wait=0.6, label="medan nama")
     pyautogui.hotkey("ctrl", "a"); pyperclip.copy(name); pyautogui.hotkey("ctrl", "v"); time.sleep(0.8)
