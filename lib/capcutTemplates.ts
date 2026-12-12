@@ -39,6 +39,12 @@ export const PRO_TEMPLATES: ProTemplate[] = [
   { id: "pro-fast-urban", name: "Fast Urban Trailer", emoji: "⚡", blurb: "Quick, punchy cuts — great for city, travel or action footage",
     genres: ["aksi", "drama"], orientation: "landscape", clips: 14, duration: "0:17", favFromEnd: 11 },
 ];
+// Gaya kad tajuk (fon, warna, bunyi) bagi setiap genre — enjin lib/teaserCards
+export const GENRE_CARD_STYLE: Record<GenreId, string> = {
+  aksi: "teaser-action", seram: "teaser-vengeance", drama: "teaser-drama",
+  romantik: "teaser-inspire", misteri: "teaser-mystery", epik: "teaser-epic",
+};
+
 export const proTemplate = (id: string) => PRO_TEMPLATES.find((t) => t.id === id) || null;
 
 // Kunci program PC studio (env CAPCUT_WORKER_KEY di Coolify — ditetapkan oleh pentadbir sahaja)

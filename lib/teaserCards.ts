@@ -16,6 +16,7 @@ export interface TeaserCardOpts {
   style: TeaserStyle; title: string; lines: string[]; release?: string; credit?: string;
   cuts: number[]; // masa potongan antara shot (s) dalam footage
   baseVol?: number; // kekuatan audio asal footage (lalai 0.75)
+  keepLook?: boolean; // Pro Edit: jangan ubah warna/letterbox video (sudah disunting studio) — tambah kad & bunyi sahaja
 }
 
 async function probe(file: string): Promise<{ w: number; h: number; dur: number; audio: boolean }> {
@@ -120,7 +121,7 @@ function animText(st: TeaserStyle, a: number, b: number, text: string, x: number
 
 function buildAss(o: TeaserCardOpts, W: number, H: number, dur: number, times: { a: number; b: number }[]): string {
   const st = o.style, end = dur + TEASER_END_SEC;
-  const lb = st.grade.letterbox && W > H ? Math.round(H * 0.11) : 0;
+  const lb = st.grade.letterbox && W > H && !o.keepLook ? Math.round(H * 0.11) : 0;
   const L: string[] = [];
   // Tagline di atas footage: gelapkan footage, teks, potong pada shot seterusnya
   times.forEach(({ a, b }, k) => {
@@ -219,7 +220,7 @@ export async function renderTeaserCards(file: string, work: string, o: TeaserCar
   // Audio asal footage diperlahankan sedikit supaya muzik & bunyi teaser menonjol; dipanjangkan untuk kad hujung
   const base = p.audio ? `[0:a]aresample=44100,aformat=channel_layouts=stereo,volume=${o.baseVol ?? 0.75},apad=whole_dur=${total.toFixed(2)}[base]` : `[1:a]anull[base]`;
   const graph = [
-    `[0:v]scale=${W}:${H},setsar=1,${gradeFilter(o.style)},tpad=stop_mode=add:stop_duration=${TEASER_END_SEC}:color=black,subtitles='${esc(assFile)}':fontsdir='${esc(FONTS())}',format=yuv420p[v]`,
+    `[0:v]scale=${W}:${H},setsar=1,${o.keepLook ? "null" : gradeFilter(o.style)},tpad=stop_mode=add:stop_duration=${TEASER_END_SEC}:color=black,subtitles='${esc(assFile)}':fontsdir='${esc(FONTS())}',format=yuv420p[v]`,
     base,
     sfx,
     `[base]${events.map((_, k) => `[s${k}]`).join("")}amix=inputs=${events.length + 1}:normalize=0:duration=first,atrim=0:${total.toFixed(2)},alimiter=limit=0.95[a]`,

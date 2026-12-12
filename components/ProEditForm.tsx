@@ -19,6 +19,10 @@ export default function ProEditForm({ templates, genres, price }: { templates: P
   const t = fits.find((x) => x.id === tid) || null;
   const [up, setUp] = useState<{ k: number; pct: number } | null>(null);
   const [rights, setRights] = useState(false);
+  const [title, setTitle] = useState("");
+  const [taglines, setTaglines] = useState("");
+  const [release, setRelease] = useState("");
+  const [credit, setCredit] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [waiting, setWaiting] = useState<number | null>(null);
@@ -51,13 +55,13 @@ export default function ProEditForm({ templates, genres, price }: { templates: P
     x.send(f);
   }
 
-  const ready = !!t && !!genre && !!first && rights && !up;
+  const ready = !!t && !!genre && !!first && title.trim().length > 0 && rights && !up;
 
   async function go() {
     setBusy(true); setErr("");
     try {
       const r = await fetch("/api/capcut", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ template: t!.id, genre, video: first!.id, confirm: true }) });
+        body: JSON.stringify({ template: t!.id, genre, video: first!.id, title, taglines, release, credit, confirm: true }) });
       const d = await r.json();
       if (d.id && !d.error) router.push(`/projects/${d.id}`); else throw new Error(d.error || "Failed to send");
     } catch (e: any) { setErr(e.message); setBusy(false); }
@@ -91,7 +95,7 @@ export default function ProEditForm({ templates, genres, price }: { templates: P
 
         <section className="panel p-5">
           <p className="field-label">3 · Choose a pro template {shape && <span className="font-normal text-zinc-500">— {shape} templates{genre ? ` for ${genres.find((g) => g.id === genre)?.name}` : ""}</span>}</p>
-          {!genre || !shape ? <p className="text-sm text-zinc-500">Pick a genre and upload your first clip to see matching templates.</p>
+          {!genre || !shape ? <p className="text-sm text-zinc-500">Pick a genre and upload your video to see matching templates.</p>
             : !fits.length ? <p className="text-sm text-amber-200">No studio template for this genre in {shape} yet — try another genre, or use the ⚡ Instant teaser (it works with any shape).</p>
             : (
             <div className="grid gap-3 sm:grid-cols-3">
@@ -108,6 +112,28 @@ export default function ProEditForm({ templates, genres, price }: { templates: P
           )}
         </section>
 
+        <section className="panel space-y-4 p-5">
+          <p className="field-label">4 · Title cards <span className="font-normal text-zinc-500">— added to your finished trailer</span></p>
+          <div>
+            <label className="mb-1 block text-xs text-zinc-400">Film title <span className="text-red-300">*</span></label>
+            <input value={title} onChange={(e) => setTitle(e.target.value.slice(0, 60))} placeholder="e.g. HIKAYAT API" className="input" />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-zinc-400">Taglines — optional, one line each (up to 4), shown over your trailer</label>
+            <textarea value={taglines} onChange={(e) => setTaglines(e.target.value.slice(0, 300))} rows={3} placeholder={"e.g. ONE LEGEND\nONE LAST FIGHT"} className="input" />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs text-zinc-400">Release / date line</label>
+              <input value={release} onChange={(e) => setRelease(e.target.value.slice(0, 60))} placeholder="e.g. IN CINEMAS · RAYA 2027" className="input" />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-zinc-400">Presented by (optional)</label>
+              <input value={credit} onChange={(e) => setCredit(e.target.value.slice(0, 60))} placeholder="e.g. SWD STUDIOS PRESENTS" className="input" />
+            </div>
+          </div>
+          <p className="text-xs text-zinc-500">Your title appears on a cinematic end card (about 5 seconds) in the style of your genre. The template keeps its own look and music.</p>
+        </section>
       </div>
 
       <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
@@ -126,7 +152,7 @@ export default function ProEditForm({ templates, genres, price }: { templates: P
           <button type="button" onClick={go} disabled={!ready || busy} className="w-full rounded-xl bg-brand px-4 py-3 text-sm font-semibold text-white shadow-glow disabled:opacity-40">
             {busy ? "Sending…" : `🎬 Send to studio · ${price} credits`}
           </button>
-          {!ready && <p className="text-xs text-zinc-500">{!genre ? "Pick a genre." : !first ? "Upload your video." : !t ? "Choose a template." : !rights ? "Confirm you can use the video." : ""}</p>}
+          {!ready && <p className="text-xs text-zinc-500">{!genre ? "Pick a genre." : !first ? "Upload your video." : !t ? "Choose a template." : !title.trim() ? "Write your film title." : !rights ? "Confirm you can use the video." : ""}</p>}
         </div>
       </aside>
     </div>
