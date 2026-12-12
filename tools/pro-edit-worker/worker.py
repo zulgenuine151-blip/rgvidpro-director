@@ -112,12 +112,13 @@ def go_home():
 
 
 def count_cards():
+    # Kad dikenal pasti melalui tulisan NAMA di bawah gambar kecil (gambar boleh hampir hitam, cth template seram)
     (x0, y0), (dx, dy), per = UI["card_first_center"], UI["card_step"], UI["cards_per_row"]
     n = 0
     for i in range(per * 4):
         x, y = x0 + dx * (i % per), y0 + dy * (i // per)
-        im = np.array(pyautogui.screenshot(region=(x - 40, y - 25, 80, 50)).convert("L"), dtype=np.float32)
-        if im.std() < 6 and im.mean() < 40: break  # latar kosong = tiada kad lagi
+        label = np.array(pyautogui.screenshot(region=(x - 78, y + 52, 156, 22)).convert("L"))
+        if label.max() < 140: break  # tiada tulisan = tiada kad lagi
         n += 1
     return n
 
@@ -216,7 +217,10 @@ def replace_slots(paths):
 
 
 def unlocked(p):
-    try: os.rename(p, p); return True
+    # Fail boleh dibuka untuk ditulis = CapCut sudah selesai (os.rename ke nama sama SENTIASA gagal di Windows)
+    try:
+        with open(p, "ab"): pass
+        return True
     except OSError: return False
 
 

@@ -10,7 +10,9 @@ import { MEDIA_DIR } from "@/lib/media";
 import { probe } from "@/lib/editing";
 import { chargeCredits } from "@/lib/swdbot";
 import { loadFilmKey, dropFilmKey } from "@/lib/filmKeys";
-import { workerOk, PRO_PRICE } from "@/lib/capcutTemplates";
+import { workerOk, PRO_PRICE, GENRE_CARD_STYLE } from "@/lib/capcutTemplates";
+import { renderTeaserCards } from "@/lib/teaserCards";
+import { teaserStyle, TEASER_STYLES } from "@/lib/teaserStyles";
 import { proInput, displaySize } from "@/lib/proEdit";
 
 export const runtime = "nodejs";
@@ -37,6 +39,20 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     await rm(part, { force: true });
     console.log(`[pro-edit] #${id} wrong shape: got ${got.width}x${got.height}, want ${want}`);
     return NextResponse.json({ ok: false, error: `Video siap ${got.orientation} (${got.width}x${got.height}), sepatutnya ${want}` }, { status: 422 });
+  }
+  // Kad tajuk pengguna (tajuk, tagline, tarikh, "presented by") ditambah di atas video studio — warna asal dikekalkan
+  if (String(job.inputs.title || "").trim()) {
+    const style = teaserStyle(GENRE_CARD_STYLE[job.inputs.genreId as keyof typeof GENRE_CARD_STYLE] || "") || TEASER_STYLES[0];
+    try {
+      await renderTeaserCards(part, path.join(MEDIA_DIR, "tmp", `pro-cards-${id}`), {
+        style, title: String(job.inputs.title), lines: String(job.inputs.taglines || "").split("\n").filter(Boolean),
+        release: String(job.inputs.release || ""), credit: String(job.inputs.credit || ""), cuts: [], baseVol: 1, keepLook: true,
+      });
+    } catch (e: any) {
+      console.log(`[pro-edit] #${id} title cards failed: ${String(e?.message || e).slice(0, 300)}`);
+      await rm(part, { force: true });
+      return NextResponse.json({ ok: false, error: "Kad tajuk gagal ditambah" }, { status: 500 });
+    } finally { await rm(path.join(MEDIA_DIR, "tmp", `pro-cards-${id}`), { recursive: true, force: true }); }
   }
   const key = await loadFilmKey(id);
   let charged = 0;

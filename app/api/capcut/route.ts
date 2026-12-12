@@ -27,6 +27,9 @@ export async function POST(req: Request) {
   const t = proTemplate(String(b.template || ""));
   if (!t) return NextResponse.json({ error: "Choose a template" }, { status: 400 });
   const genre = PRO_GENRES.find((g) => g.id === b.genre);
+  const title = String(b.title || "").trim().slice(0, 60);
+  if (!title) return NextResponse.json({ error: "Write your film title" }, { status: 400 });
+  const lines = String(b.taglines || "").split(/\n+/).map((s) => s.trim()).filter(Boolean).slice(0, 4).map((s) => s.slice(0, 60));
   // Cara utama: SATU video pengguna, server potong kepada t.clips klip. (files[] masih diterima untuk keserasian.)
   const single = typeof b.video === "string" ? proInput(b.video) : null;
   const files: string[] = single ? [] : (Array.isArray(b.files) ? b.files : []).map(String);
@@ -53,8 +56,9 @@ export async function POST(req: Request) {
 
   const job = await createJob({
     template: t.id, model: "capcut-edit", prompt: `${t.name} — studio edit`, aspect: "16:9", owner,
-    inputs: { template: t.name, files: files.join(","), clips: String(t.clips), title: String(b.title || "").slice(0, 60),
-      genre: genre?.name || "", orientation: t.orientation, ...(single ? { prep: "1", source: String(b.video) } : {}) },
+    inputs: { template: t.name, files: files.join(","), clips: String(t.clips), title,
+      taglines: lines.join("\n"), release: String(b.release || "").trim().slice(0, 60), credit: String(b.credit || "").trim().slice(0, 60),
+      genre: genre?.name || "", genreId: genre?.id || "", orientation: t.orientation, ...(single ? { prep: "1", source: String(b.video) } : {}) },
   });
   // Kunci disimpan disulitkan sehingga video siap & dicaj (lib/filmKeys), kemudian dipadam
   await saveFilmKey(job.id, key);
