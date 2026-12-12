@@ -2,6 +2,7 @@
 // Boleh ditukar ke Postgres kemudian tanpa ubah API fungsi di bawah.
 import { mkdir, readFile, writeFile, rename } from "fs/promises";
 import path from "path";
+import { mirrorProOrder } from "./proOrderMirror";
 
 const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), "storage");
 const FILE = path.join(DATA_DIR, "jobs.json");
@@ -56,6 +57,7 @@ export function createJob(j: { template: string; model: string; prompt: string; 
     const job: Job = { id: ++s.seq, ...j, provider_job_id: null, status: "queued", progress: null, result_url: null, error: null, created_at: now, updated_at: now };
     s.jobs.push(job);
     if (s.jobs.length > 5000) s.jobs.splice(0, s.jobs.length - 5000);
+    mirrorProOrder({ ...job });
     return { ...job };
   });
 }
@@ -63,7 +65,7 @@ export function createJob(j: { template: string; model: string; prompt: string; 
 export function updateJob(id: number, f: Partial<Pick<Job, "provider_job_id" | "status" | "progress" | "result_url" | "error" | "credits" | "inputs" | "owner">>) {
   return locked((s) => {
     const job = s.jobs.find((x) => x.id === id);
-    if (job) Object.assign(job, f, { updated_at: new Date().toISOString() });
+    if (job) { Object.assign(job, f, { updated_at: new Date().toISOString() }); mirrorProOrder({ ...job }); }
   });
 }
 
