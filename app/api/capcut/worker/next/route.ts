@@ -13,7 +13,8 @@ export async function GET(req: Request) {
   if (!workerOk(req)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const jobs = (await listJobs(5000)).filter((j) => j.model === "capcut-edit").reverse(); // paling lama dahulu
   const now = Date.now();
-  const next = jobs.find((j) => j.status === "queued")
+  const ready = (j: any) => !j.inputs.prep; // satu video: tunggu sehingga klip siap dipotong
+  const next = jobs.find((j) => j.status === "queued" && ready(j))
     || jobs.find((j) => j.status === "processing" && now - new Date(j.updated_at).getTime() > STALE_MS && Number(j.inputs.tries || 0) < 2);
   if (!next) return NextResponse.json({ job: null });
   const t = proTemplate(next.template);
