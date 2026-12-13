@@ -1,6 +1,7 @@
 import { Film } from "lucide-react";
 import FilmForm from "@/components/FilmForm";
 import GradientText from "@/components/magic/GradientText";
+import TutorialPopup from "@/components/TutorialPopup";
 
 export default function FilemPage({ searchParams }: { searchParams: { cerita?: string; minit?: string } }) {
   const minutes = Number(searchParams.minit) || 3;
@@ -14,6 +15,7 @@ export default function FilemPage({ searchParams }: { searchParams: { cerita?: s
           Your story is split into connected 15- or 30-second scenes, characters are locked so they look the same, then every scene is generated and stitched into one film automatically.
         </p>
       </section>
+      <TutorialPopup />
       <FilmForm initialStory={(searchParams.cerita || "").slice(0, 60000)} initialMinutes={minutes} />
     </>
   );
