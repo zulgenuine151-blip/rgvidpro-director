@@ -35,7 +35,7 @@ export default function PromptBox() {
   const router = useRouter();
   const [text, setText] = useState("");
   const [mode, setMode] = useState<Mode>("bincang");
-  const [ai, setAi] = useState<Ai>("claude");
+  const ai: Ai = "chatgpt";
   const [images, setImages] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -103,12 +103,6 @@ export default function PromptBox() {
             <option value="bincang">Discuss first</option>
             <option value="terus">Generate now</option>
           </select>
-          {mode === "bincang" && (
-            <select value={ai} onChange={(e) => setAi(e.target.value as Ai)} className={sel} aria-label="AI">
-              <option value="claude">✳️ Claude</option>
-              <option value="chatgpt">◎ ChatGPT</option>
-            </select>
-          )}
           <span className="ml-auto hidden text-xs text-zinc-500 sm:inline">{mode === "bincang" ? "Opens in your AI account" : "Generated right here"}</span>
           <button
             type="button"

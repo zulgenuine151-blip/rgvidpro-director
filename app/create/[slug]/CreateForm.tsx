@@ -388,7 +388,6 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
             <p className="font-semibold">💬 Want to discuss it first?</p>
             <p className="mt-1 text-sm text-muted">Your own AI will ask questions, build the prompt and generate the video. <a href="/sambung" className="text-brand-2 underline-offset-4 hover:underline">How to connect</a></p>
             <div className="mt-4 grid gap-2">
-              <button type="button" className="btn-ghost" onClick={() => window.open(`https://claude.ai/new?q=${encodeURIComponent(buildBrief(tpl, vals, aspect, nereoOn && sound ? { sec: duration } : undefined))}`, "_blank")}>Discuss with Claude</button>
               <button type="button" className="btn-ghost" onClick={() => window.open(`https://chatgpt.com/?q=${encodeURIComponent(buildBrief(tpl, vals, aspect, nereoOn && sound ? { sec: duration } : undefined))}`, "_blank")}>Discuss with ChatGPT</button>
               <button type="button" className="btn-ghost" onClick={async () => { await navigator.clipboard.writeText(buildBrief(tpl, vals, aspect, nereoOn && sound ? { sec: duration } : undefined)); setCopied(true); setTimeout(() => setCopied(false), 2000); }}>{copied ? "✓ Copied" : "Copy instructions"}</button>
             </div>

@@ -237,7 +237,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
                       onChange={(e) => setA(q.key, q.key === "idea" ? clampWords(e.target.value) : e.target.value)}
                       onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && q.key !== "idea") { e.preventDefault(); setStep(Math.min(QUESTIONS.length - 1, step + 1)); } }} />
                   )}
-                  {q.key === "idea" && <><WordCount text={answers.idea || ""} />{isFullStory(answers) && <p className="mt-1 text-xs text-sky-300">Full story detected — the plot questions (opening, conflict, climax, ending) are now optional. Scenes will be split straight from your story. For very long stories, "Plan with Claude" will summarise it more neatly.</p>}</>}
+                  {q.key === "idea" && <><WordCount text={answers.idea || ""} />{isFullStory(answers) && <p className="mt-1 text-xs text-sky-300">Full story detected — the plot questions (opening, conflict, climax, ending) are now optional. Scenes will be split straight from your story. For very long stories, "Plan with ChatGPT" will summarise it more neatly.</p>}</>}
                   <div className="mt-3 flex justify-between">
                     <button type="button" disabled={step === 0} onClick={() => setStep(step - 1)} className="text-sm text-zinc-400 disabled:opacity-30">← Previous</button>
                     {step < QUESTIONS.length - 1
@@ -303,8 +303,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
             {freeMode
               ? <button type="button" disabled={!story.trim()} onClick={makeScenes} className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-3 py-2 text-sm font-semibold text-white shadow-glow disabled:opacity-40"><Sparkles className="h-4 w-4" /> Split into {n} scenes</button>
               : <button type="button" onClick={buildFromAnswers} className={cn("inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold", missing.length ? "bg-white/10 opacity-60" : "bg-brand text-white shadow-glow")}><Sparkles className="h-4 w-4" /> Build {n} scenes</button>}
-            <button type="button" onClick={() => window.open(`https://claude.ai/new?q=${encodeURIComponent(brief)}`, "_blank")} className="btn-ghost text-sm">Plan with Claude</button>
-            <button type="button" onClick={() => window.open(`https://chatgpt.com/?q=${encodeURIComponent(brief)}`, "_blank")} className="btn-ghost text-sm">ChatGPT</button>
+            <button type="button" onClick={() => window.open(`https://chatgpt.com/?q=${encodeURIComponent(brief)}`, "_blank")} className="btn-ghost text-sm">Plan with ChatGPT</button>
             <button type="button" onClick={() => setShowPaste(!showPaste)} className="btn-ghost text-sm">📋 Paste plan</button>
           </div>
         </div>
@@ -323,7 +322,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
           </div>
         )}
         {!scenes.length ? (
-          <p className="text-sm text-zinc-500">Answer the questions above, then press "Build scenes" — scenes follow an opening → conflict → twist → climax → ending structure, with transitions between scenes. For a deeper interview, press "Plan with Claude": your AI will ask questions one at a time, then paste the result here. Every scene can be edited.</p>
+          <p className="text-sm text-zinc-500">Answer the questions above, then press "Build scenes" — scenes follow an opening → conflict → twist → climax → ending structure, with transitions between scenes. For a deeper interview, press "Plan with ChatGPT": your AI will ask questions one at a time, then paste the result here. Every scene can be edited.</p>
         ) : (
           <ol className="space-y-3">
             <li className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/[.03] px-3 py-2 text-xs text-zinc-400">
