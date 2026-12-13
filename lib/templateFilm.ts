@@ -199,7 +199,8 @@ export async function startTemplateFilm(o: {
       console.log(`[song] film ${job.id}: ${sp2.map ? `${sp2.map.bpm} BPM` : "no beat map"}, ${sp2.start.toFixed(1)}–${(sp2.start + sp2.len).toFixed(1)}s, ${N} shots ${shots.map((x) => `${x.kind[0]}${x.cut.toFixed(1)}/${x.gen}`).join(" ")}`);
     }
     // Pilihan: satu lagu latar SWD Voice untuk keseluruhan video (drama dengan suara model)
-    if (o.music) for (const sc of film.scenes) sc.prompt = `${sc.prompt}\n${NO_MODEL_MUSIC}`;
+    // Model video TIDAK menjana muzik (kecuali Music Video yang guna lagu pengguna); muzik latar hanya dari SWD Music
+    if (!film.song) for (const sc of film.scenes) if (!sc.prompt.includes(NO_MODEL_MUSIC)) sc.prompt = `${sc.prompt}\n${NO_MODEL_MUSIC}`;
     if (o.music) film.cues = musicCues({ texts: [o.prompt.slice(0, 600)], secs: [total], whole: true });
     await saveFilm(film);
     const nn = film.scenes.length;
