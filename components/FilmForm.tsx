@@ -4,7 +4,7 @@ import { fmtRM, voiceRM, usdToRM } from "@/lib/voicePrice";
 import { musicCredits, sfxCredits } from "@/lib/swdPrice";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/cn";
-import NamedRefs, { slotsReady, type Slot } from "@/components/NamedRefs";
+import NamedRefs, { slotsReady, slotsProblem, type Slot } from "@/components/NamedRefs";
 import { BookOpen, Users, Clapperboard, Wallet, Film, Sparkles, X, Plus, ChevronDown } from "lucide-react";
 import { DIR_FIELDS, autoDirect, emptyDir, type Direction } from "@/lib/direction";
 import { speakerTurns } from "@/lib/shots";
@@ -158,7 +158,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
   async function submit() {
     // Gambar tempat wajib: semua babak dirakam di lokasi yang sama
     // Setiap watak & lokasi dalam cerita WAJIB ada gambar sendiri (muat naik atau dijana)
-    if (!slotsReady(cast) || !slotsReady(locs)) { setPlaceMiss(true); setErr(!cast.length || !locs.length ? "List at least one character and one location in step 2, each with a photo." : "Every character and location in step 2 needs a photo (upload or Create photo)."); document.getElementById("film-refs")?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+    if (!slotsReady(cast) || !slotsReady(locs)) { setPlaceMiss(true); setErr(slotsProblem(cast, locs)); document.getElementById("film-refs")?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
     const images = cast.map((x) => x.img!), places = locs.map((x) => x.img!);
     setBusy(true); setErr("");
     try {
