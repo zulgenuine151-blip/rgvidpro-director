@@ -3,14 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { PlayCircle, Volume2, X } from "lucide-react";
 
-const VIDEO_SRC = "/tutorial/tutorial.mp4";
-const POSTER_SRC = "/tutorial/poster.jpg";
+const VIDEO_SRC = "/tutorial/panduan-long-film.mp4";
+const POSTER_SRC = "/tutorial/panduan-poster.jpg";
 
 /**
  * Tutorial video popup. Opens every time the page loads (owner's request),
  * and can be reopened from the "Watch tutorial" button it renders.
  */
-export default function TutorialPopup({ title = "Video tutorial" }: { title?: string }) {
+export default function TutorialPopup({ title = "Panduan: Sambung API Key & MCP SWDBOT" }: { title?: string }) {
   const [open, setOpen] = useState(false);
   const [muted, setMuted] = useState(true);
   const videoRef = useRef<HTMLVideoElement>(null);
