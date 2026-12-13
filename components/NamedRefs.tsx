@@ -107,7 +107,8 @@ export default function NamedRefs({ chars, setChars, places, setPlaces, style = 
       {total === 0 && (
         <div className="space-y-2 rounded-2xl border border-white/[.08] bg-white/[.02] p-3">
           <p className="flex items-center gap-1.5 text-sm font-semibold"><ClipboardPaste className="h-4 w-4 text-brand-2" />Paste the CHARACTERS &amp; LOCATIONS list from ChatGPT / Claude</p>
-          <textarea value={paste} onChange={(e) => { typed.current = true; setPaste(e.target.value); }} rows={4} className="input text-xs" placeholder={"CHARACTERS:\nAINA — 26, cream hijab, blue baju kurung, white sneakers\nHAFIZ — 30, short hair, grey office shirt\nLOCATIONS:\nLiving room — small flat, brown sofa, TV by the window"} />
+          <textarea value={paste} onChange={(e) => { typed.current = true; setPaste(e.target.value); }}
+            onPaste={(e) => { const t = e.clipboardData.getData("text"); if (!typed.current && /CHARACTERS|LOCATIONS|WATAK|LOKASI/i.test(t)) { e.preventDefault(); typed.current = true; setPaste(t); } }} rows={4} className="input text-xs" placeholder={"CHARACTERS:\nAINA — 26, cream hijab, blue baju kurung, white sneakers\nHAFIZ — 30, short hair, grey office shirt\nLOCATIONS:\nLiving room — small flat, brown sofa, TV by the window"} />
           <button type="button" onClick={() => fill(paste)} disabled={!paste.trim()} className="rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40">Make photo slots</button>
         </div>
       )}

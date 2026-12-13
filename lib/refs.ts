@@ -82,6 +82,8 @@ function item(raw: string): CastItem | null {
 export function parseCast(text: string): { chars: CastItem[]; places: CastItem[] } {
   const chars: CastItem[] = [], places: CastItem[] = [];
   let cur: CastItem[] | null = null;
+  // Tajuk yang tercantum pada hujung baris lain (contoh teks lama + tampal): "…roomCHARACTERS:" → baris baharu
+  text = text.replace(/([^\n])((?:CHARACTERS|LOCATIONS|WATAK|LOKASI)\s*:)/g, "$1\n$2");
   for (const line of text.split(/\r?\n/)) {
     const h = HEAD.exec(line);
     if (h) {
