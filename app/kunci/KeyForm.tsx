@@ -9,16 +9,21 @@ export default function KeyForm() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
-  const load = () => fetch("/api/key", { cache: "no-store" }).then((r) => r.json()).then(setSt);
+  const load = () => fetch("/api/key", { cache: "no-store" }).then((r) => r.json()).then(setSt).catch(() => setSt({ connected: false, error: "Can't check the key right now. Refresh to try again." }));
   useEffect(() => { load(); }, []);
 
   async function save() {
     setBusy(true); setErr("");
-    const r = await fetch("/api/key", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key }) });
-    const d = await r.json();
-    setBusy(false);
-    if (!r.ok) { setErr(d.error || "Failed"); return; }
-    setKey(""); await load(); router.refresh();
+    try {
+      const r = await fetch("/api/key", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key }) });
+      const d = await r.json().catch(() => ({ error: `Server busy (${r.status}). Try again.` }));
+      if (!r.ok) { setErr(d.error || "Failed"); return; }
+      setKey(""); await load().catch(() => {}); router.refresh();
+    } catch {
+      setErr("Connection problem — check your internet and try again.");
+    } finally {
+      setBusy(false);
+    }
   }
   async function remove() {
     await fetch("/api/key", { method: "DELETE" }); await load(); router.refresh();
