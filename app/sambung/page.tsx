@@ -34,7 +34,7 @@ export default function Sambung() {
       <h2>How to use</h2>
       <ol>
         <li>Pick any <Link href="/">template</Link> and fill in what you know (you can leave fields empty).</li>
-        <li>Press <b>Discuss with Claude</b> or <b>Discuss with ChatGPT</b>. The video director instructions will open in your account.</li>
+        <li>Press <b>Discuss with ChatGPT</b>. The video director instructions will open in your account.</li>
         <li>Answer the AI's questions, confirm the prompt, and the video will be generated.</li>
       </ol>
       <p className="text-sm text-muted">Credits and usage limits follow your own SWDBOT API key. Don't share your key with others.</p>

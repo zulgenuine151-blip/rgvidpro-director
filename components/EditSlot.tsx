@@ -373,8 +373,7 @@ export default function EditSlot({ projects, initial }: { projects: { id: number
                 className="rounded-xl bg-gradient-to-r from-brand to-brand-2 px-5 py-3 font-bold text-white disabled:opacity-40">
                 {busy ? "Starting…" : smart ? `✨ Smart edit this part (≈${smartCost} credits @ ${res})` : `✂️ Generate edit${chosen?.credits != null ? ` (≈${cr(chosen.credits)} credits${chosen.resolution ? ` @ ${chosen.resolution}` : ""})` : ""}`}
               </button>
-              <button className="btn-ghost" onClick={() => window.open(`https://claude.ai/new?q=${encodeURIComponent(brief)}`, "_blank")}>Discuss with Claude first</button>
-              <button className="btn-ghost" onClick={() => window.open(`https://chatgpt.com/?q=${encodeURIComponent(brief)}`, "_blank")}>ChatGPT</button>
+              <button className="btn-ghost" onClick={() => window.open(`https://chatgpt.com/?q=${encodeURIComponent(brief)}`, "_blank")}>Discuss with ChatGPT first</button>
             </div>
           </div>
         )}
