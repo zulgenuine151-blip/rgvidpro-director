@@ -13,7 +13,7 @@ import { cn } from "@/lib/cn";
 import ShimmerButton from "@/components/magic/ShimmerButton";
 import RefImages from "@/components/RefImages";
 import CastPlaceRefs from "@/components/CastPlaceRefs";
-import NamedRefs, { slotsReady, type Slot } from "@/components/NamedRefs";
+import NamedRefs, { slotsReady, slotsProblem, type Slot } from "@/components/NamedRefs";
 import { PLACE_REQUIRED, NO_PLACE_SLOT, NO_SWD_VOICE } from "@/lib/refs";
 import Icon3D from "@/components/Icon3D";
 import { TEMPLATE_DURATIONS, templateLayout, durLabel } from "@/lib/shots";
@@ -175,7 +175,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (noVoice && (!slotsReady(cast) || !slotsReady(locs))) { setPlaceMiss(true); setErr(!cast.length || !locs.length ? "List at least one character and one location, each with a photo." : "Every character and location needs a photo (upload or Create photo)."); document.getElementById("tpl-refs")?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+    if (noVoice && (!slotsReady(cast) || !slotsReady(locs))) { setPlaceMiss(true); setErr(slotsProblem(cast, locs)); document.getElementById("tpl-refs")?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
     if (!noVoice && placeReq && !places.length) { setPlaceMiss(true); setErr("Please upload a location photo so every shot stays in the same place."); document.getElementById("tpl-refs")?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
     setBusy(true); setErr("");
     try {
