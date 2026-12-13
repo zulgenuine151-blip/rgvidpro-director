@@ -79,7 +79,13 @@ function item(raw: string): CastItem | null {
   const desc = (m ? [m[2], m[3]].filter(Boolean).join(", ") : s.slice(name.length).replace(/^[\s,.:—–-]+/, "")).trim();
   return { name, desc: desc.slice(0, 400) };
 }
+/** Buang pagar kotak kod ``` (dan label kotak) jika pengguna tersalin seluruh jawapan ChatGPT/Claude. */
+export function stripFences(text: string): string {
+  return text.split("\n").filter((l) => !/^\s*```[\w-]*\s*$/.test(l)).join("\n").replace(/^\s*(?:PROMPT|CAST|DIALOGUE|SCENE PLAN(?: \(part \d+\))?)\s*:?\s*$/gim, "").trim();
+}
+
 export function parseCast(text: string): { chars: CastItem[]; places: CastItem[] } {
+  text = stripFences(text);
   const chars: CastItem[] = [], places: CastItem[] = [];
   let cur: CastItem[] | null = null;
   // Tajuk yang tercantum pada hujung baris lain (contoh teks lama + tampal): "…roomCHARACTERS:" → baris baharu

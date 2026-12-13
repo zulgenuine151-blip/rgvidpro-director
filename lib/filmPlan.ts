@@ -293,6 +293,9 @@ export function claudeBrief(o: { title: string; story: string; character: string
     "HAFIZ — <...>",
     "LOCATIONS: (one per line, every place used in the scenes)",
     "Living room — <type of place, layout, furniture, props, colours, time of day>",
+    "COPY-READY OUTPUT: when you write the final plan, put it inside ONE code block (``` … ```) labelled \"SCENE PLAN\" — all SCENE lines, then CHARACTERS and LOCATIONS — so I can press the Copy button. Put ONLY the plan inside the code block (no explanations or markdown like ** inside it). Above the block write: \"Copy this whole block into Director → Paste plan\".",
+    "If the plan is too long for one reply, put each part in its own code block labelled \"SCENE PLAN (part 1)\", \"SCENE PLAN (part 2)\"… and tell me to paste all parts one after another into the same Paste plan box.",
+    "After the plan, also give the CHARACTERS and LOCATIONS lines again in a separate code block labelled \"CAST\", with the heading \"Copy this into Director → Paste the CHARACTERS & LOCATIONS list (only if the photo slots are empty)\".",
     "I will paste this result at https://director.rgvidpro.com/filem (Paste plan button).",
   ].filter((x) => x !== "").join("\n");
 }
