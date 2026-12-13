@@ -8,7 +8,7 @@ export default function Sambung() {
       <h1>Connect your ChatGPT / Claude</h1>
       <p>
         By connecting <b>SWDBOT Omni</b> to your own AI account, you can chat with ChatGPT or Claude as usual.
-        Your AI will ask what you want, build the prompt, and generate a 15-second video using your SWDBOT API key.
+        Your AI asks what you want, one question at a time, and builds the full prompt. You paste it back into SWD Vid Pro Director and generate the video here, with your own Swdbot API key.
       </p>
 
       <h2>What you need</h2>
@@ -27,15 +27,18 @@ export default function Sambung() {
 
       <h2>ChatGPT</h2>
       <ol>
-        <li>Add <code>https://omni.swdbot.io/mcp</code> as a custom app/connector in ChatGPT settings (depends on your plan and account settings).</li>
-        <li>If your ChatGPT can't connect MCP yet, no problem: ChatGPT will still help build the prompt, and you paste the result into <Link href="/create/prompt-sendiri">Custom Prompt</Link>.</li>
+        <li>In ChatGPT open <b>Plugins → Add → Add custom MCP server</b>.</li>
+        <li>Name: <code>SWDBOT</code>. Server URL: <code>https://swdbot.io/mcp</code>. Authentication: <b>OAuth</b>. Tick <b>I understand</b> and press <b>Create as a plugin</b>.</li>
+        <li>Press <b>Continue to SWDBOT</b>, sign in with Google (same account as swdbot.io) and press <b>Authorize</b>.</li>
+        <li>No MCP yet? No problem: ChatGPT still builds the prompt — it just can't check the live model list and prices.</li>
       </ol>
 
       <h2>How to use</h2>
       <ol>
         <li>Pick any <Link href="/">template</Link> and fill in what you know (you can leave fields empty).</li>
         <li>Press <b>Discuss with ChatGPT</b>. The video director instructions will open in your account.</li>
-        <li>Answer the AI's questions, confirm the prompt, and the video will be generated.</li>
+        <li>Answer the AI's questions one by one and confirm the prompt.</li>
+        <li>Copy the PROMPT into the template's first box, paste the CAST list into <b>Paste the CHARACTERS &amp; LOCATIONS list</b>, add a photo for each slot, then press <b>Generate Video</b>.</li>
       </ol>
       <p className="text-sm text-muted">Credits and usage limits follow your own SWDBOT API key. Don't share your key with others.</p>
     </div>

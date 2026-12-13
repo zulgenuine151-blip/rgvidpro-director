@@ -59,7 +59,7 @@ function buildBrief(tpl: Tpl, vals: Record<string, string>, aspect: string, voic
     info,
     ``,
     `How to work:`,
-    `1. Ask me at most 3 short questions to fill in what's missing. Don't ask about technical details.`,
+    `1. Ask me at most 3 short questions to fill in what's missing — ONE question per message. Wait for my answer before asking the next one, and don't write the prompt until I've answered them all. Don't ask about technical details.`,
     `2. Write one English video prompt (max 1,500 characters) based on this outline, replacing every {{...}} with my details and refining it to fit my story:`,
     `"""${tpl.skeleton}"""`,
     `   15-second video, ${ratio} ratio. Split it into 2-3 shots with clear camera movement.`,
@@ -78,9 +78,9 @@ function buildBrief(tpl: Tpl, vals: Record<string, string>, aspect: string, voic
       `   Place name — type of place, layout, furniture, props, colours, time of day`,
       `   Use exactly these names in the prompt and dialogue. Keep it to the few characters and 1–3 places the video really needs.`,
     ] : []),
-    `3. Show me the prompt and ask for my confirmation.`,
-    `4. Once I agree: if the SWDBOT Omni tool (generate_video) is available, call generate_video with ratio "${ratio}" and resolution "1080p", wait with wait_for_job, then give me the link from get_result_link. If I attach images, use them as references (i2v mode).`,
-    `   If that tool isn't available, give the final prompt in one code block so I can paste it at https://director.rgvidpro.com/create/prompt-sendiri`,
+    `3. Give the final prompt in one code block labelled PROMPT${NO_SWD_VOICE.has(tpl.slug) ? ", then the CAST code block" : ""}, and ask for my confirmation.`,
+    `4. Do NOT generate the video or any image yourself, even if a SWDBOT tool is connected — the video is generated in SWD Vid Pro Director. If a SWDBOT tool is connected you may use it only to check which video models are available and their credit prices, and suggest one.`,
+    `5. When I agree, tell me the next steps in Director: paste PROMPT into the "${tpl.fields.find((f) => f.type === "textarea")?.label || "first"}" box${NO_SWD_VOICE.has(tpl.slug) ? `, paste CAST into "Paste the CHARACTERS & LOCATIONS list", press Make photo slots, add a photo for each slot (upload or Create photo)` : ""}, then press Generate Video.`,
   ].join("\n");
 }
 
@@ -219,7 +219,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
             <div key={f.key}>
               <label className="field-label">{f.type === "image" && tpl.slug !== "photo-animate" ? (placeSlot ? "Character, product & location photos" : "Character & product photos") : f.label}{f.required && <span className="text-brand"> *</span>}</label>
               {f.type === "text" && <input className="input" value={vals[f.key]} placeholder={f.placeholder} onChange={(e) => set(f.key, e.target.value)} maxLength={200} />}
-              {f.type === "textarea" && <textarea className="input min-h-[110px]" rows={f.key === "prompt" ? 8 : 3} value={vals[f.key]} placeholder={f.placeholder} onChange={(e) => set(f.key, e.target.value)} maxLength={f.key === "prompt" ? 4000 : 500} />}
+              {f.type === "textarea" && <textarea className="input min-h-[110px]" rows={f.key === "prompt" ? 8 : 3} value={vals[f.key]} placeholder={f.placeholder} onChange={(e) => set(f.key, e.target.value)} maxLength={f.key === "prompt" || f.key === tpl.fields.find((x) => x.type === "textarea")?.key ? 4000 : 500} />}
               {f.type === "select" && !f.cards && chips(f.options!.map((o) => [o, o]), vals[f.key], (v) => set(f.key, v))}
               {f.type === "select" && f.cards && (
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -386,7 +386,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
         {tpl.skeleton && (
           <div className="panel border-dashed border-brand/30 p-5">
             <p className="font-semibold">💬 Want to discuss it first?</p>
-            <p className="mt-1 text-sm text-muted">Your own AI will ask questions, build the prompt and generate the video. <a href="/sambung" className="text-brand-2 underline-offset-4 hover:underline">How to connect</a></p>
+            <p className="mt-1 text-sm text-muted">ChatGPT asks you a few questions one at a time and builds the prompt (and CAST list) — then paste it back here and press Generate Video. <a href="/sambung" className="text-brand-2 underline-offset-4 hover:underline">How to connect</a></p>
             <div className="mt-4 grid gap-2">
               <button type="button" className="btn-ghost" onClick={() => window.open(`https://chatgpt.com/?q=${encodeURIComponent(buildBrief(tpl, vals, aspect, nereoOn && sound ? { sec: duration } : undefined))}`, "_blank")}>Discuss with ChatGPT</button>
               <button type="button" className="btn-ghost" onClick={async () => { await navigator.clipboard.writeText(buildBrief(tpl, vals, aspect, nereoOn && sound ? { sec: duration } : undefined)); setCopied(true); setTimeout(() => setCopied(false), 2000); }}>{copied ? "✓ Copied" : "Copy instructions"}</button>

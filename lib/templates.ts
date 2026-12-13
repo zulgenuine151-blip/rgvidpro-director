@@ -58,6 +58,15 @@ const opt = (txt: string | undefined, pre = "") => (txt && txt.trim() ? `${pre}$
 
 const QUALITY = "Smooth natural motion, coherent anatomy, stable consistent subject, high detail, no text artifacts, no watermark.";
 
+// Prompt lengkap yang ditampal dari ChatGPT ke kotak cerita utama: guna terus, jangan dibalut semula dengan rangka template
+export function isFullPrompt(text: string): boolean {
+  const t = (text || "").trim();
+  return t.length >= 300 && (/\bSHOT\s*1\b/i.test(t) || /\(0\s*[–-]\s*\d+\s*s\)/i.test(t) || /\b(9:16|16:9)\b/.test(t) && /\b(dolly|push-in|close-up|tracking|camera)\b/i.test(t));
+}
+export function mainField(t: { fields: { key: string; type: string }[] }): string | null {
+  return t.fields.find((f) => f.type === "textarea")?.key || null;
+}
+
 const ORIGINALS: Template[] = [
   {
     slug: "product-ad",

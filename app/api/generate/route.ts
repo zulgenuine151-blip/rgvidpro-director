@@ -1,6 +1,7 @@
 import { elKey } from "@/lib/elevenlabs";
 import { NextResponse } from "next/server";
-import { getTemplate, localizeInputs, MODEL_CHOICES } from "@/lib/templates";
+import { getTemplate, localizeInputs, MODEL_CHOICES, isFullPrompt, mainField } from "@/lib/templates";
+const QUALITY_TAIL = "Smooth natural motion, coherent anatomy, stable consistent subject, high detail, no text artifacts, no watermark.";
 import { generate, uploadImage, videoModels, audioRefParam } from "@/lib/swdbot";
 import { publicOrigin } from "@/lib/publicAudio";
 import { createJob, updateJob } from "@/lib/db";
@@ -36,7 +37,7 @@ export async function POST(req: Request) {
     const inputs: Record<string, string> = {};
     for (const f of t.fields) {
       if (f.type === "image") continue; // gambar dihantar dalam body.images
-      const v = typeof body.inputs?.[f.key] === "string" ? body.inputs[f.key].slice(0, f.key === "prompt" ? 4000 : 600) : "";
+      const v = typeof body.inputs?.[f.key] === "string" ? body.inputs[f.key].slice(0, f.key === "prompt" || f.type === "textarea" ? 4000 : 600) : "";
       if (f.required && !v.trim()) return NextResponse.json({ error: `Please fill in: ${f.label}` }, { status: 400 });
       inputs[f.key] = v;
     }
@@ -101,7 +102,8 @@ export async function POST(req: Request) {
     // Lagu rujukan (Music Video): link YouTube untuk didengar sahaja (pemain rasmi dibenam) — tiada muat turun
     const ytId = t.slug === "music-video" ? youtubeId(String(body.refSong || "")) : null;
     const textInputs = { ...inputs, ...(images.length ? { refs: String(images.length) } : {}), ...(ar.places ? { place: String(ar.places) } : {}), ...(ytId ? { refSong: `https://www.youtube.com/watch?v=${ytId}` } : {}) };
-    let prompt = t.buildPrompt(localizeInputs(t, inputs));
+    const mk = mainField(t), pasted = mk ? (inputs[mk] || "").trim() : "";
+    let prompt = mk && isFullPrompt(pasted) ? (/no watermark/i.test(pasted) ? pasted : `${pasted} ${QUALITY_TAIL}`) : t.buildPrompt(localizeInputs(t, inputs));
     // Satu shot: peraturan watak & tempat terus dalam prompt (berbilang shot: ditambah pada setiap shot oleh templateFilm)
     if (!(plan.multi && info) && ar.urls.length && t.slug !== "photo-animate") prompt += " " + refRules(ar.chars, ar.places, true, charNames?.slice(0, ar.chars), placeNames?.slice(0, ar.places));
     // Semak baki kredit Swdbot dahulu — tiada job "failed" untuk akaun tanpa kredit yang cukup
