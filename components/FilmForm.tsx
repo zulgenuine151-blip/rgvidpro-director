@@ -5,6 +5,7 @@ import { musicCredits, sfxCredits } from "@/lib/swdPrice";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/cn";
 import NamedRefs, { slotsReady, slotsProblem, type Slot } from "@/components/NamedRefs";
+import { stripFences } from "@/lib/refs";
 import { BookOpen, Users, Clapperboard, Wallet, Film, Sparkles, X, Plus, ChevronDown } from "lucide-react";
 import { DIR_FIELDS, autoDirect, emptyDir, type Direction } from "@/lib/direction";
 import { speakerTurns } from "@/lib/shots";
@@ -132,26 +133,27 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
     setErr(""); setBriefPasted(false); setScenes(s2, l2, autoAll(s2)); setShowPaste(false); setAgree(false);
   }
   function importPaste() {
-    if (isBriefText(paste)) {
+    const txt = stripFences(paste); // kotak kod ChatGPT/Claude disalin bersama pagar ``` → buang
+    if (isBriefText(txt)) {
       // User tertampal brief (arahan untuk Claude), bukan jawapan Claude
-      const b = storyFromBrief(paste);
+      const b = storyFromBrief(txt);
       if (b.characters && !character.trim()) setCharacter(b.characters.slice(0, 1500));
       setBriefPasted(true);
       setErr("This is the BRIEF for Claude/ChatGPT, not the scene plan. Paste it into Claude or ChatGPT, answer its questions, then paste the SCENE 1 … SCENE " + n + " it writes back here.");
       return;
     }
-    const { scenes: got, lines: gotLines, dirs: gotDirs } = parseScript(paste);
-    const w = /^\s*[*#-]*\s*(?:watak|characters?)\s*[*]*\s*[:\-–]\s*[*]*\s*(.+)$/im.exec(paste);
+    const { scenes: got, lines: gotLines, dirs: gotDirs } = parseScript(txt);
+    const w = /^\s*[*#-]*\s*(?:watak|characters?)\s*[*]*\s*[:\-–]\s*[*]*\s*(.+)$/im.exec(txt);
     if (w && !character.trim()) setCharacter(w[1].trim());
     if (got.length < 2) {
       // Tiada "SCENE 1:" — anggap ia cerita penuh (cth jalan cerita dari Claude/ChatGPT) dan pecahkan kepada babak
-      const body = paste.replace(/^\s*[*#-]*\s*(?:watak|characters?)\s*[*]*\s*[:\-–].*$/gim, "").trim();
+      const body = txt.replace(/^\s*[*#-]*\s*(?:watak|characters?)\s*[*]*\s*[:\-–].*$/gim, "").trim();
       if (wordCount(body) < 30) { setErr("No scenes detected. Paste a plan with 'SCENE 1:', 'SCENE 2:'… or paste the full story (at least 30 words)."); return; }
       scenesFromStory(body);
       return;
     }
     if (gotLines.some(Boolean) && !wantsDialog(answers)) setA("dialog", "Dialogue + narration");
-    setPlanText(paste);
+    setPlanText(txt);
     setErr(""); setScenes(got, gotLines, autoAll(got).map((a, i) => ({ ...a, ...Object.fromEntries(Object.entries(gotDirs[i] || {}).filter(([, v]) => v)) }))); setMinutes(Math.min(MAX_MINUTES, Math.max(1, Math.round((got.length * sec) / 60)))); setShowPaste(false); setAgree(false);
   }
 

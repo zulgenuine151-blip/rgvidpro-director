@@ -14,6 +14,7 @@ import ShimmerButton from "@/components/magic/ShimmerButton";
 import RefImages from "@/components/RefImages";
 import CastPlaceRefs from "@/components/CastPlaceRefs";
 import NamedRefs, { slotsReady, slotsProblem, type Slot } from "@/components/NamedRefs";
+import { stripFences } from "@/lib/refs";
 import { PLACE_REQUIRED, NO_PLACE_SLOT, NO_SWD_VOICE } from "@/lib/refs";
 import Icon3D from "@/components/Icon3D";
 import { TEMPLATE_DURATIONS, templateLayout, durLabel } from "@/lib/shots";
@@ -78,9 +79,9 @@ function buildBrief(tpl: Tpl, vals: Record<string, string>, aspect: string, voic
       `   Place name — type of place, layout, furniture, props, colours, time of day`,
       `   Use exactly these names in the prompt and dialogue. Keep it to the few characters and 1–3 places the video really needs.`,
     ] : []),
-    `3. Give the final prompt in one code block labelled PROMPT${NO_SWD_VOICE.has(tpl.slug) ? ", then the CAST code block" : ""}, and ask for my confirmation.`,
+    `3. Give the final prompt in one code block labelled PROMPT${NO_SWD_VOICE.has(tpl.slug) ? ", then the CAST code block" : ""}, and ask for my confirmation. Every part I must copy goes in its OWN code block (so I can press the Copy button), with a short heading above it saying exactly where to paste it in Director, e.g. "Copy this into the ${tpl.fields.find((f) => f.type === "textarea")?.label || "prompt"} box". Put ONLY the text to paste inside each code block — no explanations, notes or markdown inside it.`,
     `4. Do NOT generate the video or any image yourself, even if a SWDBOT tool is connected — the video is generated in SWD Vid Pro Director. If a SWDBOT tool is connected you may use it only to check which video models are available and their credit prices, and suggest one.`,
-    `5. When I agree, tell me the next steps in Director: paste PROMPT into the "${tpl.fields.find((f) => f.type === "textarea")?.label || "first"}" box${NO_SWD_VOICE.has(tpl.slug) ? `, paste CAST into "Paste the CHARACTERS & LOCATIONS list", press Make photo slots, add a photo for each slot (upload or Create photo)` : ""}, then press Generate Video.`,
+    `5. When I agree, repeat the final code block(s) once more (unchanged) so they are easy to copy, then tell me the next steps in Director: paste PROMPT into the "${tpl.fields.find((f) => f.type === "textarea")?.label || "first"}" box${NO_SWD_VOICE.has(tpl.slug) ? `, paste CAST into "Paste the CHARACTERS & LOCATIONS list", press Make photo slots, add a photo for each slot (upload or Create photo)` : ""}, then press Generate Video.`,
   ].join("\n");
 }
 
@@ -182,7 +183,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
       const r = await fetch("/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ template: tpl.slug, inputs: vals, ...(noVoice ? { images: cast.map((x) => x.img), places: locs.map((x) => x.img), charNames: cast.map((x) => x.name.trim()), placeNames: locs.map((x) => x.name.trim()) } : { images, places: placeSlot ? places : [] }), model, aspect, duration, resolution: genRes, sound: !noVoice && !!nereoOn && sound, dialog: !noVoice && sound ? dialog : "", music: noVoice && music && !!(nereoOn || elOn), ...(tpl.slug === "music-video" && refId ? { refSong: refSong.trim() } : {}),
+        body: JSON.stringify({ template: tpl.slug, inputs: Object.fromEntries(Object.entries(vals).map(([k, v]) => [k, typeof v === "string" ? stripFences(v) : v])), ...(noVoice ? { images: cast.map((x) => x.img), places: locs.map((x) => x.img), charNames: cast.map((x) => x.name.trim()), placeNames: locs.map((x) => x.name.trim()) } : { images, places: placeSlot ? places : [] }), model, aspect, duration, resolution: genRes, sound: !noVoice && !!nereoOn && sound, dialog: !noVoice && sound ? dialog : "", music: noVoice && music && !!(nereoOn || elOn), ...(tpl.slug === "music-video" && refId ? { refSong: refSong.trim() } : {}),
           ...(songOn && song ? { song: song.data, songPart, lyrics: lyrics === "off" ? undefined : lyrics, lyricsText: lyrics === "off" ? undefined : lyricsText, myVoice } : {}) }),
       });
       const d = await r.json();
