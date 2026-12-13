@@ -131,10 +131,8 @@ export async function POST(req: Request) {
     // Muzik latar: hidup secara lalai jika kunci SWD Music (ElevenLabs) disambung, kecuali pengguna mematikannya
     // Muzik latar Long Film: SWD Music sahaja (tiada SWD Voice)
     const musicOn = b.music !== false && !!elKey();
-    if (musicOn) {
-      // Muzik latar datang daripada SWD Voice: arahkan model video supaya TIDAK menjana muzik sendiri
-      for (const sc of film.scenes) sc.prompt = `${sc.prompt}\n${NO_MODEL_MUSIC}`;
-    }
+    // Model video TIDAK PERNAH menjana muzik: muzik latar hanya daripada SWD Music (ElevenLabs), atau tiada muzik langsung
+    for (const sc of film.scenes) if (!sc.prompt.includes(NO_MODEL_MUSIC)) sc.prompt = `${sc.prompt}\n${NO_MODEL_MUSIC}`;
     if (musicOn) film.cues = musicCues({ texts: film.scenes.map((x) => x.text), secs: film.scenes.map((x) => x.sec || sec), context, musics: film.scenes.map((x) => x.dir?.music) });
     await saveFilm(film);
     await updateJob(job.id, { status: "processing", progress: 1, error: `Scene 0/${S.length} done · starting…${S.length > scenes.length ? ` (${S.length - scenes.length} extra shot(s): scenes where two characters talk were split so each speaker gets their own shot)` : ""}` });

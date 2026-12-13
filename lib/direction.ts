@@ -137,7 +137,7 @@ export function directionPrompt(d?: Partial<Direction>, audio = true) {
     d.acting?.trim() && `Performance & blocking: ${d.acting.trim()}.`,
     d.vfx?.trim() && !/^(none|tiada|-)/i.test(d.vfx.trim()) && `Visual effects: ${d.vfx.trim()}.`,
     audio && d.sfx?.trim() && `Sound design: ${d.sfx.trim()}.`,
-    audio && d.music?.trim() && `Music: ${d.music.trim()}.`,
+    // Muzik TIDAK dihantar kepada model video — muzik latar hanya dari SWD Music (ElevenLabs), guna nota ini
   ].filter(Boolean);
   return p.length ? `Director's notes — ${p.join(" ")}` : "";
 }
@@ -187,6 +187,6 @@ export function audioPrompt(o: { sec: number; text: string; line?: string; dir?:
     speech.length ? `Dialogue (natural native pronunciation for the language, emotion matching the scene; say only these lines, each inside its time window):\n${speech.join("\n")}` : "No speech in this scene.",
     o.voiceNotes?.trim() ? `Keep every character's voice identical in all scenes: ${o.voiceNotes.trim().slice(0, 400)}` : "",
     o.dir?.sfx?.trim() ? `Sound effects & ambience: ${o.dir.sfx.trim()}.` : "Subtle natural ambience and foley.",
-    o.dir?.music?.trim() ? `Music: ${o.dir.music.trim()}, kept under the dialogue.` : "",
+    "No music, no score, no song — voices, sound effects and ambience only (music is added separately).",
   ].filter(Boolean).join("\n").slice(0, 3000);
 }
