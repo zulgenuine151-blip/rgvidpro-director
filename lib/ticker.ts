@@ -3,7 +3,7 @@
 import { filmTick } from "./film";
 import { getJob } from "./db";
 import { filmKeyIds, loadFilmKey, dropFilmKey } from "./filmKeys";
-import { withKey, ownerOf } from "./userkey";
+import { withKey, ownerOf, ADMIN_OWNERS } from "./userkey";
 
 const EVERY_MS = 20000;
 let running = false;
@@ -19,7 +19,9 @@ async function sweep() {
       const live = job && job.template === "long-film" && (job.status === "queued" || job.status === "processing");
       if (!live) { await dropFilmKey(id); continue; }
       const key = await loadFilmKey(id);
-      if (!key || (job.owner && job.owner !== ownerOf(key))) { await dropFilmKey(id); continue; }
+      // Kunci pentadbir dibenarkan untuk job yang dicuba semula oleh pentadbir (adminDrive)
+      const adminOk = !!key && job.inputs?.adminDrive === "1" && ADMIN_OWNERS.has(ownerOf(key));
+      if (!key || (job.owner && job.owner !== ownerOf(key) && !adminOk)) { await dropFilmKey(id); continue; }
       // Tidak ditunggu: filem yang sedang dicantum (ffmpeg) tidak menghalang filem lain
       void withKey(key, () => filmTick(id)).catch((e) => console.log(`[ticker] film ${id}: ${e?.message || e}`));
     }
