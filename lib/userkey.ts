@@ -36,7 +36,7 @@ export const NO_KEY = "Please connect your Swdbot API key first (🔑 API Key me
 // ── Kunci pembekal (bukan Swdbot): HANYA pentadbir yang tetapkan, melalui pemboleh ubah persekitaran (Coolify).
 // Pengguna biasa tidak boleh memasukkan kunci ini. Semasa peralihan, kunci lama dalam cookie pelayar
 // pentadbir masih diterima supaya sistem tidak terhenti sebelum env ditetapkan.
-const ADMIN_OWNERS = new Set((process.env.ADMIN_OWNERS || "e0f29bea07f4b5e29ac8e45b").split(/[,\s]+/).filter(Boolean).concat(LEGACY ? [LEGACY] : []));
+export const ADMIN_OWNERS = new Set((process.env.ADMIN_OWNERS || "e0f29bea07f4b5e29ac8e45b").split(/[,\s]+/).filter(Boolean).concat(LEGACY ? [LEGACY] : []));
 export const isAdmin = () => { const o = currentOwner(); return !!o && ADMIN_OWNERS.has(o); };
 export function houseKey(envNames: string[], cookieName: string): string | null {
   for (const n of envNames) { const v = cleanKey(process.env[n] || ""); if (v.length >= 12) return v; }
