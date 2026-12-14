@@ -16,6 +16,6 @@ export async function GET(req: Request) {
     lipsync: f.lipsync ?? null, song: !!f.song, songVocals: !!f.songVocals, songInfo: f.songInfo ?? null, lyrics: !!(f.lyrics || f.lyricsText),
     refChars: f.refChars, refPlaces: f.refPlaces, refNames: f.refNames,
     scenes: (f.scenes || []).map((s: any) => ({ i: s.i, status: s.status, sec: s.sec, from: s.from, lipUsed: s.lipUsed ?? null, noLip: !!s.noLip,
-      aud: s.aud ? { status: s.aud.status, url: !!s.aud.url } : null, line: (s.line || "").slice(0, 120), error: s.error || null, tries: s.tries })),
+      aud: s.aud ? { status: s.aud.status, url: !!s.aud.url } : null, line: (s.line || "").slice(0, 120), error: s.error || null, tries: s.tries, trimTo: s.trimTo ?? null, songOffset: s.songOffset ?? null })),
   });
 }
