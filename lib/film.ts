@@ -401,7 +401,24 @@ export async function filmTick(id: number) {
         keep: !!(s.lipUsed ?? (f.lipsync && s.aud?.url && !s.noLip && audioRefOk(f.model, secOf(f, s), f.imageUrls.length))) }))
       .filter((c) => existsSync(c.video))
       .map((c) => ({ i: c.i, video: c.video, mute: c.mute, keep: c.keep, audio: f.sound === "nereo" && existsSync(c.audio) ? c.audio : undefined, trim: f.scenes[c.i]?.trimTo }));
-    const drift = await stitch(clips, path.join(MEDIA_DIR, `${id}.mp4`), path.join(clipDir(id), "norm"));
+    // Music Video: slot tepat ikut lagu, rujukan audio setiap shot untuk selaras bibir, shot gagal diisi bingkai beku (masa kekal)
+    let songClips: { i?: number; video: string; audio?: string; mute?: boolean; keep?: boolean; trim?: number; slot?: number; ref?: string; freeze?: boolean }[] | null = null;
+    if (f.song && existsSync(f.song)) {
+      const dirs = [path.dirname(f.song), path.dirname(path.dirname(f.song))];
+      const byI = new Map(clips.map((c) => [c.i, c]));
+      let prev: string | null = null;
+      songClips = [];
+      for (const s of f.scenes) {
+        const slot = s.trimTo ?? s.sec ?? secOf(f, s);
+        const c = byI.get(s.i);
+        const ref = dirs.map((d) => path.join(d, `${s.i}.mp3`)).find((x) => existsSync(x));
+        if (c) { songClips.push({ ...c, slot, ref: s.lipUsed ? ref : undefined }); prev = c.video; }
+        else if (prev) songClips.push({ i: s.i, video: prev, slot, freeze: true });
+      }
+    }
+    const offsets = new Map<number, { d: number; corr: number }>();
+    const drift = await stitch(songClips || clips, path.join(MEDIA_DIR, `${id}.mp4`), path.join(clipDir(id), "norm"), offsets);
+    for (const s of f.scenes) { const o = offsets.get(s.i); if (o) (s as any).songOffset = o; }
     // Music Video: lagu asal pengguna menjadi runut bunyi penuh (tiada putus di sempadan shot)
     if (f.song && existsSync(f.song)) await muxSong(path.join(MEDIA_DIR, `${id}.mp4`), f.song).catch(() => {});
     // Babak yang bibirnya mungkin tak sepadan dengan suara → pengguna diberi pilihan jana semula babak itu sahaja
@@ -2001,7 +2018,30 @@ export async function syncPlan(video: string, audio: string): Promise<{ pieces: 
   } catch { return null; }
 }
 
-async function stitch(clips: { i?: number; video: string; audio?: string; mute?: boolean; keep?: boolean; trim?: number }[], out: string, work: string): Promise<Set<number>> {
+// Music Video: anjakan masa antara audio klip lip-sync (yang model nyanyikan semula) dan potongan lagu rujukan.
+// d > 0 = klip lewat (nyanyian dalam klip bermula selepas rujukan) → buang d saat dari awal klip; d < 0 = klip awal → tangguh.
+export async function refOffset(video: string, ref: string): Promise<{ d: number; corr: number } | null> {
+  try {
+    const [ra, rb] = await Promise.all([logEnergy(video), logEnergy(ref)]);
+    if (ra.length < 100 || rb.length < 100) return null;
+    const on = (x: number[]) => { const z = znorm(x); return z.map((v, i) => (i ? Math.max(0, v - z[i - 1]) : 0) + 0.5 * v); };
+    const a = on(ra), b = on(rb);
+    const M = 150; // ±1.5 s
+    let best = { d: 0, corr: -1 };
+    for (let L = -M; L <= M; L++) {
+      let sab = 0, saa = 0, sbb = 0, ma = 0, mb = 0, n = 0;
+      for (let i = Math.max(0, -L); i < b.length && i + L < a.length; i++) { ma += a[i + L]; mb += b[i]; n++; }
+      if (n < 100) continue;
+      ma /= n; mb /= n;
+      for (let i = Math.max(0, -L); i < b.length && i + L < a.length; i++) { const x = a[i + L] - ma, y = b[i] - mb; sab += x * y; saa += x * x; sbb += y * y; }
+      const c = sab / Math.sqrt(saa * sbb || 1);
+      if (c > best.corr) best = { d: L / 100, corr: c };
+    }
+    return best;
+  } catch { return null; }
+}
+
+async function stitch(clips: { i?: number; video: string; audio?: string; mute?: boolean; keep?: boolean; trim?: number; slot?: number; ref?: string; freeze?: boolean }[], out: string, work: string, offsets?: Map<number, { d: number; corr: number }>): Promise<Set<number>> {
   const drift = new Set<number>();
   if (!clips.length) throw new Error("No scenes to stitch");
   await mkdir(work, { recursive: true });
@@ -2018,6 +2058,22 @@ async function stitch(clips: { i?: number; video: string; audio?: string; mute?:
     // Selaraskan audio Seed dengan bibir: guna audio asal klip sebagai rujukan masa
     // Selaraskan audio Seed dengan bibir: setiap frasa diletak (dan dilaras tempo) ikut audio asal klip
     // Klip lip-sync yang ada audio sendiri: guna audio klip (sudah sepadan dengan bibir)
+    // Music Video: setiap shot menduduki slot tepat dalam lagu (tiada hanyutan terkumpul); bibir diselaraskan dengan lagu
+    if (c.slot) {
+      let d = 0;
+      if (!c.freeze && c.ref && p.audio && existsSync(c.ref)) {
+        const r = await refOffset(c.video, c.ref);
+        if (r && r.corr >= 0.3 && Math.abs(r.d) <= 1.5) d = r.d;
+        if (r && c.i != null) offsets?.set(c.i, { d: Math.round(d * 100) / 100, corr: Math.round(r.corr * 100) / 100 });
+        console.log(`[song-sync] ${c.video} offset=${r?.d} corr=${r?.corr?.toFixed(2)} applied=${d}`);
+      }
+      const pre = c.freeze ? ["-sseof", "-0.15"] : d > 0.04 ? ["-ss", d.toFixed(3)] : [];
+      const vf = `${!c.freeze && d < -0.04 ? `tpad=start_duration=${(-d).toFixed(3)}:start_mode=clone,` : ""}${v},tpad=stop_mode=clone:stop_duration=${(c.slot + 2).toFixed(2)}`;
+      await run("ffmpeg", ["-y", ...pre, "-i", c.video, "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-vf", vf, "-map", "0:v", "-map", "1:a",
+        "-t", c.slot.toFixed(3), "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-c:a", "aac", "-b:a", "128k", o], { timeout: 240000 });
+      parts.push(o);
+      continue;
+    }
     let aud = c.audio;
     if (c.keep && p.audio && c.audio && !c.mute) {
       const [pc, ps] = await Promise.all([voicePitch(c.video), voicePitch(c.audio)]);
