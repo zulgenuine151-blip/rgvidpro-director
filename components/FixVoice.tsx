@@ -2,17 +2,21 @@
 import { useEffect, useState } from "react";
 import { Mic, X } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { listenCredits } from "@/lib/swdPrice";
 
 export type DubTurn = { speaker: string; who?: string; start: number; end: number; heard: string; bad: number[]; want?: string; fixed?: boolean };
 
 // Panel "Fix voice": dengar semula dialog shot, tandakan perkataan yang salah sebut, betulkan ayat → suara watak yang sama
-export default function FixVoice({ id, scene, hasKey, initial, initialSec, price, onClose }: { id: number; scene: number; hasKey: boolean; initial?: DubTurn[] | null; initialSec?: number | null; price?: { perChar: number; perSec: number } | null; onClose: () => void }) {
+export default function FixVoice({ id, scene, hasKey, initial, initialSec, clipSec, price, onClose }: { id: number; scene: number; hasKey: boolean; initial?: DubTurn[] | null; initialSec?: number | null; clipSec?: number; price?: { perChar: number; perSec: number } | null; onClose: () => void }) {
   const [turns, setTurns] = useState<DubTurn[] | null>(initial || null);
   const [text, setText] = useState<string[]>([]);
   const [pick, setPick] = useState<boolean[]>([]);
   const [busy, setBusy] = useState<"check" | "fix" | null>(null);
   const [err, setErr] = useState("");
   const [sec, setSec] = useState<number>(initialSec || 15);
+  // Harga Listen sebenar (sama formula dengan caj pelayan: $0.40/jam audio) — bukan nilai tetap
+  // Listen mendengar keseluruhan klip shot (bukan hanya baris dialog)
+  const listenEst = listenCredits(Math.max(clipSec || sec || 0, 5));
   const est = price ? Math.max(0.01, Math.ceil((pick.reduce((n, p, k) => n + (p ? (text[k] || "").trim().length : 0), 0) * price.perChar + sec * price.perSec) * 100) / 100) : null;
 
   function load(t: DubTurn[]) {
@@ -48,7 +52,7 @@ export default function FixVoice({ id, scene, hasKey, initial, initialSec, price
       ) : busy === "check" ? (
         <p className="animate-pulse text-zinc-300">Listening to the shot and comparing it with the script…</p>
       ) : !turns ? (
-        <button onClick={check} className="rounded-lg bg-brand px-3 py-1.5 font-semibold text-white">Listen to this shot (≈0.01 credits)</button>
+        <button onClick={check} className="rounded-lg bg-brand px-3 py-1.5 font-semibold text-white">Listen to this shot (≈{listenEst} credits)</button>
       ) : (
         <>
           <p className="text-zinc-400">What the video says, line by line. <span className="rounded bg-red-500/30 px-1 text-red-100">Red words</span> don&apos;t match the script. Tick a line, correct the text, and it is spoken again in the <b>same character&apos;s voice</b>, fitted to the same length so the lips still match.</p>
@@ -69,7 +73,7 @@ export default function FixVoice({ id, scene, hasKey, initial, initialSec, price
             <button onClick={fix} disabled={busy !== null} className="rounded-lg bg-brand px-3 py-1.5 font-semibold text-white disabled:opacity-40">{busy === "fix" ? "Starting…" : `Fix ${pick.filter(Boolean).length || ""} line${pick.filter(Boolean).length === 1 ? "" : "s"}${est != null && pick.some(Boolean) ? ` · ≈${est} credits` : ""}`}</button>
             <button onClick={check} disabled={busy !== null} className="rounded-lg border border-white/15 px-3 py-1.5 text-zinc-300 hover:bg-white/5 disabled:opacity-40">Listen again</button>
           </div>
-          <p className="text-zinc-500">Charged from your Swdbot credits only after the voice is fixed; each Listen costs about 0.01 credits. Background sound is lowered during the fixed line. Undo is free (no refund).</p>
+          <p className="text-zinc-500">Charged from your Swdbot credits only after the voice is fixed; each Listen costs about {listenEst} credits. Background sound is lowered during the fixed line. Undo is free (no refund).</p>
         </>
       )}
       {err && !turns && <p className="text-red-300">{err}</p>}

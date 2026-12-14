@@ -236,7 +236,7 @@ export default function FilmScript({ id }: { id: number }) {
                 <button onClick={() => undoDub(x.i)} disabled={busy !== null} className="relative mt-2 rounded-lg border border-white/15 px-2 py-1 text-xs text-zinc-200 hover:bg-white/5 disabled:opacity-40">{busy === x.i ? "…" : "↩ Undo voice fix (free)"}</button>
               )}
               {voicing === x.i && x.status === "done" && (
-                <FixVoice id={id} scene={x.i} hasKey={!!s.dubKey} initial={x.dub?.turns} initialSec={x.dub?.heardSec} price={s.dubPrice} onClose={() => setVoicing(null)} />
+                <FixVoice id={id} scene={x.i} hasKey={!!s.dubKey} initial={x.dub?.turns} initialSec={x.dub?.heardSec} clipSec={len(x)} price={s.dubPrice} onClose={() => setVoicing(null)} />
               )}
               {fixing === x.i && x.status === "done" && (
                 <FixShot id={id} scene={x.i} refs={s.refs || []} refChars={s.refChars ?? null} names={s.refNames || []} hasKey={!!s.fixKey} dialogue={!!x.line && !x.mute} initialMode={fixMode} key={`${x.i}-${fixMode}`} onClose={() => setFixing(null)} />
