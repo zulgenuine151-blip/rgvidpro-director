@@ -6,7 +6,7 @@ import { mkdir, readFile, writeFile, rename, rm } from "fs/promises";
 import { existsSync } from "fs";
 import path from "path";
 import { MEDIA_DIR } from "./media";
-import { generate, jobStatus, downloadResult, videoModels, audioRefParam, audioRefOk, AUDIO_REF_ERROR, type VideoModel } from "./swdbot";
+import { generate, jobStatus, downloadResult, videoModels, audioRefParam, audioRefOk, AUDIO_REF_ERROR, type VideoModel, lipsyncJob, uploadFile, LIPSYNC_MODELS } from "./swdbot";
 import { publishAudio, publishVideo, lipsyncPrompt } from "./publicAudio";
 import { updateJob } from "./db";
 import { probe } from "./editing";
@@ -49,20 +49,24 @@ export interface Scene { i: number; text: string; chain?: boolean; link?: boolea
   fix?: { status: "submitted" | "done" | "failed"; call?: string; mode: FixMode; res: FixRes; images: string[]; prompt?: string; est: number; cinEst?: number; charged?: number; video?: string; tries?: number; error?: string; since?: number; backup?: boolean; via?: "uai" | "cin" | "nereo"; ne?: NereoEdit; uaiRp?: number };
   // SWD Dub: betulkan sebutan suara model video, satu giliran bercakap pada satu masa (klip asal disimpan untuk Undo)
   dub?: { status?: "working" | "done" | "failed"; error?: string; since?: number; turns?: DubTurn[]; heardSec?: number; charged?: number; est?: number };
-  lip?: { status: "pending" | "submitted" | "done" | "failed"; statusUrl?: string; tries: number; error?: string } }
+  lip?: { status: "pending" | "submitted" | "done" | "failed"; statusUrl?: string; tries: number; error?: string };
+  // Music Video: lip-sync automatik (Swdbot /lipsync) bagi shot yang bibirnya tak ikut vokal (korelasi < 0.3); klip asal disimpan sebagai {i}.prelip.mp4
+  slip?: { status: "pending" | "submitted" | "done" | "failed"; job?: string; model?: string; tries: number; error?: string; corr?: number; sec?: number; charged?: number } }
 export interface DubTurn { speaker: string; who?: string; start: number; end: number; heard: string; bad: number[]; want?: string; fixed?: boolean }
 // Panjang satu babak/shot: shot pecahan dialog (dua penutur) ada panjang sendiri, selebihnya ikut filem
 export const secOf = (f: { duration: number }, s: { sec?: number }) => s.sec || f.duration;
 
 export interface Film {
   id: number; model: string; aspect: string; resolution?: string; duration: number;
-  imageUrls: string[]; refChars?: number; refPlaces?: number; refNames?: string[]; placeNames?: string[]; scenes: Scene[]; stage: "voice" | "scenes" | "lipsync" | "stitching" | "isolating" | "fixing" | "dubbing" | "done" | "failed"; created: string;
+  imageUrls: string[]; refChars?: number; refPlaces?: number; refNames?: string[]; placeNames?: string[]; scenes: Scene[]; stage: "voice" | "scenes" | "lipsync" | "songlip" | "stitching" | "isolating" | "fixing" | "dubbing" | "done" | "failed"; created: string;
   title?: string; story?: string; character?: string; style?: string; lang?: string; audio?: boolean;
   // Music Video: lagu yang dimuat naik pengguna (fail tempatan) — dipotong ikut shot sebagai @Audio1 dan dipasang semula selepas cantum
   song?: string;
   // true = @Audio1 setiap shot ialah VOKAL penyanyi sahaja (diasingkan daripada muzik)
   songVocals?: boolean;
   // Music Video: fail vokal terasing (bahagian lagu yang dipakai, bermula 0:00) & gaya lirik di skrin
+  // Music Video: betulkan bibir secara automatik (lip-sync) shot yang tak ikut lagu — kredit pengguna, hanya shot yang perlu
+  songLip?: boolean;
   songVocalFile?: string; lyrics?: "karaoke" | "minimal"; lyricsText?: string; songInfo?: { bpm?: number; start: number; end: number; sections?: string };
   sound?: "video" | "nereo"; voices?: { name: string; url: string }[]; voiceNotes?: string; // bunyi oleh SWD Voice
   // Lip-sync: audio SWD Voice dijana DAHULU, kemudian dihantar sebagai rujukan audio (@Audio1) kepada model video
@@ -166,6 +170,19 @@ export async function filmTick(id: number) {
       if (waiting) {
         const L = f.scenes.filter((s) => s.lip), ok = L.filter((s) => s.lip!.status === "done").length;
         await updateJob(id, { status: "processing", progress: 50 + Math.round((ok / Math.max(1, L.length)) * 40), error: `Lip-syncing scenes to the dialogue: ${ok}/${L.length} done${note}` });
+        return;
+      }
+    }
+    // Music Video: lip-sync automatik shot yang bibirnya tak ikut lagu, kemudian cantum semula
+    if (f.stage === "songlip") {
+      const note = await songLipTick(f);
+      const L = f.scenes.filter((s) => s.slip);
+      const waiting = L.some((s) => s.slip!.status === "pending" || s.slip!.status === "submitted");
+      if (!waiting) f.stage = "stitching";
+      await saveFilm(f);
+      if (waiting) {
+        const ok = L.filter((s) => s.slip!.status === "done").length;
+        await updateJob(id, { status: "processing", progress: 92 + Math.round((ok / Math.max(1, L.length)) * 5), error: `Lip-sync: matching the singer's lips to the song in shot ${L.map((s) => s.i + 1).join(", ")} · ${ok}/${L.length} done${note}` });
         return;
       }
     }
@@ -412,13 +429,22 @@ export async function filmTick(id: number) {
         const slot = s.trimTo ?? s.sec ?? secOf(f, s);
         const c = byI.get(s.i);
         const ref = dirs.map((d) => path.join(d, `${s.i}.mp3`)).find((x) => existsSync(x));
-        if (c) { songClips.push({ ...c, slot, ref: s.lipUsed ? ref : undefined }); prev = c.video; }
+        // Klip hasil lip-sync sudah bermula tepat pada slot lagu (audio input = vokal slot ini) — tiada anjakan
+        const synced = s.slip?.status === "done";
+        if (c) { songClips.push({ ...c, slot, ref: s.lipUsed && !synced ? ref : undefined }); prev = c.video; }
         else if (prev) songClips.push({ i: s.i, video: prev, slot, freeze: true });
       }
     }
     const offsets = new Map<number, { d: number; corr: number }>();
     const drift = await stitch(songClips || clips, path.join(MEDIA_DIR, `${id}.mp4`), path.join(clipDir(id), "norm"), offsets);
     for (const s of f.scenes) { const o = offsets.get(s.i); if (o) (s as any).songOffset = o; }
+    // Music Video: shot yang bibirnya tak ikut vokal → lip-sync automatik (sekali sahaja bagi setiap ambilan), kemudian cantum semula
+    if (f.song && f.songLip && queueSongLip(f, offsets)) {
+      f.stage = "songlip"; await saveFilm(f); last.set(id, 0);
+      const L = f.scenes.filter((s) => s.slip?.status === "pending");
+      await updateJob(id, { status: "processing", progress: 92, error: `Lip-sync: the singer's lips did not follow the song in shot ${L.map((s) => s.i + 1).join(", ")} — fixing them now…` });
+      return;
+    }
     // Music Video: lagu asal pengguna menjadi runut bunyi penuh (tiada putus di sempadan shot)
     if (f.song && existsSync(f.song)) await muxSong(path.join(MEDIA_DIR, `${id}.mp4`), f.song).catch(() => {});
     // Babak yang bibirnya mungkin tak sepadan dengan suara → pengguna diberi pilihan jana semula babak itu sahaja
@@ -680,6 +706,102 @@ async function lipTick(f: Film): Promise<string> {
   }
   const bad = L.filter((s) => s.lip!.status === "failed").length;
   return bad ? ` · ${bad} failed` : "";
+}
+
+// ===== Music Video: lip-sync automatik (Swdbot /lipsync) =====
+// Model video kadang-kadang tidak mengikut rujukan vokal (bibir "menyanyi" sendiri). Selepas cantuman, korelasi audio klip
+// dengan vokal slotnya disemak (refOffset); shot di bawah ambang dihantar ke model lip-sync bersama vokal slot itu.
+export const SONG_LIP_CORR = 0.3;
+const SLIP_CONCURRENT = 3;
+const songRef = (f: Film, s: Scene) => f.song ? [path.dirname(f.song), path.dirname(path.dirname(f.song))].map((d) => path.join(d, `${s.i}.mp3`)).find((x) => existsSync(x)) : undefined;
+const slotOf = (f: Film, s: Scene) => s.trimTo ?? s.sec ?? secOf(f, s);
+
+/** Tanda shot yang perlu lip-sync. `offsets` daripada cantuman terkini; tanpanya guna songOffset tersimpan. Pulangkan bilangan. */
+export function queueSongLip(f: Film, offsets?: Map<number, { d: number; corr: number }>): number {
+  let n = 0;
+  for (const s of f.scenes) {
+    if (s.slip || s.status !== "done" || s.cut || !s.lipUsed || !songRef(f, s)) continue;
+    const o = offsets?.get(s.i) ?? (s as any).songOffset as { corr: number } | undefined;
+    if (!o || !(o.corr < SONG_LIP_CORR)) continue;
+    s.slip = { status: "pending", tries: 0, corr: o.corr, sec: Math.round(slotOf(f, s) * 100) / 100 };
+    n++;
+  }
+  return n;
+}
+
+/** Anggaran kredit lip-sync bagi shot yang sudah ditanda (model utama). */
+export const songLipEstimate = (f: Film) => Math.ceil(f.scenes.filter((s) => s.slip && s.slip.status !== "done").reduce((a, s) => a + (s.slip!.sec || slotOf(f, s)) * 0.668, 0) * 100) / 100;
+
+async function songLipTick(f: Film): Promise<string> {
+  const dir = clipDir(f.id);
+  const L = f.scenes.filter((s) => s.slip);
+  for (const s of L.filter((x) => x.slip!.status === "submitted")) {
+    const l = s.slip!;
+    try {
+      const st = await jobStatus(l.job!);
+      if (st.state === "completed") {
+        const out = path.join(dir, `${s.i}.mp4`);
+        const res = await downloadResult(l.job!, st.mediaPath);
+        await writeFile(out + ".lip.mp4", Buffer.from(await res.arrayBuffer()));
+        if (!(await probe(out + ".lip.mp4").catch(() => null))?.duration) throw new Error("Lip-sync result is not a playable video");
+        await rename(out + ".lip.mp4", out);
+        l.status = "done"; l.error = undefined; l.charged = st.charged ?? undefined;
+      } else if (st.state === "failed") {
+        l.error = st.error;
+        // Cuba model sandaran sekali; selepas itu kekalkan klip asal
+        l.status = l.tries < LIPSYNC_MODELS.length ? "pending" : "failed";
+      }
+    } catch (e: any) { l.error = String(e.message || e).slice(0, 300); if (/not a playable/.test(l.error)) l.status = l.tries < LIPSYNC_MODELS.length ? "pending" : "failed"; }
+  }
+  let active = L.filter((x) => x.slip!.status === "submitted").length;
+  for (const s of L.filter((x) => x.slip!.status === "pending")) {
+    if (active >= SLIP_CONCURRENT) break;
+    const l = s.slip!;
+    const ref = songRef(f, s);
+    const clip = path.join(dir, `${s.i}.mp4`), pre = path.join(dir, `${s.i}.prelip.mp4`);
+    if (!ref || (!existsSync(clip) && !existsSync(pre))) { l.status = "failed"; l.error = "Shot or its vocal part is missing"; continue; }
+    try {
+      if (!existsSync(pre)) await run("cp", [clip, pre]);
+      const slot = slotOf(f, s);
+      // Video input = klip asal yang memenuhi slot lagu tepat (bingkai akhir dibekukan jika pendek); audio = vokal slot itu
+      const vIn = path.join(dir, `${s.i}.lipin.mp4`), aIn = path.join(dir, `${s.i}.lipin.mp3`);
+      await run("ffmpeg", ["-nostdin", "-y", "-i", pre, "-vf", `scale=-2:'min(720,ih)',tpad=stop_mode=clone:stop_duration=${(slot + 1).toFixed(2)}`, "-an", "-t", slot.toFixed(3),
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-movflags", "+faststart", vIn], { timeout: 240000 });
+      await run("ffmpeg", ["-nostdin", "-y", "-i", ref, "-af", "apad", "-t", slot.toFixed(3), "-ac", "1", "-ar", "44100", "-c:a", "libmp3lame", "-b:a", "128k", aIn], { timeout: 60000 });
+      const model = LIPSYNC_MODELS[Math.min(l.tries, LIPSYNC_MODELS.length - 1)];
+      l.tries++;
+      const [video, audio] = await Promise.all([
+        readFile(vIn).then((b) => uploadFile(b, "video/mp4", "video", `mv${f.id}-shot${s.i + 1}.mp4`)),
+        readFile(aIn).then((b) => uploadFile(b, "audio/mpeg", "audio", `mv${f.id}-shot${s.i + 1}-vocals.mp3`)),
+      ]);
+      const { jobId } = await lipsyncJob({ idempotencyKey: `rgvid-slip-${f.id}-${s.i}-${s.retry || 0}-${l.tries}`, model, video, audio });
+      l.job = jobId; l.model = model; l.status = "submitted"; l.error = undefined; active++;
+      await rm(vIn, { force: true }); await rm(aIn, { force: true });
+    } catch (e: any) {
+      l.error = String(e.message || e).slice(0, 300);
+      if (/Insufficient|rejected|\(4(00|02|03|13|15)/i.test(l.error) || l.tries >= LIPSYNC_MODELS.length) l.status = "failed";
+    }
+  }
+  const bad = L.filter((s) => s.slip!.status === "failed");
+  return bad.length ? ` · shot ${bad.map((s) => s.i + 1).join(", ")} kept as generated (${bad[0].slip!.error || "lip-sync failed"})` : "";
+}
+
+/** Pentadbir: jalankan lip-sync automatik pada filem Music Video yang sudah siap (guna songOffset tersimpan). */
+export async function startSongLip(id: number): Promise<{ queued: number; credits: number } | { error: string }> {
+  for (let k = 0; busy.has(id) && k < 50; k++) await new Promise((r) => setTimeout(r, 200));
+  busy.add(id);
+  try {
+    const f = await loadFilm(id);
+    if (!f || !f.song) return { error: "Not a Music Video film" };
+    if (f.stage !== "done" && f.stage !== "failed") return { error: "Film busy — wait until it is finished" };
+    f.songLip = true;
+    const n = queueSongLip(f);
+    if (!n) { await saveFilm(f); return { error: "No shot below the lip-sync threshold (or no lip-sync data yet — re-stitch first)" }; }
+    f.stage = "songlip"; await saveFilm(f); last.set(id, 0);
+    const L = f.scenes.filter((s) => s.slip?.status === "pending");
+    await updateJob(id, { status: "processing", progress: 92, error: `Lip-sync: fixing the singer's lips in shot ${L.map((s) => s.i + 1).join(", ")}…` });
+    return { queued: n, credits: songLipEstimate(f) };
+  } finally { busy.delete(id); }
 }
 
 // Matikan / hidupkan dialog satu babak, kemudian cantum semula (tanpa jana semula)
@@ -1255,8 +1377,8 @@ export async function fixRepeats(id: number): Promise<{ ok: boolean; scenes: num
     if (!f || f.stage !== "done") return { ok: false, scenes: [], error: "The film changed — try again" };
     for (const s of f.scenes.filter((x) => bad.includes(x.i))) {
       s.status = "pending"; s.tries = 0; s.retry = (s.retry || 0) + 1; s.rep = 1; s.error = undefined; s.charged = undefined; s.cin = undefined;
-      s.noLip = false; s.lipUsed = undefined; s.job = undefined; s.lip = undefined; s.drift = false;
-      for (const x of ["orig", "prefix", "predub"]) await rm(path.join(clipDir(id), `${s.i}.${x}.mp4`), { force: true });
+      s.noLip = false; s.lipUsed = undefined; s.job = undefined; s.lip = undefined; s.drift = false; s.slip = undefined;
+      for (const x of ["orig", "prefix", "predub", "prelip"]) await rm(path.join(clipDir(id), `${s.i}.${x}.mp4`), { force: true });
       s.fix = undefined; s.dub = undefined;
     }
     f.stage = "scenes"; await saveFilm(f); last.set(id, 0);
@@ -1278,7 +1400,8 @@ export async function regenScene(id: number, i: number): Promise<boolean> {
     const s = f.scenes.find((x) => x.i === i && (x.status === "done" || x.status === "failed" || (!!stuck && x === stuck)));
     if (!s) return false;
     s.status = "pending"; s.tries = 0; s.retry = (s.retry || 0) + 1; s.error = undefined; s.charged = undefined; s.cin = undefined;
-    s.noLip = false; s.lipUsed = undefined; s.job = undefined; s.lip = undefined; s.drift = false; s.mute = false;
+    s.noLip = false; s.lipUsed = undefined; s.job = undefined; s.lip = undefined; s.drift = false; s.mute = false; s.slip = undefined;
+    await rm(path.join(clipDir(id), `${i}.prelip.mp4`), { force: true });
     s.rep = undefined; // semakan ulangan dijalankan semula untuk ambilan baharu
     await rm(path.join(clipDir(id), `${i}.orig.mp4`), { force: true });
     await rm(path.join(clipDir(id), `${i}.prefix.mp4`), { force: true }); s.fix = undefined;

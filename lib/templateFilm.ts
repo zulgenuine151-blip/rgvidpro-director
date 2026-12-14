@@ -29,7 +29,7 @@ import type { LyricStyle } from "./captions";
 
 export type SongPart = "start" | "best" | "full";
 // myVoice: id suara klon pengguna (Suara Saya) — vokal lagu ditukar kepada suara ini
-export interface SongOpt { file: string; dur: number; part?: SongPart; lyrics?: LyricStyle; lyricsText?: string; myVoice?: string }
+export interface SongOpt { file: string; dur: number; part?: SongPart; lyrics?: LyricStyle; lyricsText?: string; myVoice?: string; lipFix?: boolean }
 
 // Music Video dengan lagu: pilih bahagian lagu, kesan beat & bahagian, rancang shot yang dipotong tepat pada bar.
 async function planSong(jobId: number, song: SongOpt, m: VideoModel, plan: ShotPlan) {
@@ -120,7 +120,7 @@ export async function startTemplateFilm(o: {
       audio: sound === "video" && audioCapable(m), sound, voices: [], voiceNotes: "",
       lipsync: sound === "nereo" || o.song ? audioRefParam(m) || undefined : undefined, origin: publicOrigin(), mode: shotsMode ? "shots" : undefined,
       song: sp2?.section || o.song?.file,
-      lyrics: o.song?.lyrics, lyricsText: o.song?.lyricsText?.slice(0, 6000),
+      lyrics: o.song?.lyrics, lyricsText: o.song?.lyricsText?.slice(0, 6000), songLip: o.song?.lipFix || undefined,
       songInfo: sp2 ? { bpm: sp2.map?.bpm, start: Math.round(sp2.start * 100) / 100, end: Math.round((sp2.start + sp2.len) * 100) / 100,
         sections: sp2.map?.sections.filter((x) => x.end > sp2.start && x.start < sp2.start + sp2.len).map((x) => x.kind).join(" → ") } : undefined,
       // Drama (suara model video): kesan bunyi & suasana baharu oleh SWD Music (ElevenLabs) jika kunci disambung

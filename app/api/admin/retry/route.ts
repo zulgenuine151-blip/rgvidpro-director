@@ -3,7 +3,7 @@
 // tinjauan halaman pemilik tidak menjana untuk job ini (adminDrive), jadi pengguna tidak dicaj.
 import { NextResponse } from "next/server";
 import { getJob, updateJob } from "@/lib/db";
-import { retryFailed, loadFilm, saveFilm } from "@/lib/film";
+import { retryFailed, loadFilm, saveFilm, startSongLip } from "@/lib/film";
 import { isAdmin, userKey } from "@/lib/userkey";
 import { saveFilmKey, dropFilmKey } from "@/lib/filmKeys";
 
@@ -12,12 +12,18 @@ export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
   if (!isAdmin()) return NextResponse.json({ error: "Admin only" }, { status: 403 });
-  const { id, restitch } = await req.json().catch(() => ({}));
+  const { id, restitch, songlip } = await req.json().catch(() => ({}));
   const job = await getJob(Number(id));
   if (!job || job.template !== "long-film") return NextResponse.json({ error: "Film job not found" }, { status: 404 });
   await dropFilmKey(job.id);
   await saveFilmKey(job.id, userKey() || "");
   await updateJob(job.id, { inputs: { ...(job.inputs || {}), adminDrive: "1" } });
+  if (songlip) {
+    // Music Video: lip-sync automatik shot yang bibirnya tak ikut lagu — atas kredit akaun pentadbir (pengguna tidak dicaj)
+    const r = await startSongLip(job.id);
+    if ("error" in r) { await dropFilmKey(job.id); return NextResponse.json(r, { status: 400 }); }
+    return NextResponse.json({ songlip: true, ...r });
+  }
   if (restitch) {
     // Cantum semula sahaja (tiada penjanaan): semua babak siap → filmTick terus ke peringkat cantum
     const f = await loadFilm(job.id);
