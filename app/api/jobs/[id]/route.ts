@@ -13,7 +13,7 @@ import { captionVideo } from "@/lib/captions";
 import { MEDIA_DIR } from "@/lib/media";
 import { writeFile, mkdir } from "fs/promises";
 import path from "path";
-import { currentOwner, owns } from "@/lib/userkey";
+import { currentOwner, owns, isAdmin } from "@/lib/userkey";
 import { filmTick, filmCredits, loadFilm } from "@/lib/film";
 import { startSlotBackup, tickSlotBackup, tickSlotUai } from "@/lib/slotBackup";
 import { loadSound, soundActive, soundFirstWaiting, soundTick } from "@/lib/sound";
@@ -61,7 +61,9 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
   // Filem panjang: enjin babak sendiri
   if (job.template === "long-film") {
     // Filem yang sedang berjalan: simpan kunci (disulitkan) supaya pelayan teruskan walaupun halaman ditutup
-    if (pending) { await saveFilmKey(id, userKey() || "").catch(() => {}); await filmTick(id); job = (await getJob(id))!; }
+    // Dicuba semula oleh pentadbir atas kredit pentadbir: hanya pelayan (kunci filem) / pentadbir yang menjana
+    const adminDrive = job.inputs?.adminDrive === "1" && !isAdmin();
+    if (pending && !adminDrive) { await saveFilmKey(id, userKey() || "").catch(() => {}); await filmTick(id); job = (await getJob(id))!; }
     // Penyediaan lagu (Music Video) terganggu, cth pelayan dimulakan semula: tiada fail filem selepas 20 minit
     if (pending && !(await loadFilm(id)) && Date.now() - new Date(job.created_at).getTime() > 20 * 60000) {
       await updateJob(id, { status: "failed", error: "Preparing the song was interrupted — please start the video again. Nothing was charged for the video shots." });
