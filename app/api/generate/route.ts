@@ -81,6 +81,8 @@ export async function POST(req: Request) {
       song.part = (["start", "best", "full"] as const).find((x) => x === body.songPart) || "start";
       song.lyrics = body.lyrics === "karaoke" || body.lyrics === "minimal" ? body.lyrics : undefined;
       if (song.lyrics && typeof body.lyricsText === "string") song.lyricsText = body.lyricsText.slice(0, 6000);
+      // Lip-sync automatik shot yang bibirnya tak ikut lagu (lalai: hidup; dicaj hanya bagi shot yang perlu)
+      song.lipFix = body.lipFix !== false;
       // Suara Saya: nyanyi lagu dengan suara klon pengguna (mesti sudah diklon)
       if (body.myVoice === true) {
         const v = await getMyVoice(owner);

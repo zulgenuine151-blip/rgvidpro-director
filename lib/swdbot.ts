@@ -131,7 +131,7 @@ export async function uploadImage(dataUri: string, filename: string): Promise<st
 }
 
 // POST /uploads?kind=video|image — bait mentah; URL tamat tempoh selepas 7 hari
-export async function uploadFile(bytes: Buffer, contentType: string, kind: "video" | "image", filename: string): Promise<string> {
+export async function uploadFile(bytes: Buffer, contentType: string, kind: "video" | "image" | "audio", filename: string): Promise<string> {
   const data = await call(`/uploads?kind=${kind}`, {
     method: "POST",
     headers: { "Content-Type": contentType, "X-Filename": encodeURIComponent(filename) },
@@ -139,6 +139,23 @@ export async function uploadFile(bytes: Buffer, contentType: string, kind: "vide
   });
   if (!data?.url) throw new Error("Upload failed: no URL");
   return String(data.url);
+}
+
+// ===== Lip-sync (POST /lipsync): video muka + audio suara → video yang bibirnya ikut audio =====
+// Tiada prompt; harga ikut panjang audio input. Senarai ikut keutamaan (yang pertama dicuba dahulu, seterusnya sandaran).
+// Harga (api.swdbot.io/docs, Dis 2026): bytedance RM0.167/s, pixverse RM0.224/s · 1 kredit = RM0.25
+export const LIPSYNC_MODELS = ["bytedance-lipsync", "pixverse-lipsync"] as const;
+export const LIPSYNC_CREDITS_PER_SEC: Record<string, number> = { "bytedance-lipsync": 0.668, "pixverse-lipsync": 0.896 };
+export const lipsyncCredits = (sec: number, model: string = LIPSYNC_MODELS[0]) => Math.ceil(sec * (LIPSYNC_CREDITS_PER_SEC[model] ?? 0.9) * 100) / 100;
+export async function lipsyncJob(input: { idempotencyKey: string; model: string; video: string; audio: string }): Promise<{ jobId: string }> {
+  const data = await call("/lipsync", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Idempotency-Key": input.idempotencyKey },
+    body: JSON.stringify({ model: input.model, parameters: { video: input.video, audio: input.audio } }),
+  });
+  const jobId = data?.id ?? data?.job?.id ?? data?.job_id;
+  if (!jobId) throw new Error("Swdbot did not return a lip-sync job id");
+  return { jobId: String(jobId) };
 }
 
 export async function credits(): Promise<number> {
