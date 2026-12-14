@@ -3,14 +3,14 @@ import path from "path";
 import { Readable } from "stream";
 import { MEDIA_DIR } from "@/lib/media";
 import { getJob } from "@/lib/db";
-import { currentOwner, owns } from "@/lib/userkey";
+import { currentOwner, owns, isAdmin } from "@/lib/userkey";
 
 export const runtime = "nodejs";
 
 // Hidang video dengan sokongan Range (supaya boleh seek di pemain video)
 export async function GET(req: Request, { params }: { params: { id: string } }) {
   const id = String(Number(params.id));
-  if (!owns(await getJob(Number(id)), currentOwner())) return new Response("Not found", { status: 404 });
+  if (!isAdmin() && !owns(await getJob(Number(id)), currentOwner())) return new Response("Not found", { status: 404 });
   const file = path.join(MEDIA_DIR, `${id}.mp4`);
   let size: number;
   try { size = statSync(file).size; } catch { return new Response("Not found", { status: 404 }); }
