@@ -7,6 +7,7 @@ const UA = "RGVidPro-Director/1.0";
 
 import { userKey, NO_KEY, ownerOf } from "./userkey";
 import { notify } from "./notices";
+import { LIP_RATE } from "./swdPrice";
 
 // Setiap panggilan guna kunci API pengguna yang sedang log masuk (kredit mereka sendiri)
 function key() {
@@ -148,7 +149,8 @@ export async function uploadFile(bytes: Buffer, contentType: string, kind: "vide
 // bytedance / pixverse / kling menjana semula video (muka & pakaian berubah), jadi tidak digunakan.
 export const LIPSYNC_MODELS = ["sync-lipsync-3"] as const;
 export const LIPSYNC_MAX_TRIES = 2;
-export const LIPSYNC_CREDITS_PER_SEC: Record<string, number> = { "sync-lipsync-3": 3.22, "bytedance-lipsync": 0.668, "pixverse-lipsync": 0.896, "kling-lipsync": 0.668 };
+// sync-lipsync-3: modal ≈RM0.544/s (sync-3 $0.133/s) + 30% ≈ RM0.71/s ≈ 2.94 kredit/s (15 Dis 2026)
+export const LIPSYNC_CREDITS_PER_SEC: Record<string, number> = { "sync-lipsync-3": LIP_RATE, "bytedance-lipsync": 0.668, "pixverse-lipsync": 0.896, "kling-lipsync": 0.668 };
 export const lipsyncCredits = (sec: number, model: string = LIPSYNC_MODELS[0]) => Math.ceil(sec * (LIPSYNC_CREDITS_PER_SEC[model] ?? 0.9) * 100) / 100;
 export async function lipsyncJob(input: { idempotencyKey: string; model: string; video: string; audio: string }): Promise<{ jobId: string }> {
   const data = await call("/lipsync", {

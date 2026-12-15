@@ -19,3 +19,6 @@ export const smartEditCredits = (sec: number, res: "480p" | "720p", aspect = "16
   const rp = t[`${sec <= 15.05 ? 15 : 30}-${res}`];
   return Math.ceil((rp / 4400) * 1.2 / 0.25 * 100) / 100;
 };
+
+// Lip-sync Music Video (sync-lipsync-3): modal ≈RM0.544/s + markup 30% ≈ RM0.71/s ≈ 2.94 kredit Swdbot sesaat (15 Dis 2026)
+export const LIP_RATE = 2.94;
