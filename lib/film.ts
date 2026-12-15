@@ -6,7 +6,7 @@ import { mkdir, readFile, writeFile, rename, rm } from "fs/promises";
 import { existsSync } from "fs";
 import path from "path";
 import { MEDIA_DIR } from "./media";
-import { generate, jobStatus, downloadResult, videoModels, audioRefParam, audioRefOk, AUDIO_REF_ERROR, type VideoModel, lipsyncJob, uploadFile, LIPSYNC_MODELS } from "./swdbot";
+import { generate, jobStatus, downloadResult, videoModels, audioRefParam, audioRefOk, AUDIO_REF_ERROR, type VideoModel, lipsyncJob, uploadFile, LIPSYNC_MODELS, LIPSYNC_MAX_TRIES, LIPSYNC_CREDITS_PER_SEC } from "./swdbot";
 import { publishAudio, publishVideo, lipsyncPrompt } from "./publicAudio";
 import { updateJob } from "./db";
 import { probe } from "./editing";
@@ -730,7 +730,7 @@ export function queueSongLip(f: Film, offsets?: Map<number, { d: number; corr: n
 }
 
 /** Anggaran kredit lip-sync bagi shot yang sudah ditanda (model utama). */
-export const songLipEstimate = (f: Film) => Math.ceil(f.scenes.filter((s) => s.slip && s.slip.status !== "done").reduce((a, s) => a + (s.slip!.sec || slotOf(f, s)) * 0.668, 0) * 100) / 100;
+export const songLipEstimate = (f: Film) => Math.ceil(f.scenes.filter((s) => s.slip && s.slip.status !== "done").reduce((a, s) => a + (s.slip!.sec || slotOf(f, s)) * (LIPSYNC_CREDITS_PER_SEC[LIPSYNC_MODELS[0]] ?? 3.22), 0) * 100) / 100;
 
 async function songLipTick(f: Film): Promise<string> {
   const dir = clipDir(f.id);
@@ -748,10 +748,10 @@ async function songLipTick(f: Film): Promise<string> {
         l.status = "done"; l.error = undefined; l.charged = st.charged ?? undefined;
       } else if (st.state === "failed") {
         l.error = st.error;
-        // Cuba model sandaran sekali; selepas itu kekalkan klip asal
-        l.status = l.tries < LIPSYNC_MODELS.length ? "pending" : "failed";
+        // Cuba sekali lagi (model sama); selepas itu kekalkan klip asal
+        l.status = l.tries < LIPSYNC_MAX_TRIES ? "pending" : "failed";
       }
-    } catch (e: any) { l.error = String(e.message || e).slice(0, 300); if (/not a playable/.test(l.error)) l.status = l.tries < LIPSYNC_MODELS.length ? "pending" : "failed"; }
+    } catch (e: any) { l.error = String(e.message || e).slice(0, 300); if (/not a playable/.test(l.error)) l.status = l.tries < LIPSYNC_MAX_TRIES ? "pending" : "failed"; }
   }
   let active = L.filter((x) => x.slip!.status === "submitted").length;
   for (const s of L.filter((x) => x.slip!.status === "pending")) {
@@ -779,7 +779,7 @@ async function songLipTick(f: Film): Promise<string> {
       await rm(vIn, { force: true }); await rm(aIn, { force: true });
     } catch (e: any) {
       l.error = String(e.message || e).slice(0, 300);
-      if (/Insufficient|rejected|\(4(00|02|03|13|15)/i.test(l.error) || l.tries >= LIPSYNC_MODELS.length) l.status = "failed";
+      if (/Insufficient|rejected|\(4(00|02|03|13|15)/i.test(l.error) || l.tries >= LIPSYNC_MAX_TRIES) l.status = "failed";
     }
   }
   const bad = L.filter((s) => s.slip!.status === "failed");

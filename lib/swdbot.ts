@@ -144,8 +144,11 @@ export async function uploadFile(bytes: Buffer, contentType: string, kind: "vide
 // ===== Lip-sync (POST /lipsync): video muka + audio suara → video yang bibirnya ikut audio =====
 // Tiada prompt; harga ikut panjang audio input. Senarai ikut keutamaan (yang pertama dicuba dahulu, seterusnya sandaran).
 // Harga (api.swdbot.io/docs, Dis 2026): bytedance RM0.167/s, pixverse RM0.224/s · 1 kredit = RM0.25
-export const LIPSYNC_MODELS = ["bytedance-lipsync", "pixverse-lipsync"] as const;
-export const LIPSYNC_CREDITS_PER_SEC: Record<string, number> = { "bytedance-lipsync": 0.668, "pixverse-lipsync": 0.896 };
+// Music Video lip-sync: sync-lipsync-3 sahaja — ia ubah mulut sahaja; muka, pakaian & babak kekal (diuji 15 Dis, job #118 shot 7).
+// bytedance / pixverse / kling menjana semula video (muka & pakaian berubah), jadi tidak digunakan.
+export const LIPSYNC_MODELS = ["sync-lipsync-3"] as const;
+export const LIPSYNC_MAX_TRIES = 2;
+export const LIPSYNC_CREDITS_PER_SEC: Record<string, number> = { "sync-lipsync-3": 3.22, "bytedance-lipsync": 0.668, "pixverse-lipsync": 0.896, "kling-lipsync": 0.668 };
 export const lipsyncCredits = (sec: number, model: string = LIPSYNC_MODELS[0]) => Math.ceil(sec * (LIPSYNC_CREDITS_PER_SEC[model] ?? 0.9) * 100) / 100;
 export async function lipsyncJob(input: { idempotencyKey: string; model: string; video: string; audio: string }): Promise<{ jobId: string }> {
   const data = await call("/lipsync", {
