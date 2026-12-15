@@ -1,4 +1,5 @@
 "use client";
+import { VIDEO_FEE } from "@/lib/swdPrice";
 // Sawaddi Motion Transfer: muat naik video asal → pilih gaya / watak → jana video dengan gerakan & kamera yang sama
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -208,7 +209,7 @@ export default function MotionForm({ initial }: { initial: string }) {
           )}
           <div className="mt-4 rounded-xl border border-white/10 bg-white/[.03] p-3 text-sm">
             <p className="font-semibold text-white">Estimate: {est != null ? `≈${cr(est)} credits` : "—"}</p>
-            <p className="text-xs text-zinc-400">{src ? `${Math.round(used * 10) / 10} s of video` : "for a 10 s video"} · charged per second of the source video · failed jobs are refunded</p>
+            <p className="text-xs text-zinc-400">{src ? `${Math.round(used * 10) / 10} s of video` : "for a 10 s video"} · charged per second of the source video · failed jobs are refunded · + {VIDEO_FEE} credits Director service fee when the video is ready</p>
           </div>
           <label className="mt-4 flex items-start gap-2 text-xs text-zinc-300">
             <input type="checkbox" checked={rights} onChange={(e) => setRights(e.target.checked)} className="mt-0.5" />

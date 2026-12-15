@@ -4,7 +4,7 @@ import SongMaker from "@/components/SongMaker";
 import { youtubeId } from "@/lib/youtube";
 import { useEffect, useState } from "react";
 import { fmtRM, voiceRM, usdToRM } from "@/lib/voicePrice";
-import { musicCredits, sfxCredits, LIP_RATE } from "@/lib/swdPrice";
+import { musicCredits, sfxCredits, LIP_RATE, VIDEO_FEE } from "@/lib/swdPrice";
 import { estimateCredits } from "@/lib/cost";
 import { setLivePrices, type Price } from "@/lib/prices";
 import { useRouter } from "next/navigation";
@@ -354,6 +354,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
               {estCredits != null && (cur?.wallet
                 ? <> ≈<b className="text-zinc-200">{Math.ceil(estCredits)} credits @ 480p</b> (SWD Cinema; failed shots are retried automatically at no cost).</>
                 : <> ≈<b className="text-zinc-200">{Number(estCredits.toFixed(2))} credits{genRes ? ` @ ${genRes}` : ""}</b> (Swdbot price list; a larger amount is held briefly while generating and the difference is refunded).</>)}
+              {estCredits != null && <> + <b className="text-zinc-200">{VIDEO_FEE} credits</b> Director service fee, charged once when the finished video is ready (not charged if it fails).</>}
             </p>
           </div>
           {resChoices.includes("480p") && resChoices.length > 1 && (

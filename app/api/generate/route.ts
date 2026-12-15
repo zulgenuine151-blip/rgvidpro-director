@@ -1,3 +1,4 @@
+import { VIDEO_FEE } from "@/lib/swdPrice";
 import { elKey } from "@/lib/elevenlabs";
 import { NextResponse } from "next/server";
 import { getTemplate, localizeInputs, MODEL_CHOICES, isFullPrompt, mainField } from "@/lib/templates";
@@ -113,7 +114,7 @@ export async function POST(req: Request) {
       const songLen = song ? Math.min(song.part === "full" ? 180 : plan.total || plan.shots * plan.sec, song.dur) : 0;
       const secs = song ? Array(Math.max(1, Math.ceil((songLen * 1.1) / plan.sec))).fill(plan.sec) : plan.multi ? Array(plan.shots).fill(plan.sec) : [duration];
       const est = estimateClips(info, secs, resolution);
-      const gate = await creditGate(est == null ? null : est + (song?.myVoice ? swapCredits(songLen) : 0), `this ${t.name} video`);
+      const gate = await creditGate(est == null ? null : est + VIDEO_FEE + (song?.myVoice ? swapCredits(songLen) : 0), `this ${t.name} video`);
       if (gate) return gate;
     }
     if (plan.multi && info) {

@@ -22,3 +22,5 @@ export const smartEditCredits = (sec: number, res: "480p" | "720p", aspect = "16
 
 // Lip-sync Music Video (sync-lipsync-3): modal ≈RM0.544/s + markup 30% ≈ RM0.71/s ≈ 2.94 kredit Swdbot sesaat (15 Dis 2026)
 export const LIP_RATE = 2.94;
+// Caj perkhidmatan Director untuk setiap video akhir yang siap (bukan suntingan)
+export const VIDEO_FEE = 10;

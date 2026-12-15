@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { fmtRM, voiceRM, usdToRM } from "@/lib/voicePrice";
-import { musicCredits, sfxCredits } from "@/lib/swdPrice";
+import { musicCredits, sfxCredits, VIDEO_FEE } from "@/lib/swdPrice";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/cn";
 import NamedRefs, { slotsReady, slotsProblem, type Slot } from "@/components/NamedRefs";
@@ -107,7 +107,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
   // Baki Swdbot tidak berkaitan dengan model yang dibayar daripada dompet lain (cth SWD Fix)
   const wallet = chosen?.wallet;
   const cinema = !!chosen && /^(swd|cinai):/.test(chosen.id);
-  const short = !wallet && total != null && plan?.balance != null && plan.balance < total;
+  const short = !wallet && total != null && plan?.balance != null && plan.balance < total + VIDEO_FEE;
   const crLabel = wallet ? `${wallet} credits` : "credits";
   const filled = scenes.length >= 2 && scenes.every((s) => s.trim().length >= 10);
   const brief = useMemo(() => claudeBrief({ title, story: story || answers.idea || "", character, minutes, style, answers, sec, voice: sound === "nereo" }), [title, story, character, minutes, style, answers, sec, sound]);
@@ -412,7 +412,7 @@ export default function FilmForm({ initialStory = "", initialMinutes = 3 }: { in
               <p className="mt-1 text-zinc-400">SWD Cinema makes fast <b className="text-zinc-200">480p</b> scenes (4–30 sec each) with the characters&apos; own voices and sound. Price: <b className="text-zinc-200">≈{chosen?.credits != null ? cr(chosen.credits) : "26"} Swdbot credits per 30-sec scene</b>, charged when each scene is finished. A failed scene is retried automatically at no cost.
                 {plan.balance != null && <> Your balance: <b className="text-white">{cr(plan.balance)}</b>.</>}</p>
               ) : (
-              <p className="mt-1 text-zinc-400">Based on the Swdbot price list for {chosen?.name || "this model"}{resolution ? ` at ${resolution}` : ""} — change the resolution and this price updates. While a scene is generating, Swdbot temporarily holds {chosen?.credits != null ? <b className="text-zinc-200">≈{cr(chosen.credits)}</b> : "a larger amount"} per scene (its highest setting) and automatically returns the difference when the scene finishes, so you only pay the price above. Failed scenes are retried up to 3 times and refunded.
+              <p className="mt-1 text-zinc-400">Based on the Swdbot price list for {chosen?.name || "this model"}{resolution ? ` at ${resolution}` : ""} — change the resolution and this price updates. While a scene is generating, Swdbot temporarily holds {chosen?.credits != null ? <b className="text-zinc-200">≈{cr(chosen.credits)}</b> : "a larger amount"} per scene (its highest setting) and automatically returns the difference when the scene finishes, so you only pay the price above. Failed scenes are retried up to 3 times and refunded.<br/>Plus <b className="text-zinc-200">{VIDEO_FEE} credits</b> Director service fee, charged once when the finished video is ready (not charged if it fails).
                 {plan.balance != null && <> Your balance: <b className="text-white">{cr(plan.balance)}</b>.</>}</p>
               )}
               <p className="mt-1 text-zinc-400">This takes a while (about 1–2 minutes per scene, 3 scenes at a time). Keep the project page open until the film is stitched together.</p>
