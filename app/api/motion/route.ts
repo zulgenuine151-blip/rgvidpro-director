@@ -1,3 +1,5 @@
+import { VIDEO_FEE } from "@/lib/swdPrice";
+const feePlus = (n: number | null) => (n == null ? null : n + VIDEO_FEE);
 // Sawaddi Motion Transfer: video pengguna + gambar rujukan → video baharu dengan gerakan & kamera yang sama
 import { NextResponse } from "next/server";
 import { readFile, rm, mkdir } from "fs/promises";
@@ -52,7 +54,7 @@ export async function POST(req: Request) {
   const sec = Math.min(info.duration, eng.maxSec);
   const aspect = info.width > info.height * 1.15 ? "16:9" : info.height > info.width * 1.15 ? "9:16" : "1:1";
   const prompt = motionPrompt(t, userPrompt, userImgs.length + (t.mode === "style" ? 1 : 0));
-  const gate = await creditGate(estimateClips(m, [pickDuration(m, sec)], resolution), "this motion transfer");
+  const gate = await creditGate(feePlus(estimateClips(m, [pickDuration(m, sec)], resolution)), "this motion transfer");
   if (gate) return gate;
   const job = await createJob({
     template: "motion-transfer", model: m.id, prompt, aspect, owner,
@@ -100,7 +102,7 @@ async function recast(b: any, t: NonNullable<ReturnType<typeof getMotionTemplate
   const sec = Math.min(info.duration, eng.maxSec);
   const prompt = motionPrompt(t, String(b.prompt || "").trim().slice(0, 800), imgs.length);
   const aspect = info.width > info.height * 1.15 ? "16:9" : info.height > info.width * 1.15 ? "9:16" : "1:1";
-  const gate = await creditGate(estimateClips(m, [pickDuration(m, sec)], resolution), "this recast");
+  const gate = await creditGate(feePlus(estimateClips(m, [pickDuration(m, sec)], resolution)), "this recast");
   if (gate) return gate;
   const job = await createJob({
     template: "motion-transfer", model: m.id, prompt, aspect, owner,

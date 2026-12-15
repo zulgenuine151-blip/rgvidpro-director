@@ -18,6 +18,7 @@ import { filmTick, filmCredits, loadFilm } from "@/lib/film";
 import { startSlotBackup, tickSlotBackup, tickSlotUai } from "@/lib/slotBackup";
 import { loadSound, soundActive, soundFirstWaiting, soundTick } from "@/lib/sound";
 import { teaserRunning } from "@/lib/teaserEdit";
+import { chargeVideoFee } from "@/lib/videoFee";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -35,28 +36,28 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
 
   const pending = job.status === "queued" || job.status === "processing";
   // Potong & bersih: diproses terus di server (ffmpeg)
-  if (job.template === "edit-cut") return NextResponse.json(publicJob(job));
+  if (job.template === "edit-cut") return reply(publicJob(job));
   // Teaser daripada video pengguna: dirender terus di pelayan; jika pelayan dimulakan semula, tandakan gagal
   if (job.model === "teaser-edit") {
     if (pending && !teaserRunning.has(id) && Date.now() - new Date(job.updated_at).getTime() > 90000) {
       await updateJob(id, { status: "failed", error: "Making the teaser was interrupted — please start it again. Nothing was charged." });
       job = (await getJob(id))!;
     }
-    return NextResponse.json(publicJob(job));
+    return reply(publicJob(job));
   }
   // Pro Edit: diedit oleh studio (program PC) — tunjuk kedudukan dalam giliran
   if (job.model === "capcut-edit") {
     if (job.status === "queued" && job.inputs?.prep && Date.now() - new Date(job.updated_at).getTime() > 15 * 60000) {
       await updateJob(id, { status: "failed", error: "Preparing your video was interrupted — please send it again. Nothing was charged." });
-      return NextResponse.json(publicJob(await getJob(id)));
+      return reply(publicJob(await getJob(id)));
     }
-    if (job.status === "queued" && job.inputs?.prep) return NextResponse.json(publicJob({ ...job, error: "Cutting your video into the template's shots…" }));
+    if (job.status === "queued" && job.inputs?.prep) return reply(publicJob({ ...job, error: "Cutting your video into the template's shots…" }));
     if (job.status === "queued") {
       const q = (await listJobs(5000)).filter((j) => j.model === "capcut-edit" && j.status === "queued").map((j) => j.id).sort((a, b) => a - b);
       const pos = q.indexOf(id) + 1;
-      return NextResponse.json(publicJob({ ...job, error: `Waiting for our studio${pos > 1 ? ` — ${pos - 1} order(s) ahead of you` : " — you're next"}. You'll be charged only when it's ready.` }));
+      return reply(publicJob({ ...job, error: `Waiting for our studio${pos > 1 ? ` — ${pos - 1} order(s) ahead of you` : " — you're next"}. You'll be charged only when it's ready.` }));
     }
-    return NextResponse.json(publicJob(job));
+    return reply(publicJob(job));
   }
   // Filem panjang: enjin babak sendiri
   if (job.template === "long-film") {
@@ -70,17 +71,17 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
       job = (await getJob(id))!;
     }
     else if (job.status === "completed" && job.credits == null) { await filmCredits(id).catch(() => null); job = (await getJob(id))!; }
-    return NextResponse.json(publicJob(job));
+    return reply(publicJob(job));
   }
   // Lip-sync: audio SWD Voice dijana dahulu, video belum dihantar
   if (pending && !job.provider_job_id && job.template !== "edit-slot" && soundFirstWaiting(await loadSound(id))) {
     await soundTick(id);
-    return NextResponse.json(publicJob(await getJob(id)));
+    return reply(publicJob(await getJob(id)));
   }
   // Video siap, sedang menunggu bunyi SWD Voice
   if (pending && job.result_url && job.template !== "edit-slot" && soundActive(await loadSound(id))) {
     await soundTick(id);
-    return NextResponse.json(publicJob(await getJob(id)));
+    return reply(publicJob(await getJob(id)));
   }
   const recently = Date.now() - (lastCheck.get(id) || 0) < 12000; // Swdbot syorkan poll 15–30s
   // ✨ Smart Edit — enjin utama (Universe SD2.5)
@@ -88,20 +89,20 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
     if (pending && !recently && !busy.has(id)) {
       busy.add(id); lastCheck.set(id, Date.now());
       try { await tickSlotUai(id); job = (await getJob(id))!; }
-      catch (e: any) { return NextResponse.json(publicJob({ ...job, warning: e.message })); }
+      catch (e: any) { return reply(publicJob({ ...job, warning: e.message })); }
       finally { busy.delete(id); }
     }
-    return NextResponse.json(publicJob(job));
+    return reply(publicJob(job));
   }
   // ✨ Smart Edit — enjin sandaran
   if (job.provider_job_id?.startsWith("ne:")) {
     if (pending && !recently && !busy.has(id)) {
       busy.add(id); lastCheck.set(id, Date.now());
       try { await tickSlotBackup(id); job = (await getJob(id))!; }
-      catch (e: any) { return NextResponse.json(publicJob({ ...job, warning: e.message })); }
+      catch (e: any) { return reply(publicJob({ ...job, warning: e.message })); }
       finally { busy.delete(id); }
     }
-    return NextResponse.json(publicJob(job));
+    return reply(publicJob(job));
   }
   // ✨ Smart Edit (SWD Fix / cinAPI): muat turun bahagian yang disunting, kemudian cantum ke video asal
   if (job.provider_job_id?.startsWith("cin:")) {
@@ -109,7 +110,7 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
       busy.add(id); lastCheck.set(id, Date.now());
       try {
         const key = cinKey();
-        if (!key) return NextResponse.json(publicJob({ ...job, warning: "SWD Smart Edit is not available right now — please contact the admin" }));
+        if (!key) return reply(publicJob({ ...job, warning: "SWD Smart Edit is not available right now — please contact the admin" }));
         const st = await fixStatus(key, job.provider_job_id.slice(4));
         if (st.state === "done") {
           await mkdir(MEDIA_DIR, { recursive: true });
@@ -125,7 +126,7 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
           let again = false;
           // Enjin utama gagal / terlalu lama → terus guna enjin sandaran
           try { again = await startSlotBackup(id, st.error || "the edit took too long"); } catch {}
-          if (!again && st.state === "running") { job = (await getJob(id))!; return NextResponse.json(publicJob(job)); }
+          if (!again && st.state === "running") { job = (await getJob(id))!; return reply(publicJob(job)); }
           if (!again && job.inputs?.video && RETRYABLE.test(st.error || "") && tries < 4) {
             try {
               const r = await submitFix(key, { video: job.inputs.video, images: JSON.parse(job.inputs.images || "[]"), prompt: job.prompt, mode: "smart_edit", res: job.inputs.res === "720p" ? "720p" : "480p" });
@@ -139,10 +140,10 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
           await updateJob(id, { progress: Math.min(90, 10 + min * 8) });
         }
         job = (await getJob(id))!;
-      } catch (e: any) { return NextResponse.json(publicJob({ ...job, warning: e.message })); }
+      } catch (e: any) { return reply(publicJob({ ...job, warning: e.message })); }
       finally { busy.delete(id); }
     }
-    return NextResponse.json(publicJob(job));
+    return reply(publicJob(job));
   }
   if (job.provider_job_id && pending && !recently && !busy.has(id)) {
     busy.add(id);
@@ -179,7 +180,7 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
       await updateJob(id, patch);
       job = (await getJob(id))!;
     } catch (e: any) {
-      return NextResponse.json(publicJob({ ...job, warning: e.message }));
+      return reply(publicJob({ ...job, warning: e.message }));
     } finally {
       busy.delete(id);
     }
@@ -189,7 +190,13 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
     lastCheck.set(id, Date.now());
     try { const s = await jobStatus(job.provider_job_id); if (s.settled && s.charged != null) { await updateJob(id, { credits: s.charged }); notify(job.owner, s.charged, `${job.template === "edit-slot" ? "Edit" : "Video"} #${id}`, `job:${id}`); job = (await getJob(id))!; } } catch {}
   }
-  return NextResponse.json(publicJob(job));
+  return reply(publicJob(job));
+}
+
+// Video siap: caj perkhidmatan Director (10 kredit, sekali sahaja) sebelum dihantar ke pelayar
+async function reply(j: any) {
+  if (j?.id && j.status === "completed") await chargeVideoFee(j.id, userKey());
+  return NextResponse.json(j);
 }
 
 // Jangan dedahkan pembekal: buang id kerja pembekal & nama model dalaman
