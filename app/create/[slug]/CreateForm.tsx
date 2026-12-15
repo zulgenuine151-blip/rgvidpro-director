@@ -4,7 +4,7 @@ import SongMaker from "@/components/SongMaker";
 import { youtubeId } from "@/lib/youtube";
 import { useEffect, useState } from "react";
 import { fmtRM, voiceRM, usdToRM } from "@/lib/voicePrice";
-import { musicCredits, sfxCredits } from "@/lib/swdPrice";
+import { musicCredits, sfxCredits, LIP_RATE } from "@/lib/swdPrice";
 import { estimateCredits } from "@/lib/cost";
 import { setLivePrices, type Price } from "@/lib/prices";
 import { useRouter } from "next/navigation";
@@ -318,7 +318,7 @@ export default function CreateForm({ tpl, models, prices }: { tpl: Tpl; prices?:
                     </div>
                     <label className="sm:col-span-2 flex items-start gap-2 text-sm">
                       <input type="checkbox" className="mt-1" checked={lipFix} onChange={(e) => setLipFix(e.target.checked)} />
-                      <span><b>👄 Auto lip-sync fix</b> <span className="text-zinc-400">— after the video is made, every shot is checked against the vocals. Shots where the singer&apos;s lips don&apos;t follow the song are lip-synced again automatically, then the video is put back together. Only the mouth is changed — face, outfit and scene stay the same. Only those shots are charged: ≈3.22 Swdbot credits per second of shot (at most ≈{Math.ceil((songPart === "full" ? Math.min(song.dur, 180) : Math.min(song.dur, duration)) * 3.22)} credits if every shot needs it).</span></span>
+                      <span><b>👄 Auto lip-sync fix</b> <span className="text-zinc-400">— after the video is made, every shot is checked against the vocals. Shots where the singer&apos;s lips don&apos;t follow the song are lip-synced again automatically, then the video is put back together. Only the mouth is changed — face, outfit and scene stay the same. Only those shots are charged: ≈{LIP_RATE} Swdbot credits per second of shot (at most ≈{Math.ceil((songPart === "full" ? Math.min(song.dur, 180) : Math.min(song.dur, duration)) * LIP_RATE)} credits if every shot needs it).</span></span>
                     </label>
                     <div className="sm:col-span-2"><MyVoice songSec={Math.round(songPart === "full" ? song.dur : Math.min(song.dur, duration))} on={myVoice} setOn={setMyVoice} /></div>
                     {lyrics !== "off" && (

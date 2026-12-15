@@ -730,7 +730,7 @@ export function queueSongLip(f: Film, offsets?: Map<number, { d: number; corr: n
 }
 
 /** Anggaran kredit lip-sync bagi shot yang sudah ditanda (model utama). */
-export const songLipEstimate = (f: Film) => Math.ceil(f.scenes.filter((s) => s.slip && s.slip.status !== "done").reduce((a, s) => a + (s.slip!.sec || slotOf(f, s)) * (LIPSYNC_CREDITS_PER_SEC[LIPSYNC_MODELS[0]] ?? 3.22), 0) * 100) / 100;
+export const songLipEstimate = (f: Film) => Math.ceil(f.scenes.filter((s) => s.slip && s.slip.status !== "done").reduce((a, s) => a + (s.slip!.sec || slotOf(f, s)) * (LIPSYNC_CREDITS_PER_SEC[LIPSYNC_MODELS[0]] ?? 2.94), 0) * 100) / 100;
 
 async function songLipTick(f: Film): Promise<string> {
   const dir = clipDir(f.id);
