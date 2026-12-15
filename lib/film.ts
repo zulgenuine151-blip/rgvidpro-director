@@ -713,8 +713,8 @@ async function lipTick(f: Film): Promise<string> {
 // dengan vokal slotnya disemak (refOffset); shot di bawah ambang dihantar ke model lip-sync bersama vokal slot itu.
 export const SONG_LIP_CORR = 0.3;
 const SLIP_CONCURRENT = 3;
-const songRef = (f: Film, s: Scene) => f.song ? [path.dirname(f.song), path.dirname(path.dirname(f.song))].map((d) => path.join(d, `${s.i}.mp3`)).find((x) => existsSync(x)) : undefined;
-const slotOf = (f: Film, s: Scene) => s.trimTo ?? s.sec ?? secOf(f, s);
+export const songRef = (f: Film, s: Scene) => f.song ? [path.dirname(f.song), path.dirname(path.dirname(f.song))].map((d) => path.join(d, `${s.i}.mp3`)).find((x) => existsSync(x)) : undefined;
+export const slotOf = (f: Film, s: Scene) => s.trimTo ?? s.sec ?? secOf(f, s);
 
 /** Tanda shot yang perlu lip-sync. `offsets` daripada cantuman terkini; tanpanya guna songOffset tersimpan. Pulangkan bilangan. */
 export function queueSongLip(f: Film, offsets?: Map<number, { d: number; corr: number }>): number {
