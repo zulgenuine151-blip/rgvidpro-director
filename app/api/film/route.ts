@@ -14,6 +14,7 @@ import { splitDialogShots, splitNote, speakerTurns } from "@/lib/shots";
 import { sceneTargets, sceneWeights, voiceRequestSec } from "@/lib/dynPlan";
 import { musicCues, NO_MODEL_MUSIC } from "@/lib/film";
 import { arrangeRefs, MAX_PLACE_IMAGES } from "@/lib/refs";
+import { vipGate } from "@/lib/vipGate";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,6 +24,8 @@ export const maxDuration = 120;
 export async function POST(req: Request) {
   const owner = currentOwner();
   if (!owner) return NextResponse.json({ error: NO_KEY, needKey: true }, { status: 401 });
+  const notVip = await vipGate(); // Long Film: swdbot.io VIP members only
+  if (notVip) return notVip;
   const b = await req.json().catch(() => ({}));
   if (b.confirm !== true) return NextResponse.json({ error: "Please confirm the scenes and cost first" }, { status: 400 });
 
