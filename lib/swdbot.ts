@@ -8,6 +8,7 @@ const UA = "RGVidPro-Director/1.0";
 import { userKey, NO_KEY, ownerOf } from "./userkey";
 import { notify } from "./notices";
 import { LIP_RATE } from "./swdPrice";
+import { uaiKey, uaiStatus, downloadUai, UAI_ORIGIN } from "./universe";
 
 // Setiap panggilan guna kunci API pengguna yang sedang log masuk (kredit mereka sendiri)
 function key() {
@@ -89,6 +90,7 @@ export type JobState = "queued" | "processing" | "completed" | "failed";
 // GET /jobs/{id} — status: submitting | processing | review | completed | failed
 export async function jobStatus(jobId: string): Promise<{ state: JobState; progress?: number; mediaPath?: string; error?: string; eta?: number; charged?: number | null; reserved?: number | null; settled?: boolean }> {
   if (jobId.startsWith("s6:")) return s6Status(jobId.slice(3));
+  if (jobId.startsWith("s5:")) return s5Status(jobId.slice(3));
   const j = await call(`/jobs/${encodeURIComponent(jobId)}`);
   const s = String(j?.status || "").toLowerCase();
   const state: JobState = s === "completed" ? "completed" : s === "failed" ? "failed" : s === "submitting" ? "queued" : "processing";
@@ -109,6 +111,7 @@ export async function jobStatus(jobId: string): Promise<{ state: JobState; progr
 // Muat turun hasil: laluan relatif + kunci API (hanya ke origin Swdbot)
 export async function downloadResult(jobId: string, mediaPath?: string): Promise<Response> {
   if (jobId.startsWith("s6:")) return s6Download(jobId.slice(3), mediaPath);
+  if (jobId.startsWith("s5:")) return s5Download(mediaPath);
   const url = new URL(mediaPath || `/api/v1/jobs/${encodeURIComponent(jobId)}/media/0`, ORIGIN);
   const sameOrigin = url.origin === ORIGIN;
   const res = await fetch(url, {
@@ -322,7 +325,7 @@ async function chargeOnce(key: string, credits: number, note: string, idem: stri
   return out;
 }
 
-// ───────── Muse 2.0 (UGC): Server 6 dahulu, Server 1 (katalog Swdbot) sebagai sandaran ─────────
+// ───────── Muse 2.0 (UGC): Server 6 dahulu → Server 1 (katalog Swdbot) → Server 5 (MuseAI, perlu gambar, 10 s) ─────────
 // Server 6: kunci API ditetapkan oleh pentadbir sahaja (env SERVER6_API_KEY di Coolify). Caj kepada pengguna: kredit tetap
 // sevideo (MUSE_S6_CREDITS, lalai 1.8 ≈ RM0.45 — sama dengan harga Muse 2.0 Server 6 di swdbot.io) melalui POST /charges.
 // Server 1: model katalog Swdbot (env MUSE_S1_MODEL, lalai "muse-video-2"); Swdbot caj sendiri ikut senarai harga.
@@ -339,14 +342,16 @@ const g6 = globalThis as any;
 const s6Down: { until: number } = g6.__rgS6Down || (g6.__rgS6Down = { until: 0 }); // Server 6 tidak dapat dihubungi
 const s6Failed: Map<string, number> = g6.__rgS6Failed || (g6.__rgS6Failed = new Map()); // pemilik → masa job Server 6 gagal
 const S6_COOLDOWN = 10 * 60000;
+const S5_EST_RP = Number(process.env.MUSE_S5_EST_RP) > 0 ? Number(process.env.MUSE_S5_EST_RP) : 4000; // anggaran kos MuseAI 10 s (Rupiah)
 
 function muse2Model(list: VideoModel[]): VideoModel | null {
   const s1 = list.find((m) => m.id === MUSE_S1);
-  if (!s6Key() && !s1) return null;
-  const flat = s6Key() ? Object.fromEntries(S6_DURS.flatMap((d) => [[String(d), MUSE_S6_CREDITS], [`720p:${d}`, MUSE_S6_CREDITS]])) : s1?.pricing;
+  if (!s6Key() && !s1 && !uaiKey()) return null;
+  const per = (c: number) => Object.fromEntries(S6_DURS.flatMap((d) => [[String(d), c], [`720p:${d}`, c]]));
+  const flat = s6Key() ? per(MUSE_S6_CREDITS) : s1 ? s1.pricing : per(s5Credits(S5_EST_RP));
   return {
     id: MUSE2, name: "Muse 2.0", params: ["prompt", "image_urls", "aspect_ratio", "duration", "resolution"],
-    credits: s6Key() ? MUSE_S6_CREDITS : s1!.credits, imageMax: { image_urls: 9 }, maxImages: 9,
+    credits: s6Key() ? MUSE_S6_CREDITS : s1 ? s1.credits : s5Credits(S5_EST_RP), imageMax: { image_urls: 9 }, maxImages: 9,
     durations: S6_DURS, resolutions: ["720p"], aspects: S6_ASPECTS, required: ["prompt"], promptMax: 8000, pricing: flat,
   };
 }
@@ -358,11 +363,62 @@ async function generateMuse2(input: GenerateInput): Promise<{ jobId: string; raw
     try { return await s6Submit(input); }
     catch (e: any) { s6Down.until = Date.now() + 5 * 60000; console.log(`[muse2] server 6 submit failed, using server 1: ${e?.message || e}`); }
   }
-  try { return await generate({ ...input, model: MUSE_S1, resolution: "720p" }); }
-  catch (e: any) {
-    if (/not allowed|unknown model|not found|invalid model/i.test(String(e?.message))) throw new Error("Muse 2.0 is busy right now — please try again in a few minutes or pick another model.");
-    throw e;
+  let s1Err: any = null;
+  if (await hasS1()) {
+    try { return await generate({ ...input, model: MUSE_S1, resolution: "720p" }); }
+    catch (e: any) { s1Err = e; if (/credits|API key was rejected/i.test(String(e?.message))) throw e; console.log(`[muse2] server 1 failed, trying server 5: ${e?.message || e}`); }
   }
+  // Sandaran terakhir: Server 5 (MuseAI) — perlu sekurang-kurangnya 1 gambar rujukan, 10 s sahaja
+  if (uaiKey() && (input.image_urls || []).some((u) => /^https:\/\//.test(u))) {
+    try { return await s5Submit(input); }
+    catch (e: any) { console.log(`[muse2] server 5 failed: ${e?.message || e}`); }
+  }
+  if (s1Err && !/not allowed|unknown model|not found|invalid model/i.test(String(s1Err?.message))) throw s1Err;
+  throw new Error("Muse 2.0 is busy right now — please try again in a few minutes or pick another model.");
+}
+
+async function hasS1(): Promise<boolean> {
+  try { return (await videoModels()).some((m) => m.id === MUSE_S1); } catch { return false; }
+}
+
+// ── Server 5 (MuseAI): kunci house UAI_KEY (ditetapkan pentadbir). Caj = kos sebenar (Rupiah) + 30%, RM0.25 sekredit ──
+const S5_MODEL = process.env.MUSE_S5_MODEL || "muse_ai";
+const IDR_PER_MYR5 = Number(process.env.IDR_PER_MYR) > 0 ? Number(process.env.IDR_PER_MYR) : 4400;
+const s5Credits = (rp: number) => Math.max(0.01, Math.ceil(((rp / IDR_PER_MYR5) * 1.3 / 0.25) * 100) / 100);
+async function s5Submit(input: GenerateInput): Promise<{ jobId: string; raw: any }> {
+  const images = (input.image_urls || []).filter((u) => /^https:\/\//.test(u)).slice(0, 4);
+  const body = { model: S5_MODEL, mode: "image-to-video", prompt: fitPrompt(input.prompt, 7000), duration: "10", resolution: "720p",
+    aspect: input.aspect_ratio === "16:9" ? "16:9" : input.aspect_ratio === "9:16" ? "9:16" : "auto", images };
+  const res = await fetch(`${UAI_ORIGIN}/v1/generate`, {
+    method: "POST", cache: "no-store", signal: AbortSignal.timeout(150000),
+    headers: { Authorization: `Bearer ${uaiKey()}`, "Content-Type": "application/json", Accept: "application/json", "Idempotency-Key": input.idempotencyKey.slice(0, 64) },
+    body: JSON.stringify(body),
+  });
+  const d: any = await res.json().catch(() => null);
+  const t = d?.data ?? d;
+  const id = String(t?.id || "");
+  if (!res.ok || !id) throw new Error(`server 5 (${res.status}) ${String(d?.error?.message || d?.error || "").slice(0, 160)}`);
+  return { jobId: `s5:${id}:${Math.round(Number(t?.cost_rupiah) || 0)}`, raw: { server: 5 } };
+}
+async function s5Status(ref: string): Promise<Awaited<ReturnType<typeof jobStatus>>> {
+  const [id, rpRaw] = ref.split(":");
+  const k = uaiKey();
+  if (!k) return { state: "failed", error: "Muse 2.0 server is unavailable right now (no credits were charged)" };
+  let st: Awaited<ReturnType<typeof uaiStatus>>;
+  try { st = await uaiStatus(k, id); } catch { return { state: "processing", progress: 40 }; }
+  if (st.state === "failed") return { state: "failed", error: "Muse 2.0 could not finish this video (no credits were charged)" };
+  if (st.state !== "done") return { state: "processing", progress: 50 };
+  const rp = st.costRp || Number(rpRaw) || 0;
+  let charged: number | null = null;
+  if (rp > 0) {
+    try { charged = (await chargeOnce(key(), s5Credits(rp), "Muse 2.0 · video", `rgvid-s5-${id}`, false)).charged; }
+    catch (e: any) { console.log(`[muse2] charge s5 ${id}: ${e?.message || e}`); }
+  } else charged = 0;
+  return { state: "completed", progress: 100, mediaPath: st.url, charged, settled: charged != null };
+}
+async function s5Download(mediaPath?: string): Promise<Response> {
+  if (!mediaPath) throw new Error("Video download failed (no result)");
+  return new Response(new Uint8Array(await downloadUai(uaiKey() || "", mediaPath)), { headers: { "Content-Type": "video/mp4" } });
 }
 
 async function toDataUri(url: string): Promise<string> {
