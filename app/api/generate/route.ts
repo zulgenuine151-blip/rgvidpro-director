@@ -6,7 +6,7 @@ const QUALITY_TAIL = "Smooth natural motion, coherent anatomy, stable consistent
 import { generate, uploadImage, videoModels, audioRefParam } from "@/lib/swdbot";
 import { publicOrigin } from "@/lib/publicAudio";
 import { createJob, updateJob } from "@/lib/db";
-import { allowedChoices, resolveModel } from "@/lib/models";
+import { allowedChoices, resolveModel, isUgcTemplate, UGC_ONLY } from "@/lib/models";
 import { currentOwner, NO_KEY } from "@/lib/userkey";
 import { saveSound } from "@/lib/sound";
 import { TEMPLATE_DURATIONS, templateLayout } from "@/lib/shots";
@@ -49,7 +49,7 @@ export async function POST(req: Request) {
     const imgField = t.fields.find((f) => f.type === "image");
     if (imgField?.required && !images.length) return NextResponse.json({ error: `Please upload: ${imgField.label}` }, { status: 400 });
 
-    const choices = await allowedChoices();
+    const choices = (await allowedChoices()).filter((m) => isUgcTemplate(t) || !UGC_ONLY.has(m.id));
     const model = choices.some((m) => m.id === body.model) ? body.model : resolveModel(t.defaults.model, choices)!;
     const aspect = ASPECTS.includes(body.aspect) ? body.aspect : t.defaults.aspect;
     const want = (t.durations || TEMPLATE_DURATIONS).includes(Number(body.duration)) ? Number(body.duration) : t.defaults.duration;

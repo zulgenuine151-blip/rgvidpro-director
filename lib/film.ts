@@ -6,7 +6,7 @@ import { mkdir, readFile, writeFile, rename, rm } from "fs/promises";
 import { existsSync } from "fs";
 import path from "path";
 import { MEDIA_DIR } from "./media";
-import { generate, jobStatus, downloadResult, videoModels, audioRefParam, audioRefOk, AUDIO_REF_ERROR, type VideoModel, lipsyncJob, uploadFile, LIPSYNC_MODELS, LIPSYNC_MAX_TRIES, LIPSYNC_CREDITS_PER_SEC } from "./swdbot";
+import { generate, jobStatus, downloadResult, videoModels, audioRefParam, audioRefOk, AUDIO_REF_ERROR, type VideoModel, lipsyncJob, uploadFile, LIPSYNC_MODELS, LIPSYNC_MAX_TRIES, LIPSYNC_CREDITS_PER_SEC, MUSE2, MUSE_S1 } from "./swdbot";
 import { publishAudio, publishVideo, lipsyncPrompt } from "./publicAudio";
 import { updateJob } from "./db";
 import { probe } from "./editing";
@@ -103,7 +103,7 @@ export async function loadFilm(id: number): Promise<Film | null> {
 
 // Model yang sesuai untuk filem: boleh jana 15 saat daripada teks, tanpa input wajib lain
 export function filmCapable(m: VideoModel) {
-  return m.params.includes("prompt") && !m.params.includes("model") && !/motion|avatar|swap|omnihuman|lipsync/.test(m.id)
+  return m.id !== MUSE2 && m.id !== MUSE_S1 && m.params.includes("prompt") && !m.params.includes("model") && !/motion|avatar|swap|omnihuman|lipsync/.test(m.id)
     && m.durations.some((d) => d >= SCENE_SEC) && !m.required.some((r) => /image|video|audio/.test(r));
 }
 export async function filmModels() {
