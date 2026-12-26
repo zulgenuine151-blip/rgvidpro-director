@@ -1,6 +1,7 @@
 import { AD_TEMPLATES } from "./adTemplates";
 import { TEASER_TEMPLATES } from "./teaserStyles";
 import { UGC_STYLES, ugcStyle } from "./ugcStyles";
+import { BUSINESS_OPTIONS, businessPrompt } from "./ugcBusinesses";
 import { GENRES, genreBy, genreImg } from "./genres";
 // Template asli SWD Vid Pro. User hanya isi borang ringkas;
 // prompt penuh dibina automatik oleh buildPrompt().
@@ -95,17 +96,18 @@ const ORIGINALS: Template[] = [
     tagline: "Real-customer testimonial style, perfect for TikTok",
     defaults: { model: "happywan-pe", aspect: "9:16", duration: 10, resolution: "720p" },
     fields: [
-      { key: "product", label: "Product", type: "text", placeholder: "e.g. Wrinkle-free instant hijab", required: true },
+      { key: "product", label: "Product / business name", type: "text", placeholder: "e.g. Wrinkle-free instant hijab", required: true },
+      { key: "business", label: "Business type", type: "select", options: BUSINESS_OPTIONS },
       { key: "ugcStyle", label: "Video style", type: "select", options: UGC_STYLES.map((x) => x.label) },
       { key: "person", label: "Character", type: "select", options: ["Malay woman in her 20s wearing a hijab", "Malay man in his 30s", "Young mother", "University student", "Friendly man in his 50s"] },
-      { key: "place", label: "Location", type: "select", options: ["Inside a car", "Bedroom", "Home kitchen", "Cafe", "By the window"] },
+      { key: "place", label: "Location", type: "select", options: ["Inside a car", "Bedroom", "Home kitchen", "Cafe", "By the window", "Shop or office"] },
       { key: "details", label: "Product details (features, benefits, price/promo)", type: "textarea", placeholder: "e.g. Lightweight sneakers, soft cushioned sole, breathable mesh, comfortable all day, RM89 promo" },
       imageField("Product & character images (recommended)"),
     ],
     buildPrompt: (v) => {
       const st = ugcStyle(v.ugcStyle);
       return `UGC-style product video for "${v.product}". Video style — ${st.how}. ` +
-        `Main character: ${v.person || "young Malaysian woman"}; location: ${v.place ? v.place.toLowerCase() : "at home"}. ${opt(v.details, "Product details: ")}` +
+        `${businessPrompt(v.business)}Main character: ${v.person || "young Malaysian woman"}; location: ${v.place ? v.place.toLowerCase() : "at home"}. ${opt(v.details, "Product details: ")}` +
         `${v.details?.trim() ? "Naturally show these features with the real product (close-ups of the key features, using or trying it on). " : ""}` +
         `Keep the product's real shape, colour and label exactly. ${st.look || `${STYLES["Phone Realistic"]}, authentic social-media feel`}. ${QUALITY}`;
     },
