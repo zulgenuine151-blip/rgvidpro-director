@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { loadLivePrices } from "@/lib/livePrices";
 import { getTemplate } from "@/lib/templates";
-import { allowedChoices, resolveModel } from "@/lib/models";
+import { allowedChoices, resolveModel, isUgcTemplate, UGC_ONLY } from "@/lib/models";
 import CreateForm from "./CreateForm";
 import TeaserForm from "@/components/TeaserForm";
 import TeaserModes from "@/components/TeaserModes";
@@ -22,9 +22,12 @@ export default async function CreatePage({ params, searchParams }: { params: { s
     </TeaserModes>;
   }
   // Hanya hantar data yang boleh diserialisasi ke client (bukan fungsi buildPrompt)
-  const [models, prices] = await Promise.all([allowedChoices(), loadLivePrices().catch(() => null)]);
+  const [all, prices] = await Promise.all([allowedChoices(), loadLivePrices().catch(() => null)]);
+  // Muse 2.0 hanya untuk template UGC (dan dipilih secara lalai di sana)
+  const ugc = isUgcTemplate(t);
+  const models = all.filter((m) => ugc || !UGC_ONLY.has(m.id));
   // Semua template: HappyWan (Swdbot) sebagai model lalai; model lain masih boleh dipilih
-  const model = resolveModel(t.defaults.model, models) || models[0].id;
+  const model = (ugc && models.find((m) => UGC_ONLY.has(m.id))?.id) || resolveModel(t.defaults.model, models) || models[0].id;
   // Rangka prompt dengan {{medan}} untuk arahan ChatGPT/Claude user
   const skeleton = t.slug === "prompt-sendiri" ? "" : t.buildPrompt(Object.fromEntries(t.fields.map((f) => [f.key, `{{${f.key}}}`])));
   const tpl = { slug: t.slug, name: t.name, emoji: t.emoji, tagline: t.tagline, defaults: { ...t.defaults, model }, durations: t.durations, fields: t.fields, skeleton };

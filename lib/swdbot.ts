@@ -50,6 +50,7 @@ export interface GenerateInput {
 
 // POST /videos — body mesti TEPAT {model, parameters}
 export async function generate(input: GenerateInput): Promise<{ jobId: string; raw: any }> {
+  if (input.model === MUSE2) return generateMuse2(input);
   const { idempotencyKey, model, image_urls, extra, ...p } = input;
   // Hanya hantar parameter yang wujud dalam input_schema model (Swdbot tolak parameter asing)
   let allowed: string[] | null = null;
@@ -87,6 +88,7 @@ export type JobState = "queued" | "processing" | "completed" | "failed";
 
 // GET /jobs/{id} — status: submitting | processing | review | completed | failed
 export async function jobStatus(jobId: string): Promise<{ state: JobState; progress?: number; mediaPath?: string; error?: string; eta?: number; charged?: number | null; reserved?: number | null; settled?: boolean }> {
+  if (jobId.startsWith("s6:")) return s6Status(jobId.slice(3));
   const j = await call(`/jobs/${encodeURIComponent(jobId)}`);
   const s = String(j?.status || "").toLowerCase();
   const state: JobState = s === "completed" ? "completed" : s === "failed" ? "failed" : s === "submitting" ? "queued" : "processing";
@@ -106,6 +108,7 @@ export async function jobStatus(jobId: string): Promise<{ state: JobState; progr
 
 // Muat turun hasil: laluan relatif + kunci API (hanya ke origin Swdbot)
 export async function downloadResult(jobId: string, mediaPath?: string): Promise<Response> {
+  if (jobId.startsWith("s6:")) return s6Download(jobId.slice(3), mediaPath);
   const url = new URL(mediaPath || `/api/v1/jobs/${encodeURIComponent(jobId)}/media/0`, ORIGIN);
   const sameOrigin = url.origin === ORIGIN;
   const res = await fetch(url, {
@@ -218,6 +221,8 @@ export async function videoModels(): Promise<VideoModel[]> {
           : undefined,
       };
     });
+  const muse = muse2Model(list);
+  if (muse) list.push(muse);
   modelCache.set(ck, { at: Date.now(), list });
   return list;
 }
@@ -315,4 +320,108 @@ async function chargeOnce(key: string, credits: number, note: string, idem: stri
   const out = { charged: Number(d.charged) || credits, balance: Number(d.credits) };
   if (tell) { try { notify(ownerOf(key), out.charged, note, `charge:${idem}`, out.balance); } catch {} }
   return out;
+}
+
+// ───────── Muse 2.0 (UGC): Server 6 dahulu, Server 1 (katalog Swdbot) sebagai sandaran ─────────
+// Server 6: kunci API ditetapkan oleh pentadbir sahaja (env SERVER6_API_KEY di Coolify). Caj kepada pengguna: kredit tetap
+// sevideo (MUSE_S6_CREDITS, lalai 1.8 ≈ RM0.45 — sama dengan harga Muse 2.0 Server 6 di swdbot.io) melalui POST /charges.
+// Server 1: model katalog Swdbot (env MUSE_S1_MODEL, lalai "muse-video-2"); Swdbot caj sendiri ikut senarai harga.
+// Jika Server 6 gagal (tiada kunci, ralat hantar, atau job gagal), cubaan seterusnya terus ke Server 1.
+// White-label: nama & host pembekal tidak dipaparkan kepada pengguna.
+export const MUSE2 = "muse-2-0";
+export const MUSE_S1 = process.env.MUSE_S1_MODEL || "muse-video-2";
+export const MUSE_S6_CREDITS = Number(process.env.MUSE_S6_CREDITS) > 0 ? Number(process.env.MUSE_S6_CREDITS) : 1.8;
+const S6_BASE = (process.env.SERVER6_BASE_URL || "https://nexabot.id").replace(/\/+$/, "").replace(/\/api(?:\/v1)?$/i, "");
+const s6Key = () => (process.env.SERVER6_API_KEY || "").trim();
+const S6_DURS = [5, 10, 15, 20, 30];
+const S6_ASPECTS = ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"];
+const g6 = globalThis as any;
+const s6Down: { until: number } = g6.__rgS6Down || (g6.__rgS6Down = { until: 0 }); // Server 6 tidak dapat dihubungi
+const s6Failed: Map<string, number> = g6.__rgS6Failed || (g6.__rgS6Failed = new Map()); // pemilik → masa job Server 6 gagal
+const S6_COOLDOWN = 10 * 60000;
+
+function muse2Model(list: VideoModel[]): VideoModel | null {
+  const s1 = list.find((m) => m.id === MUSE_S1);
+  if (!s6Key() && !s1) return null;
+  const flat = s6Key() ? Object.fromEntries(S6_DURS.flatMap((d) => [[String(d), MUSE_S6_CREDITS], [`720p:${d}`, MUSE_S6_CREDITS]])) : s1?.pricing;
+  return {
+    id: MUSE2, name: "Muse 2.0", params: ["prompt", "image_urls", "aspect_ratio", "duration", "resolution"],
+    credits: s6Key() ? MUSE_S6_CREDITS : s1!.credits, imageMax: { image_urls: 9 }, maxImages: 9,
+    durations: S6_DURS, resolutions: ["720p"], aspects: S6_ASPECTS, required: ["prompt"], promptMax: 8000, pricing: flat,
+  };
+}
+
+async function generateMuse2(input: GenerateInput): Promise<{ jobId: string; raw: any }> {
+  const owner = ownerOf(key());
+  const recentFail = Date.now() - (s6Failed.get(owner) || 0) < S6_COOLDOWN;
+  if (s6Key() && Date.now() > s6Down.until && !recentFail) {
+    try { return await s6Submit(input); }
+    catch (e: any) { s6Down.until = Date.now() + 5 * 60000; console.log(`[muse2] server 6 submit failed, using server 1: ${e?.message || e}`); }
+  }
+  try { return await generate({ ...input, model: MUSE_S1, resolution: "720p" }); }
+  catch (e: any) {
+    if (/not allowed|unknown model|not found|invalid model/i.test(String(e?.message))) throw new Error("Muse 2.0 is busy right now — please try again in a few minutes or pick another model.");
+    throw e;
+  }
+}
+
+async function toDataUri(url: string): Promise<string> {
+  if (url.startsWith("data:")) return url;
+  const u = new URL(url);
+  const res = await fetch(u, { signal: AbortSignal.timeout(60000), headers: u.origin === ORIGIN ? { Authorization: `Bearer ${key()}`, "User-Agent": UA } : { "User-Agent": UA } });
+  if (!res.ok) throw new Error(`reference image ${res.status}`);
+  const type = (res.headers.get("content-type") || "image/jpeg").split(";")[0];
+  return `data:${type};base64,${Buffer.from(await res.arrayBuffer()).toString("base64")}`;
+}
+
+async function s6Submit(input: GenerateInput): Promise<{ jobId: string; raw: any }> {
+  const images = await Promise.all((input.image_urls || []).filter(Boolean).slice(0, 9).map(toDataUri));
+  const want = Number(input.duration) || 10;
+  const duration_sec = S6_DURS.find((d) => d >= want) ?? 30;
+  const aspect_ratio = S6_ASPECTS.includes(String(input.aspect_ratio)) ? input.aspect_ratio : "9:16";
+  const body: any = { model: "nexavids", mode: images.length ? "i2v" : "t2v", prompt: fitPrompt(input.prompt, 8000), aspect_ratio, duration_sec };
+  if (images.length) body.images = images;
+  const res = await fetch(`${S6_BASE}/api/v1/premium`, {
+    method: "POST", cache: "no-store", signal: AbortSignal.timeout(180000),
+    headers: { "Content-Type": "application/json", "x-api-key": s6Key() }, body: JSON.stringify(body),
+  });
+  const data: any = await res.json().catch(() => null);
+  const id = String(data?.job_id || data?.job?.id || data?.id || "").trim();
+  if (!res.ok || !id) throw new Error(`server 6 (${res.status}) ${String(data?.error || data?.message || "").slice(0, 160)}`);
+  return { jobId: `s6:${id}`, raw: { server: 6 } };
+}
+
+async function s6Status(id: string): Promise<Awaited<ReturnType<typeof jobStatus>>> {
+  if (!s6Key()) return { state: "failed", error: "Muse 2.0 server is unavailable right now (no credits were charged)" };
+  let r: Response;
+  try { r = await fetch(`${S6_BASE}/api/v1/premium/${encodeURIComponent(id)}`, { cache: "no-store", signal: AbortSignal.timeout(25000), headers: { "x-api-key": s6Key() } }); }
+  catch { return { state: "processing", progress: 30 }; }
+  if (r.status === 404) { s6Failed.set(ownerOf(key()), Date.now()); return { state: "failed", error: "Muse 2.0 could not find this video (no credits were charged)" }; }
+  if (!r.ok) return { state: "processing", progress: 40 };
+  const d: any = await r.json().catch(() => null);
+  const job = d?.job || d;
+  const st = String(job?.status || "").toLowerCase();
+  if (!st) return { state: "processing", progress: 30 };
+  if (/^(failed|cancel+ed|error)$/.test(st)) {
+    s6Failed.set(ownerOf(key()), Date.now());
+    return { state: "failed", error: "Muse 2.0 could not finish this video (no credits were charged)" };
+  }
+  if (!/^(done|succeeded|success|completed)$/.test(st)) {
+    const pct = Number(job.progress);
+    return { state: st === "queued" ? "queued" : "processing", progress: Number.isFinite(pct) && pct > 0 ? Math.min(95, Math.round(pct)) : 50 };
+  }
+  const remote = String(job.video_url || job.storage_url || "").trim();
+  // Caj tetap sekali sahaja (kunci idempoten ikut job); jika gagal, dicuba lagi pada semakan seterusnya
+  let charged: number | null = null;
+  try { charged = (await chargeOnce(key(), MUSE_S6_CREDITS, "Muse 2.0 · video", `rgvid-s6-${id}`, false)).charged; }
+  catch (e: any) { console.log(`[muse2] charge ${id}: ${e?.message || e}`); }
+  return { state: "completed", progress: 100, mediaPath: /^https:\/\//i.test(remote) ? remote : undefined, charged, reserved: MUSE_S6_CREDITS, settled: charged != null };
+}
+
+async function s6Download(id: string, mediaPath?: string): Promise<Response> {
+  const res = mediaPath && /^https:\/\//i.test(mediaPath)
+    ? await fetch(mediaPath, { signal: AbortSignal.timeout(180000), headers: { "User-Agent": UA } })
+    : await fetch(`${S6_BASE}/api/v1/premium/${encodeURIComponent(id)}/download`, { redirect: "follow", signal: AbortSignal.timeout(180000), headers: { "x-api-key": s6Key() } });
+  if (!res.ok) throw new Error(`Video download failed (${res.status})`);
+  return res;
 }
