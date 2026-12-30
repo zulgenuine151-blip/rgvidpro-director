@@ -34,8 +34,10 @@ export function sortModels<T extends { id: string; credits: number | null }>(lis
   return list.slice().sort((a, b) => ORDER.indexOf(groupOf(a.id)) - ORDER.indexOf(groupOf(b.id)) || (a.credits ?? 9e9) - (b.credits ?? 9e9));
 }
 
-// Muse 2.0 (Server 6 → Server 1) hanya untuk template UGC; model Server 1 sendiri tidak dipaparkan (jalur sandaran)
-export const UGC_ONLY = new Set([MUSE2]);
+// Muse 2.0 (Server 6 → Server 1) kini boleh dipilih untuk SEMUA template (keputusan pemilik 31 Dis 2026);
+// template UGC masih pilih Muse 2.0 secara lalai. Model Server 1 sendiri tidak dipaparkan (jalur sandaran).
+export const UGC_ONLY = new Set<string>();
+export const UGC_DEFAULT = MUSE2;
 export const isUgcTemplate = (t: { slug: string; group?: string }) => t.slug === "ugc-ad" || t.group === "UGC Creators";
 function usable(m: VideoModel) {
   return m.id !== MUSE_S1 && m.params.includes("prompt") && !SKIP.test(m.id) && !m.required.some((r) => /video|audio/.test(r));
