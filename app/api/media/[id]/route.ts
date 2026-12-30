@@ -4,13 +4,19 @@ import { Readable } from "stream";
 import { MEDIA_DIR } from "@/lib/media";
 import { getJob } from "@/lib/db";
 import { currentOwner, owns, isAdmin } from "@/lib/userkey";
+import { tokens } from "@/lib/mcp/oauth";
 
 export const runtime = "nodejs";
 
 // Hidang video dengan sokongan Range (supaya boleh seek di pemain video)
 export async function GET(req: Request, { params }: { params: { id: string } }) {
   const id = String(Number(params.id));
-  if (!isAdmin() && !owns(await getJob(Number(id)), currentOwner())) return new Response("Not found", { status: 404 });
+  const job = await getJob(Number(id));
+  // Pautan muat turun MCP (24 jam, ditandatangani): tanpa cookie, hanya untuk pemilik job itu
+  const dl = new URL(req.url).searchParams.get("t");
+  const signed = dl ? tokens().verify<{ j: number; o: string }>("dl", dl) : null;
+  const viaLink = !!signed && signed.j === Number(id) && owns(job, signed.o);
+  if (!viaLink && !isAdmin() && !owns(job, currentOwner())) return new Response("Not found", { status: 404 });
   const file = path.join(MEDIA_DIR, `${id}.mp4`);
   let size: number;
   try { size = statSync(file).size; } catch { return new Response("Not found", { status: 404 }); }

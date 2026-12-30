@@ -25,6 +25,11 @@ export const dynamic = "force-dynamic";
 
 const ASPECTS = ["9:16", "16:9", "1:1"];
 
+function estimateReply(credits: number | null, o: Record<string, unknown>) {
+  return { estimateOnly: true, credits: credits == null ? null : Math.ceil(credits * 100) / 100, ...o,
+    note: credits == null ? "No exact price for this model; it is charged at the Swdbot system price." : "Estimate in Swdbot credits. Nothing was charged." };
+}
+
 export async function POST(req: Request) {
   try {
     const owner = currentOwner();
@@ -114,9 +119,13 @@ export async function POST(req: Request) {
       const songLen = song ? Math.min(song.part === "full" ? 180 : plan.total || plan.shots * plan.sec, song.dur) : 0;
       const secs = song ? Array(Math.max(1, Math.ceil((songLen * 1.1) / plan.sec))).fill(plan.sec) : plan.multi ? Array(plan.shots).fill(plan.sec) : [duration];
       const est = estimateClips(info, secs, resolution);
-      const gate = await creditGate(est == null ? null : est + VIDEO_FEE + (song?.myVoice ? swapCredits(songLen) : 0), `this ${t.name} video`);
+      const need = est == null ? null : est + VIDEO_FEE + (song?.myVoice ? swapCredits(songLen) : 0);
+      // MCP (Dis 2026): harga dahulu, tiada job dicipta dan tiada caj
+      if (body.estimateOnly === true) return NextResponse.json(estimateReply(need, { template: t.slug, model, aspect, resolution, duration: want, shots: secs.length }));
+      const gate = await creditGate(need, `this ${t.name} video`);
       if (gate) return gate;
     }
+    if (body.estimateOnly === true) return NextResponse.json(estimateReply(null, { template: t.slug, model, aspect, resolution, duration: want, shots: plan.multi ? plan.shots : 1 }));
     if (plan.multi && info) {
       const r = await startTemplateFilm({ owner, slug: t.slug, name: t.name, prompt, inputs: textInputs, images, places: NO_PLACE_SLOT.has(t.slug) ? [] : places, charNames, placeNames, model: info, aspect, resolution, plan, dialog: dialogIn, nereo: nereoOn, music, song });
       return NextResponse.json(r, { status: r.error ? 502 : 200 });
