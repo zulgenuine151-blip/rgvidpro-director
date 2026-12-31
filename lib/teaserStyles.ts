@@ -121,7 +121,7 @@ export const cutLen = (st: TeaserStyle) => (st.look === "slam" || st.look === "n
 function build(st: TeaserStyle): Template & { group: string } {
   return {
     slug: st.slug, name: st.name, emoji: st.emoji, tagline: st.tagline, group: TEASER_GROUP, badge: "New", cover: `/api/tpl-img/${st.slug}`,
-    defaults: { model: "happywan-pe", aspect: "16:9", duration: 30, resolution: "720p" },
+    defaults: { model: "happywan-lpe", aspect: "16:9", duration: 30, resolution: "720p" },
     durations: TEASER_DURATIONS,
     fields: TEASER_FIELDS,
     buildPrompt: () => "",

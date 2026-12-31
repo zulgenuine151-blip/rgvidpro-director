@@ -12,7 +12,8 @@ const norm = (id: string) => id.toLowerCase().replace(/\./g, "-");
 export const DRAFT_GROUP = "SWD Cinema";
 // HappyWan (Swdbot) — model lalai untuk semua template & Long Film
 export const HAPPYWAN_GROUP = "HappyWan";
-export const DEFAULT_MODEL = "happywan-pe";
+// HappyWan PROMO SV5 (Server 1) since 31 Dec 2026: the old HappyWan (PROMO) is gone (owner).
+export const DEFAULT_MODEL = "happywan-lpe";
 export const isHappyWan = (id: string) => norm(id).startsWith("happywan");
 export function groupOf(id: string): string {
   if (isCin(id)) return DRAFT_GROUP;

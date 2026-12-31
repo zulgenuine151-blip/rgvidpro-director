@@ -75,7 +75,7 @@ const ORIGINALS: Template[] = [
     emoji: "🛍️",
     tagline: "A premium-looking product ad video in seconds",
     badge: "Popular",
-    defaults: { model: "happywan-pe", aspect: "9:16", duration: 10, resolution: "720p" },
+    defaults: { model: "happywan-lpe", aspect: "9:16", duration: 10, resolution: "720p" },
     fields: [
       { key: "product", label: "Product name", type: "text", placeholder: "e.g. Vitamin C Serum 30ml", required: true },
       { key: "benefit", label: "Key benefit", type: "text", placeholder: "e.g. brighter skin in 7 days" },
@@ -94,7 +94,7 @@ const ORIGINALS: Template[] = [
     name: "UGC Ad",
     emoji: "🤳",
     tagline: "Real-customer testimonial style, perfect for TikTok",
-    defaults: { model: "happywan-pe", aspect: "9:16", duration: 10, resolution: "720p" },
+    defaults: { model: "happywan-lpe", aspect: "9:16", duration: 10, resolution: "720p" },
     fields: [
       { key: "product", label: "Product / business name", type: "text", placeholder: "e.g. Wrinkle-free instant hijab", required: true },
       { key: "business", label: "Business type", type: "select", options: BUSINESS_OPTIONS },
@@ -117,7 +117,7 @@ const ORIGINALS: Template[] = [
     name: "Real Estate",
     emoji: "🏡",
     tagline: "Home & property walkthroughs that win buyers",
-    defaults: { model: "happywan-pe", aspect: "16:9", duration: 10, resolution: "720p" },
+    defaults: { model: "happywan-lpe", aspect: "16:9", duration: 10, resolution: "720p" },
     fields: [
       { key: "type", label: "Property type", type: "select", options: ["Modern terrace house", "Luxury bungalow", "Condominium", "Modern kampung house", "Shop office"] },
       { key: "area", label: "Featured space", type: "select", options: ["Exterior facade", "Living room", "Kitchen", "Master bedroom", "Swimming pool", "Aerial view"] },
@@ -135,7 +135,7 @@ const ORIGINALS: Template[] = [
     emoji: "🍜",
     tagline: "Mouth-watering food shots for your shop & menu",
     badge: "New",
-    defaults: { model: "happywan-pe", aspect: "9:16", duration: 5, resolution: "720p" },
+    defaults: { model: "happywan-lpe", aspect: "9:16", duration: 5, resolution: "720p" },
     fields: [
       { key: "dish", label: "Dish name", type: "text", placeholder: "e.g. Nasi lemak with spiced fried chicken", required: true },
       { key: "action", label: "Action", type: "select", options: ["Sauce poured slowly", "Steam rising from the plate", "Melted cheese pull", "Ice dropping into a drink", "Full spoon lifted to camera"] },
@@ -151,7 +151,7 @@ const ORIGINALS: Template[] = [
     name: "Social Content",
     emoji: "📱",
     tagline: "Scroll-stopping clips for Reels, TikTok & Shorts",
-    defaults: { model: "happywan-pe", aspect: "9:16", duration: 5, resolution: "720p" },
+    defaults: { model: "happywan-lpe", aspect: "9:16", duration: 5, resolution: "720p" },
     fields: [
       { key: "idea", label: "Short idea", type: "textarea", placeholder: "e.g. a cat wearing glasses reading a newspaper at a mamak stall", required: true },
       { key: "mood", label: "Mood", type: "select", options: ["Funny", "Inspirational", "Chill / aesthetic", "Dramatic", "Viral / surprising"] },
@@ -167,7 +167,7 @@ const ORIGINALS: Template[] = [
     name: "Short Film",
     emoji: "🎬",
     tagline: "A cinematic scene from a single story sentence",
-    defaults: { model: "happywan-pe", aspect: "16:9", duration: 10, resolution: "720p" },
+    defaults: { model: "happywan-lpe", aspect: "16:9", duration: 10, resolution: "720p" },
     fields: [
       { key: "story", label: "Story scene", type: "textarea", placeholder: "e.g. a little boy waits for his father at an old train station in the rain", required: true },
       { key: "genre", label: "Genre", type: "select", options: ["Drama", "Action", "Horror", "Fantasy", "Sci-fi", "Romance", "Comedy"] },
@@ -183,7 +183,7 @@ const ORIGINALS: Template[] = [
     name: "Micro Drama",
     emoji: "🎭",
     tagline: "Vertical drama clips packed with emotion",
-    defaults: { model: "happywan-pe", aspect: "9:16", duration: 10, resolution: "720p" },
+    defaults: { model: "happywan-lpe", aspect: "9:16", duration: 10, resolution: "720p" },
     fields: [
       { key: "scene", label: "Situation", type: "textarea", placeholder: "e.g. a wife finds a hotel receipt in her husband's pocket", required: true },
       { key: "emotion", label: "Main emotion", type: "select", options: ["Shock", "Sadness", "Anger", "Tearful joy", "Suspense"] },
@@ -200,7 +200,7 @@ const ORIGINALS: Template[] = [
     name: "Music Video",
     emoji: "🎵",
     tagline: "Stylish music visuals for your song — up to 3 minutes",
-    defaults: { model: "happywan-pe", aspect: "16:9", duration: 10, resolution: "720p" },
+    defaults: { model: "happywan-lpe", aspect: "16:9", duration: 10, resolution: "720p" },
     durations: [5, 10, 15, 20, 30, 45, 60, 90, 120, 150, 180],
     fields: [
       { key: "vibe", label: "Music video genre", type: "select", options: GENRES.map((g) => g.label),
@@ -218,7 +218,7 @@ const ORIGINALS: Template[] = [
     name: "Brand Film",
     emoji: "✨",
     tagline: "A heartfelt brand story",
-    defaults: { model: "happywan-pe", aspect: "16:9", duration: 10, resolution: "720p" },
+    defaults: { model: "happywan-lpe", aspect: "16:9", duration: 10, resolution: "720p" },
     fields: [
       { key: "brand", label: "Brand / business", type: "text", placeholder: "e.g. Pak Long's Coffee Shop", required: true },
       { key: "value", label: "Brand value", type: "text", placeholder: "e.g. family heritage since 1978" },
@@ -235,7 +235,7 @@ const ORIGINALS: Template[] = [
     name: "Explainer",
     emoji: "💡",
     tagline: "Explain a concept or service with easy-to-follow visuals",
-    defaults: { model: "happywan-pe", aspect: "16:9", duration: 10, resolution: "720p" },
+    defaults: { model: "happywan-lpe", aspect: "16:9", duration: 10, resolution: "720p" },
     fields: [
       { key: "topic", label: "What to explain", type: "textarea", placeholder: "e.g. how solar panels generate electricity for a home", required: true },
       { key: "style", label: "Visual style", type: "select", options: ["3D Pixar-like", "Clean & Modern", "Anime", "Bright & Colourful"] },
@@ -250,7 +250,7 @@ const ORIGINALS: Template[] = [
     name: "Epic Trailer",
     emoji: "🔥",
     tagline: "A blockbuster-style trailer for your idea",
-    defaults: { model: "happywan-pe", aspect: "16:9", duration: 10, resolution: "720p" },
+    defaults: { model: "happywan-lpe", aspect: "16:9", duration: 10, resolution: "720p" },
     fields: [
       { key: "premise", label: "Premise", type: "textarea", placeholder: "e.g. a Malacca warrior battles a foreign armada on stormy seas", required: true },
       { key: "genre", label: "Genre", type: "select", options: ["Historical epic", "Action", "Horror", "Sci-fi", "Fantasy"] },
@@ -266,7 +266,7 @@ const ORIGINALS: Template[] = [
     emoji: "🎞️",
     tagline: "A mysterious 15–30 sec teaser that leaves people wanting more",
     badge: "New",
-    defaults: { model: "happywan-pe", aspect: "16:9", duration: 15, resolution: "720p" },
+    defaults: { model: "happywan-lpe", aspect: "16:9", duration: 15, resolution: "720p" },
     fields: [
       { key: "title", label: "Film title", type: "text", placeholder: "e.g. Bayangan Kampung Lama", required: true },
       { key: "hook", label: "The mystery / hook", type: "textarea", placeholder: "e.g. a girl returns to her late grandmother's village and finds a door that should not exist", required: true },
@@ -285,7 +285,7 @@ const ORIGINALS: Template[] = [
     name: "Event Promo",
     emoji: "📣",
     tagline: "Hype video for a launch, sale, concert or program",
-    defaults: { model: "happywan-pe", aspect: "9:16", duration: 10, resolution: "720p" },
+    defaults: { model: "happywan-lpe", aspect: "9:16", duration: 10, resolution: "720p" },
     fields: [
       { key: "event", label: "Event name", type: "text", placeholder: "e.g. Mega Sale 12.12 / Karnival Usahawan", required: true },
       { key: "details", label: "What, when, where", type: "textarea", placeholder: "e.g. up to 70% off, 12 Dec, all outlets nationwide" },
@@ -303,7 +303,7 @@ const ORIGINALS: Template[] = [
     name: "Fashion Lookbook",
     emoji: "👗",
     tagline: "Show off clothing, hijab or accessories like a fashion brand",
-    defaults: { model: "happywan-pe", aspect: "9:16", duration: 10, resolution: "720p" },
+    defaults: { model: "happywan-lpe", aspect: "9:16", duration: 10, resolution: "720p" },
     fields: [
       { key: "item", label: "Outfit / item", type: "text", placeholder: "e.g. satin baju kurung in emerald green", required: true },
       { key: "wearer", label: "Model", type: "select", options: ["Malay woman in hijab", "Malay man", "Young woman", "Mother and daughter", "Couple"] },
@@ -321,7 +321,7 @@ const ORIGINALS: Template[] = [
     name: "Beauty & Skincare",
     emoji: "💄",
     tagline: "Skincare, makeup or perfume ad with glowing results",
-    defaults: { model: "happywan-pe", aspect: "9:16", duration: 10, resolution: "720p" },
+    defaults: { model: "happywan-lpe", aspect: "9:16", duration: 10, resolution: "720p" },
     fields: [
       { key: "product", label: "Product", type: "text", placeholder: "e.g. Glow Serum Niacinamide 10%", required: true },
       { key: "result", label: "Result to show", type: "text", placeholder: "e.g. bright, smooth, dewy skin" },
@@ -339,7 +339,7 @@ const ORIGINALS: Template[] = [
     name: "Festive Greeting",
     emoji: "🌙",
     tagline: "Raya, CNY, Deepavali, Christmas or Merdeka greetings",
-    defaults: { model: "happywan-pe", aspect: "9:16", duration: 10, resolution: "720p" },
+    defaults: { model: "happywan-lpe", aspect: "9:16", duration: 10, resolution: "720p" },
     fields: [
       { key: "festival", label: "Festival", type: "select", options: ["Hari Raya Aidilfitri", "Hari Raya Haji", "Chinese New Year", "Deepavali", "Christmas", "Merdeka / Malaysia Day", "Ramadan"] },
       { key: "from", label: "From (company / family)", type: "text", placeholder: "e.g. Keluarga Encik Ali / Syarikat ABC" },
@@ -357,7 +357,7 @@ const ORIGINALS: Template[] = [
     name: "Car & Automotive",
     emoji: "🚗",
     tagline: "Car, motorcycle or workshop commercial",
-    defaults: { model: "happywan-pe", aspect: "16:9", duration: 10, resolution: "720p" },
+    defaults: { model: "happywan-lpe", aspect: "16:9", duration: 10, resolution: "720p" },
     fields: [
       { key: "vehicle", label: "Vehicle / service", type: "text", placeholder: "e.g. white Proton X50 / car detailing service", required: true },
       { key: "road", label: "Setting", type: "select", options: ["Coastal highway", "City at night", "Mountain road", "Studio with spotlights", "Workshop / garage"] },
@@ -375,7 +375,7 @@ const ORIGINALS: Template[] = [
     name: "Travel & Tourism",
     emoji: "✈️",
     tagline: "Make people want to visit a place, hotel or homestay",
-    defaults: { model: "happywan-pe", aspect: "9:16", duration: 10, resolution: "720p" },
+    defaults: { model: "happywan-lpe", aspect: "9:16", duration: 10, resolution: "720p" },
     fields: [
       { key: "place", label: "Destination / property", type: "text", placeholder: "e.g. Langkawi / Homestay Bukit Fraser", required: true },
       { key: "highlights", label: "Highlights", type: "textarea", placeholder: "e.g. sunrise over the sea, cable car, local seafood, infinity pool" },
@@ -392,7 +392,7 @@ const ORIGINALS: Template[] = [
     name: "Fitness & Sport",
     emoji: "💪",
     tagline: "Gym, sports class, coach or supplement promo",
-    defaults: { model: "happywan-pe", aspect: "9:16", duration: 10, resolution: "720p" },
+    defaults: { model: "happywan-lpe", aspect: "9:16", duration: 10, resolution: "720p" },
     fields: [
       { key: "offer", label: "Gym / class / product", type: "text", placeholder: "e.g. HIIT class at FitZone / whey protein", required: true },
       { key: "activity", label: "Activity", type: "select", options: ["Weight training", "HIIT / cardio", "Running", "Badminton", "Futsal", "Yoga", "Martial arts"] },
@@ -409,7 +409,7 @@ const ORIGINALS: Template[] = [
     name: "Kids Story",
     emoji: "🧸",
     tagline: "Cute animated story or lesson for children",
-    defaults: { model: "happywan-pe", aspect: "16:9", duration: 10, resolution: "720p" },
+    defaults: { model: "happywan-lpe", aspect: "16:9", duration: 10, resolution: "720p" },
     fields: [
       { key: "story", label: "Story / lesson", type: "textarea", placeholder: "e.g. a little cat learns to share his toys with friends", required: true },
       { key: "style", label: "Visual style", type: "select", options: ["3D Pixar-like", "Bright & Colourful", "Anime"] },
@@ -424,7 +424,7 @@ const ORIGINALS: Template[] = [
     name: "App & Tech Launch",
     emoji: "📱",
     tagline: "Launch video for an app, website, gadget or online service",
-    defaults: { model: "happywan-pe", aspect: "16:9", duration: 10, resolution: "720p" },
+    defaults: { model: "happywan-lpe", aspect: "16:9", duration: 10, resolution: "720p" },
     fields: [
       { key: "product", label: "App / product", type: "text", placeholder: "e.g. KedaiKu app — order groceries in 30 min", required: true },
       { key: "problem", label: "Problem it solves", type: "text", placeholder: "e.g. no time to go to the market" },
@@ -442,7 +442,7 @@ const ORIGINALS: Template[] = [
     name: "Animate a Photo",
     emoji: "🖼️",
     tagline: "Upload a photo and AI turns it into a moving video",
-    defaults: { model: "happywan-pe", aspect: "9:16", duration: 5, resolution: "720p" },
+    defaults: { model: "happywan-lpe", aspect: "9:16", duration: 5, resolution: "720p" },
     fields: [
       { key: "image", label: "Your image", type: "image", required: true },
       { key: "motion", label: "Motion", type: "select", options: ["Slow camera zoom", "Person smiles & blinks", "Hair & fabric blowing in the wind", "Water & clouds moving", "Camera orbits around"] },
@@ -457,7 +457,7 @@ const ORIGINALS: Template[] = [
     name: "Your Own Prompt",
     emoji: "✍️",
     tagline: "Paste a prompt from your ChatGPT/Claude and generate right away",
-    defaults: { model: "happywan-pe", aspect: "9:16", duration: 10, resolution: "720p" },
+    defaults: { model: "happywan-lpe", aspect: "9:16", duration: 10, resolution: "720p" },
     fields: [
       { key: "prompt", label: "Video prompt", type: "textarea", placeholder: "Paste the full prompt here", required: true },
       imageField("Character & reference images (optional)"),
@@ -513,7 +513,7 @@ export function localizeInputs(t: Template, v: Record<string, string>) {
 
 // Model yang dibenarkan dipilih user (label mesra + id Swdbot)
 export const MODEL_CHOICES = [
-  { id: "happywan-pe", label: "HappyWan (default)" },
+  { id: "happywan-lpe", label: "HappyWan PROMO SV5 (default)" },
   { id: "seedance-2-0-fast", label: "Fast & Cheap (Seedance 2.0 Fast)" },
   { id: "seedance-2-0-standard", label: "Balanced (Seedance 2.0 Standard)" },
   { id: "kling-4-0", label: "High Quality (Kling 4.0)" },

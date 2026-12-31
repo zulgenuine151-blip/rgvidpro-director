@@ -58,7 +58,7 @@ function build(d: AdDef): Template & { group: AdGroup } {
   return {
     slug: d.slug, name: d.name, emoji: d.emoji, tagline: d.tagline, group: d.group,
     cover: AD_COVERS[d.slug] ? `/api/tpl-img/${d.slug}` : undefined,
-    defaults: { model: "happywan-pe", aspect: d.aspect || "9:16", duration: d.dur || 10, resolution: "720p" },
+    defaults: { model: "happywan-lpe", aspect: d.aspect || "9:16", duration: d.dur || 10, resolution: "720p" },
     fields,
     buildPrompt: (v) => `${d.how({ ...v, variant: pick(v, d) })} ${opt(v.details, "Details to show naturally: ")}${KEEP[kind]} ${QUALITY}`,
   };
